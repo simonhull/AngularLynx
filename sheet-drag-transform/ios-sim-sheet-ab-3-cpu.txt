@@ -1,0 +1,36 @@
+== height: 4 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            89.0   [50, 101, 77, 108]
+   PerfProbe:Lynx_TASM              34.0   [20, 37, 31, 39]
+   PerfProbe:PerfProbe               5.0   [1, 6, 4, 10]
+   PerfProbe:lynx_report_thread      0.5   [0, 1, 1, 0]
+== transform: 4 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            25.5   [23, 71, 28, 19]
+   PerfProbe:Lynx_TASM              10.0   [9, 33, 10, 10]
+   PerfProbe:PerfProbe               3.5   [2, 5, 5, 1]
+   PerfProbe:lynx_report_thread      0.5   [0, 1, 0, 1]
+== height top self (ms total)
+     110.0 None
+      15.0 CGSColorMaskCopyARGB8888
+       5.0 <deduplicated_symbol>
+       5.0 start_wqthread
+       4.0 _kernelrpc_mach_vm_deallocate_trap
+       3.0 lynx::tasm::ElementContainer::UpdateLayout(float, float, bool)
+       3.0 CA::Layer::retain_parent(CA::Transaction*) const
+       3.0 _kernelrpc_mach_vm_allocate_trap
+       3.0 _CAInternAtomWithCString
+       2.0 _platform_memmove
+       2.0 probeGC
+       2.0 Hasher.combine(bytes:)
+== transform top self (ms total)
+      68.0 None
+       5.0 mach_msg2_trap
+       4.0 <deduplicated_symbol>
+       3.0 __JS_AtomToValue_GC
+       2.0 _xzm_xzone_malloc_tiny
+       2.0 -[__NSArrayM count]
+       2.0 dyld4::APIs::dyld_program_sdk_at_least(dyld_build_version_t)
+       2.0 start_wqthread
+       2.0 -[CALayer(CALayerPrivate) ancestorSharedWithLayer:]
+       2.0 _NSIsNSNumber
+       2.0 __vfprintf
+       1.0 std::__1::pair<lynx::base::String, lynx::lepus::Value>& lynx::base::Vector<std::__1::pair<lynx::base::String, lynx::lepus::Value>, 4ul, false>::emplace_back<std::__1::piecewise_construct_t const&, std::__1::tuple<lynx::base::String const&>, std::__1::tuple<lynx::lepus::Value::UnsafeCreateAsUninitialized&&>>(std::__1::piecewise_construct_t const&, std::__1::tuple<lynx::base::String const&>&&, std::__1::tuple<lynx::lepus::Value::UnsafeCreateAsUninitialized&&>&&)

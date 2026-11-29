@@ -1,0 +1,36 @@
+== height: 4 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            95.5   [99, 80, 93, 98]
+   PerfProbe:Lynx_TASM              37.0   [39, 33, 39, 35]
+   PerfProbe:PerfProbe               7.0   [5, 7, 7, 9]
+   PerfProbe:lynx_report_thread      0.5   [0, 1, 1, 0]
+== transform: 4 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            61.0   [47, 66, 56, 82]
+   PerfProbe:Lynx_TASM              23.5   [17, 29, 18, 33]
+   PerfProbe:PerfProbe               4.0   [1, 4, 4, 4]
+   PerfProbe:lynx_report_thread      1.5   [2, 2, 0, 1]
+== height top self (ms total)
+     143.0 None
+      15.0 CGSColorMaskCopyARGB8888
+      10.0 <deduplicated_symbol>
+       8.0 start_wqthread
+       3.0 CA::Layer::collect_animations_(double, double*, CA::Layer::CollectAnimationsData*)
+       3.0 _xzm_free_tc
+       3.0 OTL::Coverage::SearchFmt2Binary(unsigned short) const
+       3.0 JS_GetPropertyInternalImpl_GC
+       2.0 _xzm_malloc_tc
+       2.0 _kernelrpc_mach_vm_allocate_trap
+       2.0 lynx::tasm::ElementContainer::UpdateLayout(float, float, bool)
+       2.0 -[MeasureContext initWithFinalMeasure:]
+== transform top self (ms total)
+     135.0 None
+       5.0 <deduplicated_symbol>
+       3.0 mach_msg2_trap
+       3.0 js_get_stack_gc
+       3.0 _platform_memset
+       3.0 __CFStringEqual
+       3.0 start_wqthread
+       3.0 invocation function for block in mach_o::UnsafeHeader::forEachSegment(void (mach_o::UnsafeHeader::SegmentInfo const&, bool&) block_pointer) const
+       2.0 _swift_getGenericMetadata(swift::MetadataRequest, void const* const*, swift::TargetTypeContextDescriptor<swift::InProcess> const*)
+       2.0 ROS_GC::RosAllocImpl::AllocateObj(LEPUSRuntime*, unsigned long, int)
+       2.0 lynx::lepus::Value::FreeValue()
+       2.0 CA::Layer::map_geometry(CALayer*, CALayer*, void (*)(void*, CA::Mat4<double> const&), void (*)(void*, CA::Mat4<double> const&), void*)

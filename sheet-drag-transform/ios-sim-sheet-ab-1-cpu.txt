@@ -1,0 +1,36 @@
+== height: 3 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            94.0   [92, 94, 101]
+   PerfProbe:Lynx_TASM              36.0   [33, 38, 36]
+   PerfProbe:PerfProbe               5.0   [13, 1, 5]
+   PerfProbe:lynx_report_thread      1.0   [2, 0, 1]
+== transform: 3 swipes, CPU ms per swipe window (median)
+   PerfProbe:Main Thread            54.0   [38, 54, 66]
+   PerfProbe:Lynx_TASM              19.0   [17, 19, 31]
+   PerfProbe:PerfProbe               4.0   [2, 4, 9]
+   PerfProbe:lynx_report_thread      0.0   [2, 0, 0]
+== height top self (ms total)
+      86.0 None
+       9.0 CGSColorMaskCopyARGB8888
+       9.0 <deduplicated_symbol>
+       6.0 start_wqthread
+       3.0 _NSPathComponents
+       3.0 CFStringFindWithOptionsAndLocale
+       3.0 __CFStringCreateImmutableFunnel3
+       3.0 CA::AttrList::get(unsigned int, _CAValueType, void*) const
+       2.0 swift_cvw_initWithCopyImpl(swift::OpaqueValue*, swift::OpaqueValue*, swift::TargetMetadata<swift::InProcess> const*)
+       2.0 objc_retain
+       2.0 swift_cvw_destroyImpl(swift::OpaqueValue*, swift::TargetMetadata<swift::InProcess> const*)
+       2.0 _CFRuntimeCreateInstance
+== transform top self (ms total)
+      72.0 None
+       3.0 JS_GetPropertyInternalImpl_GC
+       3.0 invocation function for block in dyld4::APIs::findImageMappedAt(void const*, mach_o::UnsafeHeader const**, bool*, char const**, void const**, unsigned long long*, unsigned char*, dyld4::Loader const**)
+       2.0 mach_msg2_trap
+       2.0 localeconv_l
+       2.0 dyld4::Loader::contains(dyld4::RuntimeState&, void const*, void const**, unsigned long long*, unsigned char*) const
+       2.0 -[UIView(UIKitManual) superview]
+       2.0 _xzm_xzone_malloc_tiny
+       2.0 <deduplicated_symbol>
+       2.0 -[CAContext layer]
+       2.0 CA::AttrList::get(unsigned int, _CAValueType, void*) const
+       1.0 __55-[LynxTextRendererCache rendererWithString:layoutSpec:]_block_invoke.72

@@ -1,0 +1,113 @@
+[
+ {
+  "scroll_ms": 1473,
+  "marks": []
+ },
+ {
+  "scroll_ms": 1465,
+  "marks": []
+ },
+ {
+  "scroll_ms": 216,
+  "marks": [
+   [
+    117,
+    "P:lower"
+   ],
+   [
+    117,
+    "P:loadNext"
+   ],
+   [
+    142,
+    "P:response-2-first"
+   ],
+   [
+    176,
+    "P:page-2"
+   ],
+   [
+    185,
+    "P:rendered-2"
+   ]
+  ]
+ },
+ {
+  "scroll_ms": 1461,
+  "marks": []
+ },
+ {
+  "scroll_ms": 1455,
+  "marks": []
+ },
+ {
+  "scroll_ms": 481,
+  "marks": [
+   [
+    399,
+    "P:lower"
+   ],
+   [
+    400,
+    "P:loadNext"
+   ],
+   [
+    431,
+    "P:response-3-later"
+   ],
+   [
+    432,
+    "P:page-3"
+   ],
+   [
+    446,
+    "P:rendered-3"
+   ],
+   [
+    446,
+    "P:details-3"
+   ]
+  ]
+ },
+ {
+  "scroll_ms": 1463,
+  "marks": []
+ },
+ {
+  "scroll_ms": 1463,
+  "marks": []
+ },
+ {
+  "scroll_ms": 488,
+  "marks": [
+   [
+    388,
+    "P:lower"
+   ],
+   [
+    389,
+    "P:loadNext"
+   ],
+   [
+    423,
+    "P:response-4-first"
+   ],
+   [
+    452,
+    "P:page-4"
+   ],
+   [
+    460,
+    "P:rendered-4"
+   ]
+  ]
+ },
+ {
+  "scroll_ms": 1466,
+  "marks": []
+ },
+ {
+  "scroll_ms": 1436,
+  "marks": []
+ }
+]
