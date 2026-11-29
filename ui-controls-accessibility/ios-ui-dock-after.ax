@@ -1,0 +1,81 @@
+    t =     7.63s Requesting snapshot of accessibility hierarchy for app with pid 94307
+    t =     7.76s Requesting snapshot of accessibility hierarchy for app with pid 94307
+Optional(Attributes: Application, 0x1052670c0, pid: 94307, label: 'ui-dock'
+Element subtree:
+ →Application, 0x1052670c0, pid: 94307, label: 'ui-dock'
+    Window (Main), 0x105267480, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x105267200, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x105267700, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x105267840, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x105267980, {{0.0, 0.0}, {402.0, 874.0}}, label: 'lynxview'
+              Other, 0x105267c00, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x105267d40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x105267ac0, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x105265400, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x105265540, {{0.0, 0.0}, {402.0, 874.0}}
+                        ScrollView, 0x108090dc0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x108091b80, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x108091180, {{0.0, 0.0}, {402.0, 102.0}}
+                          Other, 0x1080912c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x108091400, {{0.0, 0.0}, {402.0, 102.0}}
+                          Other, 0x108091040, {{0.0, 0.0}, {402.0, 2492.0}}
+                            StaticText, 0x108091540, {{20.0, 86.0}, {362.0, 36.0}}, label: 'Home'
+                            StaticText, 0x108091a40, {{20.0, 138.0}, {362.0, 60.0}}, label: 'Scroll down and the dock minimizes; scroll up and it comes back. Tap an album to play it in the accessory above the dock.'
+                            StaticText, 0x108091cc0, {{20.0, 214.0}, {362.0, 16.0}}, label: 'Design: glass on iOS 27.0 · Reduce Motion: off'
+                            Other, 0x108091e00, {{20.0, 246.0}, {362.0, 36.0}}
+                              Button, 0x108091f40, {{20.0, 246.0}, {134.0, 36.0}}
+                            Other, 0x1080921c0, {{20.0, 298.0}, {362.0, 2000.0}}
+                              Other, 0x108092080, {{20.0, 298.0}, {362.0, 2000.0}}
+                                Button, 0x108092440, {{20.0, 298.0}, {170.0, 208.0}}, label: 'Low Tide, Harbor Lights'
+                                Button, 0x108092580, {{206.0, 298.0}, {170.3, 208.0}}, label: 'Neon Atlas, The Parallels'
+                                Button, 0x108092300, {{20.0, 522.0}, {170.0, 208.0}}, label: 'Green Room, Marlow'
+                                Button, 0x1080926c0, {{206.0, 522.0}, {170.3, 208.0}}, label: 'Sunday Static, June & the Owls'
+                                Button, 0x108092940, {{20.0, 746.0}, {170.0, 208.0}}, label: 'Night Swim, Velvet Coast'
+                                Button, 0x108092a80, {{206.0, 746.0}, {170.3, 208.0}}, label: 'First Light, Ada North'
+                                Button, 0x108092d00, {{20.0, 970.0}, {170.0, 208.0}}, label: 'Low Tide, Harbor Lights'
+                                Button, 0x108092bc0, {{206.0, 970.0}, {170.3, 208.0}}, label: 'Neon Atlas, The Parallels'
+                                Button, 0x108092e40, {{20.0, 1194.0}, {170.0, 208.0}}, label: 'Green Room, Marlow'
+                                Button, 0x108092f80, {{206.0, 1194.0}, {170.3, 208.0}}, label: 'Sunday Static, June & the Owls'
+                                Button, 0x108093200, {{20.0, 1418.0}, {170.0, 208.0}}, label: 'Night Swim, Velvet Coast'
+                                Button, 0x1080930c0, {{206.0, 1418.0}, {170.3, 208.0}}, label: 'First Light, Ada North'
+                                Button, 0x108093340, {{20.0, 1642.0}, {170.0, 208.0}}, label: 'Low Tide, Harbor Lights'
+                                Button, 0x1080935c0, {{206.0, 1642.0}, {170.3, 208.0}}, label: 'Neon Atlas, The Parallels'
+                                Button, 0x108093700, {{20.0, 1866.0}, {170.0, 208.0}}, label: 'Green Room, Marlow'
+                                Button, 0x108093480, {{206.0, 1866.0}, {170.3, 208.0}}, label: 'Sunday Static, June & the Owls'
+                                Button, 0x108093840, {{20.0, 2090.0}, {170.0, 208.0}}, label: 'Night Swim, Velvet Coast'
+                                Button, 0x108093ac0, {{206.0, 2090.0}, {170.3, 208.0}}, label: 'First Light, Ada North'
+                Other, 0x108093c00, {{0.0, 712.0}, {402.0, 162.0}}
+                  Other, 0x108093980, {{16.0, 712.0}, {370.0, 120.0}}
+                    Other, 0x108093d40, {{16.0, 712.0}, {370.0, 120.0}}
+                      Other, 0x108093e80, {{16.0, 712.0}, {370.0, 48.0}}
+                        Other, 0x108090500, {{16.0, 712.0}, {0.0, 0.0}}
+                        Other, 0x108090780, {{16.0, 712.0}, {370.0, 48.0}}
+                          Other, 0x10854c000, {{24.0, 720.0}, {32.0, 32.0}}
+                          Other, 0x10854c140, {{68.0, 718.0}, {258.0, 36.0}}
+                            StaticText, 0x10854c280, {{68.0, 718.0}, {258.0, 20.0}}, label: 'Low Tide'
+                            StaticText, 0x10854c3c0, {{68.0, 738.0}, {258.0, 16.0}}, label: 'Harbor Lights'
+                          Button, 0x10854c500, {{338.0, 720.0}, {32.0, 32.0}}, label: 'Play'
+                        Other, 0x10854c640, {{16.0, 712.0}, {0.0, 0.0}}
+                      Other, 0x10854c780, {{16.0, 712.0}, {0.0, 0.0}}
+                      Other, 0x10854c8c0, {{16.0, 770.0}, {298.0, 62.0}}
+                        Other, 0x10854ca00, {{16.0, 770.0}, {0.0, 0.0}}
+                        Other, 0x10854cb40, {{16.0, 770.0}, {0.0, 0.0}}
+                        Other, 0x10854cc80, {{20.0, 774.0}, {290.0, 54.0}}
+                          Button, 0x10854cdc0, {{20.0, 774.0}, {96.7, 54.0}}, label: 'Home', Selected
+                          Button, 0x10854cf00, {{116.7, 774.0}, {96.7, 54.0}}, label: 'Browse'
+                          Button, 0x10854d040, {{213.3, 774.0}, {96.7, 54.0}}, label: 'Library, 3'
+                        Other, 0x10854d180, {{16.0, 770.0}, {0.0, 0.0}}
+                      Other, 0x10854d2c0, {{324.0, 770.0}, {62.0, 62.0}}
+                        Other, 0x10854d400, {{324.0, 770.0}, {0.0, 0.0}}
+                        Other, 0x10854d540, {{324.0, 770.0}, {0.0, 0.0}}
+                        Button, 0x10854d680, {{324.0, 770.0}, {62.0, 62.0}}, label: 'Search'
+                      Other, 0x10854d7c0, {{16.0, 712.0}, {0.0, 0.0}}
+                      Other, 0x10854d900, {{16.0, 712.0}, {0.0, 0.0}}
+Path to element:
+ →Application, 0x1052670c0, pid: 94307, label: 'ui-dock'
+Query chain:
+ →Find: Application 'com.example.uidock'
+  Output: {
+    Application, 0x10854da40, pid: 94307, label: 'ui-dock'
+  }
+)

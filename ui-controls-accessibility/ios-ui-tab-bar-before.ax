@@ -1,0 +1,39 @@
+    t =    25.50s Requesting snapshot of accessibility hierarchy for app with pid 78038
+    t =    25.67s Requesting snapshot of accessibility hierarchy for app with pid 78038
+Optional(Attributes: Application, 0x10565ae40, pid: 78038, label: 'ui-tab-bar'
+Element subtree:
+ →Application, 0x10565ae40, pid: 78038, label: 'ui-tab-bar'
+    Window (Main), 0x10565abc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10565af80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10565b0c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10565b340, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10565b480, {{0.0, 0.0}, {402.0, 874.0}}, label: 'lynxview'
+              Other, 0x10565b700, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10565b840, {{0.0, 0.0}, {402.0, 781.0}}
+                  Other, 0x10565b5c0, {{0.0, 0.0}, {402.0, 781.0}}
+                    Other, 0x105658780, {{0.0, 0.0}, {402.0, 781.0}}
+                      Other, 0x105658f00, {{0.0, 0.0}, {402.0, 781.0}}
+                        ScrollView, 0x1057e43c0, {{0.0, 0.0}, {402.0, 781.0}}
+                          Other, 0x1057e57c0, {{0.0, 0.0}, {402.0, 350.0}}
+                            StaticText, 0x1057e4a00, {{24.0, 86.0}, {354.0, 32.0}}, label: 'Home'
+                            StaticText, 0x1057e4b40, {{24.0, 134.0}, {354.0, 60.0}}, label: 'Tap a tab to switch screens. The tab of the screen you're on is drawn in the primary color, and a screen reader hears it as selected.'
+                            StaticText, 0x1057e4dc0, {{24.0, 210.0}, {354.0, 40.0}}, label: 'The Inbox tab's badge counts the unread messages. Open one, or mark them all as read, and it goes down.'
+                            StaticText, 0x1057e4f00, {{24.0, 266.0}, {354.0, 60.0}}, label: 'A message slides in over the Inbox and takes the tab bar away, as iOS and Android apps do. Going back, or swiping the message to the right, brings it back.'
+                          Other, 0x1057e4c80, {{0.0, 0.0}, {402.0, 781.0}}
+                            Other, 0x1057e5040, {{0.0, 0.0}, {402.0, 102.0}}
+                          Other, 0x1057e5180, {{0.0, 0.0}, {402.0, 781.0}}
+                            Other, 0x1057e5680, {{0.0, 0.0}, {402.0, 102.0}}
+                Other, 0x1057e5a40, {{0.0, 781.0}, {402.0, 93.0}}
+                  Button, 0x1057e5b80, {{0.0, 782.0}, {402.0, 58.0}}
+                    Button, 0x1057e5900, {{0.0, 782.0}, {100.7, 58.0}}, label: 'Home', Selected
+                    Button, 0x1057e5cc0, {{100.7, 782.0}, {100.3, 58.0}}, label: 'Search'
+                    Button, 0x1057e6080, {{201.0, 782.0}, {100.7, 58.0}}, label: 'Inbox, 3'
+                    Button, 0x1057e61c0, {{301.7, 782.0}, {100.3, 58.0}}, label: 'Profile'
+Path to element:
+ →Application, 0x10565ae40, pid: 78038, label: 'ui-tab-bar'
+Query chain:
+ →Find: Application 'com.example.uitabbar'
+  Output: {
+    Application, 0x1057e5e00, pid: 78038, label: 'ui-tab-bar'
+  }
+)

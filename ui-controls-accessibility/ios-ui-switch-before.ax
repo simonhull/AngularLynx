@@ -1,0 +1,71 @@
+    t =    12.67s Requesting snapshot of accessibility hierarchy for app with pid 77310
+    t =    12.87s Requesting snapshot of accessibility hierarchy for app with pid 77310
+Optional(Attributes: Application, 0x1056730c0, pid: 77310, label: 'ui-switch'
+Element subtree:
+ →Application, 0x1056730c0, pid: 77310, label: 'ui-switch'
+    Window (Main), 0x105673340, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x105673480, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x1056735c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x105673840, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x105673980, {{0.0, 0.0}, {402.0, 874.0}}, label: 'lynxview'
+              ScrollView, 0x105673700, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x1056708c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x105671040, {{0.0, 0.0}, {402.0, 102.0}}
+                Other, 0x1057e0500, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x1057e1900, {{0.0, 0.0}, {402.0, 102.0}}
+                Other, 0x1057e0b40, {{0.0, 0.0}, {402.0, 879.0}}
+                  StaticText, 0x1057e0f00, {{16.0, 78.0}, {370.0, 32.0}}, label: 'Switch'
+                  StaticText, 0x1057e1040, {{16.0, 134.0}, {370.0, 40.0}}, label: 'A toggle switch for turning options on or off. Tap it, or drag its thumb across.'
+                  Other, 0x1057e0c80, {{16.0, 198.0}, {370.0, 24.0}}
+                    StaticText, 0x1057e0dc0, {{16.0, 198.0}, {39.7, 24.0}}, label: 'Wi-Fi'
+                    Other, 0x1057e1180, {{342.0, 198.0}, {44.0, 24.0}}
+                      Button, 0x1057e12c0, {{342.0, 198.0}, {44.0, 24.0}}, label: 'Wi-Fi', value: On
+                  Other, 0x1057e17c0, {{16.0, 246.0}, {370.0, 24.0}}
+                    StaticText, 0x1057e1b80, {{16.0, 246.0}, {72.3, 24.0}}, label: 'Bluetooth'
+                    Other, 0x1057e1cc0, {{342.0, 246.0}, {44.0, 24.0}}
+                      Button, 0x1057e1a40, {{342.0, 246.0}, {44.0, 24.0}}, label: 'Bluetooth', value: Off
+                  Other, 0x1057e1e00, {{16.0, 294.0}, {370.0, 44.0}}
+                    Other, 0x1057e21c0, {{16.0, 294.0}, {157.7, 44.0}}
+                      StaticText, 0x1057e2300, {{16.0, 294.0}, {157.7, 24.0}}, label: 'Low Power Mode'
+                      StaticText, 0x1057e1f40, {{16.0, 322.0}, {157.7, 16.0}}, label: 'Reduce background activity'
+                    Other, 0x1057e2440, {{342.0, 304.0}, {44.0, 24.0}}
+                      Button, 0x1057e26c0, {{342.0, 304.0}, {44.0, 24.0}}, label: 'Low Power Mode', value: Off
+                  Other, 0x1057e2800, {{16.0, 362.0}, {370.0, 24.0}}
+                    StaticText, 0x1057e2080, {{16.0, 362.0}, {107.7, 24.0}}, label: 'Airplane Mode'
+                    Other, 0x1057e2940, {{342.0, 362.0}, {44.0, 24.0}}
+                      Button, 0x1057e2bc0, {{342.0, 362.0}, {44.0, 24.0}}, label: 'Airplane Mode', value: Off, Disabled
+                  Other, 0x1057e2d00, {{16.0, 410.0}, {370.0, 24.0}}
+                    StaticText, 0x1057e2a80, {{16.0, 410.0}, {160.0, 24.0}}, label: 'Notifications (locked)'
+                    Other, 0x1057e2e40, {{342.0, 410.0}, {44.0, 24.0}}
+                      Button, 0x1057e30c0, {{342.0, 410.0}, {44.0, 24.0}}, label: 'Notifications', value: On, Disabled
+                  Other, 0x1057e3200, {{16.0, 458.0}, {370.0, 237.0}}
+                    StaticText, 0x1057e2f80, {{16.0, 458.0}, {370.0, 28.0}}, label: 'Glass'
+                    StaticText, 0x1057e3340, {{16.0, 498.0}, {370.0, 16.0}}, label: 'Design: glass on iOS 27.0 · Reduce Motion: off'
+                    Other, 0x1057e35c0, {{16.0, 526.0}, {370.0, 169.0}}
+                      Other, 0x1057e3700, {{32.0, 526.0}, {338.0, 56.0}}
+                        StaticText, 0x1057e3480, {{32.0, 542.0}, {38.7, 24.0}}, label: 'Wi-Fi'
+                        Other, 0x1057e3840, {{307.0, 540.0}, {63.0, 28.0}}
+                          Button, 0x1057e3980, {{307.0, 540.0}, {63.0, 28.0}}, label: 'Wi-Fi', value: On
+                      Other, 0x1057e3c00, {{32.0, 582.0}, {338.0, 0.7}}
+                      Other, 0x1057e3d40, {{32.0, 582.7}, {338.0, 56.0}}
+                        StaticText, 0x1057e3e80, {{32.0, 598.7}, {70.3, 24.0}}, label: 'Bluetooth'
+                        Other, 0x1057e3ac0, {{307.0, 596.7}, {63.0, 28.0}}
+                          Button, 0x1057e0140, {{307.0, 596.7}, {63.0, 28.0}}, label: 'Bluetooth', value: Off
+                      Other, 0x1057e0640, {{32.0, 638.7}, {338.0, 0.3}}
+                      Other, 0x1088bc000, {{32.0, 639.0}, {338.0, 56.0}}
+                        StaticText, 0x1088bc140, {{32.0, 655.0}, {105.0, 24.0}}, label: 'Airplane Mode'
+                        Other, 0x1088bc280, {{307.0, 653.0}, {63.0, 28.0}}
+                          Button, 0x1088bc3c0, {{307.0, 653.0}, {63.0, 28.0}}, label: 'Airplane Mode', value: Off, Disabled
+                  Other, 0x1088bc500, {{16.0, 719.0}, {370.0, 110.0}}
+                    StaticText, 0x1088bc640, {{33.0, 736.0}, {336.0, 20.0}}, label: 'State'
+                    StaticText, 0x1088bc780, {{33.0, 764.0}, {336.0, 16.0}}, label: 'Wi-Fi: true'
+                    StaticText, 0x1088bc8c0, {{33.0, 780.0}, {336.0, 16.0}}, label: 'Bluetooth: false'
+                    StaticText, 0x1088bca00, {{33.0, 796.0}, {336.0, 16.0}}, label: 'Low Power Mode: false'
+Path to element:
+ →Application, 0x1056730c0, pid: 77310, label: 'ui-switch'
+Query chain:
+ →Find: Application 'com.example.uiswitch'
+  Output: {
+    Application, 0x1088bcb40, pid: 77310, label: 'ui-switch'
+  }
+)
