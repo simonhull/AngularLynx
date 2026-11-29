@@ -258,6 +258,30 @@ const attributeKinds = new Map<string, AttributeKind>();
 const MAX_ATTRIBUTE_KINDS = 1024;
 
 /**
+ * Whether each element keeps a copy of the attributes it writes (see
+ * #attrs), for #recreateSubtree to write on the native element it makes when
+ * a removed element is put back. On iOS and Android it needn't: the old
+ * native element still has them after its painting node is gone, and
+ * __GetAttributes gives them back as they went in, numbers, booleans,
+ * objects and empty strings included, and the writes made while it was out
+ * too (checked on the Simulator and an emulator, issue #1043). Lynx for
+ * Web's __GetAttributes reads the DOM's attributes instead: strings, without
+ * the empty ones or those it set as properties. The testing environment
+ * (`@lynx-js/testing-environment`) has none. The copy stays on both.
+ *
+ * The copy cost each element a Map and a set() for each attribute, 3–4% of
+ * mounting 15,000 images, few of which are ever removed and put back.
+ */
+const KEEPS_ATTRIBUTES = __WEB__ || typeof __GetAttributes !== 'function';
+
+/**
+ * Whether the runtime reads `tag`'s own attributes as it draws it (see
+ * updateBlurMaterial and updateAppleSignInButton).
+ */
+const tagReadsAttributes = (tag: string): boolean =>
+  tag === 'blur-view' || tag === 'apple-sign-in-button';
+
+/**
  * Works out `name`'s AttributeKind, for a name attributeKinds doesn't have,
  * and keeps it there.
  */
@@ -1186,6 +1210,8 @@ export class LynxElement implements BaseLynxElement {
   // #recreateSubtree() to replay. Caching is eager (every element, every write)
   // because by the time a removal happens the setter calls are long gone — and
   // event listeners in particular cannot be read back from the native side.
+  // Attributes can, on iOS and Android, so there they aren't kept (see
+  // KEEPS_ATTRIBUTES).
   //
   // The caches below that are collections, like the element's other
   // collections, are null until their first write. Every view, text,
@@ -1193,6 +1219,11 @@ export class LynxElement implements BaseLynxElement {
   // if any: a dozen empty Maps, Sets and arrays made with each element would
   // live as long as its screen, as work for PrimJS's collector, and as heap
   // PrimJS keeps for each (see #children).
+  /**
+   * The attributes written, where native can't give them back (see
+   * KEEPS_ATTRIBUTES), and a blur-view's and an apple-sign-in-button's,
+   * which they're drawn from.
+   */
   #attrs: Map<string, unknown> | null = null;
   /**
    * The static block built under this element, and its scope class, which
@@ -2383,7 +2414,9 @@ export class LynxElement implements BaseLynxElement {
         __SetAttribute(this.element, name, value);
         // See #writePlainAttribute.
         if (!isInsideChangeDetection()) requestSettleFlush();
-        (this.#attrs ??= new Map()).set(name, value);
+        // An apple-sign-in-button isn't here, and a blur-view's material
+        // attributes are special: neither tag reads a name written here.
+        if (KEEPS_ATTRIBUTES) (this.#attrs ??= new Map()).set(name, value);
         return;
       }
     }
@@ -2596,7 +2629,8 @@ export class LynxElement implements BaseLynxElement {
 
   /**
    * Writes an attribute native takes as it is, and keeps it for a recreated
-   * element (see #recreateSubtree).
+   * element where native can't give it back (see KEEPS_ATTRIBUTES), or for
+   * the tags that read their own (see updateBlurMaterial).
    */
   #writePlainAttribute(name: string, value: unknown): void {
     this.#removedAttributes?.delete(name);
@@ -2607,7 +2641,9 @@ export class LynxElement implements BaseLynxElement {
     // flushes, and setAttribute() counted the write already: so it isn't
     // called, a call for each attribute of each element mounted.
     if (!isInsideChangeDetection()) requestSettleFlush();
-    (this.#attrs ??= new Map()).set(name, value);
+    if (KEEPS_ATTRIBUTES || tagReadsAttributes(this.tagName)) {
+      (this.#attrs ??= new Map()).set(name, value);
+    }
   }
 
   /**
@@ -6114,6 +6150,37 @@ export class LynxElement implements BaseLynxElement {
   }
 
   /**
+   * Writes on `fresh` the attributes `read` from this element's old native
+   * element, which it replaces (see #recreateSubtree), where native keeps
+   * them (see KEEPS_ATTRIBUTES). They're everything written to the old one,
+   * the writes that skip setAttribute included (a gesture's `flatten`, a
+   * main-thread script's own), except two that are written again their own
+   * way:
+   *
+   * - its id, which native lists as `idSelector` (__SetID's, see #id);
+   * - its `text` where the runtime wrote it: a raw-text is made with #text,
+   *   a <text>'s lone text is written again (see #loneText), and a run
+   *   folded into it gets a native element of its own (see #folded).
+   *
+   * A loop over the names, without arrays of entries: recreation goes
+   * through every element of a subtree put back.
+   */
+  #writeReadAttributes(fresh: ElementRef, read: Record<string, unknown>): void {
+    const runtimeText =
+      this.tagName === 'raw-text' ||
+      (this.tagName === 'text' &&
+        (typeof this.#loneText === 'string' || !!this.#children?.length));
+    for (const name in read) {
+      if (name === 'idSelector' || (runtimeText && name === 'text')) continue;
+      const value = read[name];
+      __SetAttribute(fresh, name, value);
+      // Its release took it out of the elements whose animations end with
+      // them (see #endPlatformAnimations).
+      if (name === 'enable-new-animator') this.#notePlatformAnimator(value);
+    }
+  }
+
+  /**
    *   * Re-creates a fresh native element for this wrapper and its whole subtree,
    *   * replaying the cached state onto the new refs. This mirrors React Lynx's
    *   * "recreate on remount": Lynx cannot resurrect a painting node torn down by a
@@ -6140,6 +6207,12 @@ export class LynxElement implements BaseLynxElement {
     // registry entry from the stale (destroyed) ref's id to the fresh one so
     // parentNode()/#canonicalFor keep resolving to this canonical wrapper.
     this.deregisterNative();
+    // Where native keeps the attributes (see KEEPS_ATTRIBUTES), they're read
+    // from the old element, before the new one replaces it. A raw-text not
+    // given a native element (see #folded) has none to read.
+    const stale = this.#nativeRef;
+    const read =
+      KEEPS_ATTRIBUTES || stale === undefined ? null : __GetAttributes(stale);
     // An anchor in a <text> is an empty raw-text (see #anchorFor).
     const fresh = this.#anchorInText
       ? __CreateRawText('')
@@ -6167,7 +6240,9 @@ export class LynxElement implements BaseLynxElement {
     if (this.#dataset && Object.keys(this.#dataset).length > 0) {
       __SetDataset(fresh, { ...this.#dataset });
     }
-    if (this.#attrs) {
+    if (read) {
+      this.#writeReadAttributes(fresh, read);
+    } else if (this.#attrs) {
       for (const [name, value] of this.#attrs) {
         __SetAttribute(fresh, name, value);
         // Its release took it out of the elements whose animations end
