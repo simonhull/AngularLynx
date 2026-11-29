@@ -150,3 +150,6 @@ out-tsc
 
 # Mac
 .DS_Store
+
+# Python bytecode (the benchmark harness)
+__pycache__/
