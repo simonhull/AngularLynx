@@ -1,0 +1,88 @@
+diff --git examples/native-plugin/src/app/app.ts b/examples/native-plugin/src/app/app.ts
+index a8c23cff..8f691354 100644
+--- examples/native-plugin/src/app/app.ts
++++ examples/native-plugin/src/app/app.ts
+@@ -51,6 +51,13 @@ import { NativeSwitch, type NativeSwitchChange } from './native-switch';
+         <text class="text-base text-white">Turn it off from Angular</text>
+       </view>
+ 
++      <view
++        class="mt-4 h-12 items-center rounded-lg bg-zinc-700 justify-center"
++        (bindtap)="pageTapped()"
++      >
++        <text class="text-base text-white">Page taps {{ pageTaps() }}</text>
++      </view>
++
+       <text class="mt-8 text-base text-zinc-500">native-sheet element</text>
+       <view
+         class="mt-2 h-12 items-center rounded-lg bg-zinc-900 justify-center"
+@@ -60,6 +67,21 @@ import { NativeSwitch, type NativeSwitchChange } from './native-switch';
+         <text class="text-base text-white">Open the sheet</text>
+       </view>
+ 
++      <scroll-view
++        scroll-orientation="vertical"
++        class="mt-4 w-full"
++        style="height: 240px"
++      >
++        @for (row of rows; track row) {
++          <view
++            class="h-16 justify-center border-b border-zinc-300 bg-white px-4"
++            (bindtap)="pageRowTapped(row)"
++          >
++            <text class="text-base text-zinc-900">Page row {{ row }}</text>
++          </view>
++        }
++      </scroll-view>
++
+       <!--
+         The sheet's content is laid out here, full width and below the page,
+         and shown in the system's sheet while it's open.
+@@ -78,6 +100,23 @@ import { NativeSwitch, type NativeSwitchChange } from './native-switch';
+         >
+           <text class="text-base text-white">Tapped {{ taps() }} times</text>
+         </view>
++        <text class="mt-4 text-xl text-zinc-900" accessibility-label="row taps">
++          Row taps {{ rowTaps() }}
++        </text>
++        <scroll-view
++          scroll-orientation="vertical"
++          class="mt-2 w-full"
++          style="height: 320px"
++        >
++          @for (row of rows; track row) {
++            <view
++              class="h-16 justify-center border-b border-zinc-300 bg-white px-4"
++              (bindtap)="rowTapped(row)"
++            >
++              <text class="text-base text-zinc-900">Row {{ row }}</text>
++            </view>
++          }
++        </scroll-view>
+         <view
+           class="mt-4 h-12 items-center rounded-lg bg-zinc-200 justify-center"
+           accessibility-label="close sheet"
+@@ -96,6 +135,23 @@ export class App {
+   protected readonly on = signal(true);
+   protected readonly sheetOpen = signal(false);
+   protected readonly taps = signal(0);
++  protected readonly rowTaps = signal(0);
++  protected readonly pageTaps = signal(0);
++  protected readonly rows = Array.from({ length: 40 }, (_, i) => i + 1);
++
++  protected rowTapped(row: number): void {
++    this.rowTaps.update((n) => n + 1);
++    console.info(`FIX1052 row-tap row=${row} total=${this.rowTaps()}`);
++  }
++
++  protected pageRowTapped(row: number): void {
++    console.info(`FIX1052 page-row-tap row=${row}`);
++  }
++
++  protected pageTapped(): void {
++    this.pageTaps.update((n) => n + 1);
++    console.info(`FIX1052 page-tap total=${this.pageTaps()}`);
++  }
+ 
+   constructor() {
+     void this.#greet();

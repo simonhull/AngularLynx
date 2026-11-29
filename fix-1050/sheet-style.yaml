@@ -1,0 +1,33 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Open the sheet
+    timeout: 20000
+- takeScreenshot: ${PREFIX}-1-page
+- tapOn: Open the sheet
+- extendedWaitUntil:
+    visible: Restyle
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${PREFIX}-2-sheet-open
+- tapOn: Restyle
+- waitForAnimationToEnd
+- takeScreenshot: ${PREFIX}-3-sheet-restyled
+- tapOn: Close
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-4-page-after-close
+- tapOn: Open the sheet
+- extendedWaitUntil:
+    visible: Restyle
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${PREFIX}-5-sheet-reopened
+- swipe:
+    start: 50%, 55%
+    end: 50%, 98%
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-6-page-after-swipe-down

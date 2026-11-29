@@ -1,0 +1,26 @@
+before page taps before sheet: 1 of 1
+before page list, before the sheet: 80px drags gave 0 page row taps of 10 drags
+before page list, before the sheet: plain taps 5 of 5
+before plain row taps: 10 of 10
+before drags of 60px: 10 row taps of 10 drags
+before drags of 80px: 10 row taps of 10 drags
+before drags of 100px: 10 row taps of 10 drags
+before drags of 120px: 10 row taps of 10 drags
+before page taps after Close: 5 of 5
+before page list, after the sheet closed: 80px drags gave 0 page row taps of 10 drags
+before page list, after the sheet closed: plain taps 5 of 5
+before page tap while the sheet is open: 0 page taps, 0 row taps
+before page taps after the scrim closed it: 1 of 1
+after page taps before sheet: 1 of 1
+after page list, before the sheet: 80px drags gave 0 page row taps of 10 drags
+after page list, before the sheet: plain taps 5 of 5
+after plain row taps: 10 of 10
+after drags of 60px: 0 row taps of 10 drags
+after drags of 80px: 0 row taps of 10 drags
+after drags of 100px: 0 row taps of 10 drags
+after drags of 120px: 0 row taps of 10 drags
+after page taps after Close: 5 of 5
+after page list, after the sheet closed: 80px drags gave 0 page row taps of 10 drags
+after page list, after the sheet closed: plain taps 5 of 5
+after page tap while the sheet is open: 0 page taps, 0 row taps
+after page taps after the scrim closed it: 1 of 1
