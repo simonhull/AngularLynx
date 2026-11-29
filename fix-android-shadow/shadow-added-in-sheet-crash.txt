@@ -1,0 +1,9 @@
+master's template, element given its first box-shadow while the sheet is open, then Close:
+E AndroidRuntime: FATAL EXCEPTION: main
+E AndroidRuntime: java.lang.IllegalStateException: The specified child already has a parent. You must call removeView() on the child's parent first.
+E AndroidRuntime:   at android.view.ViewGroup.addViewInner(ViewGroup.java:5586)
+E AndroidRuntime:   at android.view.ViewGroup.addView(ViewGroup.java:5415)
+E AndroidRuntime:   at android.view.ViewGroup.addView(ViewGroup.java:5355)
+E AndroidRuntime:   at nm0.onDismiss(SourceFile:152)   (the sheet's dismiss listener, which calls returnChildren(); R8-renamed)
+
+This branch, the same steps: no FATAL in logcat.
