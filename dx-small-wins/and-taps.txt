@@ -1,0 +1,5 @@
+tap plain: plain outer document 
+tap stop: stop 
+tap catch: catch document 
+tap immediate: immediate 
+tap outer: outer document 
