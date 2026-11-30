@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  anyMayRecycle,
+  anyRecycles,
   createRecyclingCompilation,
   projectSourcesUnder,
   recycleDiagnostics,
@@ -148,7 +148,8 @@ const recyclingCompilation = (sources: RecycledSources) =>
     AotCompilation,
     sources,
     () => import('@angular/compiler'),
-    false,
+    // As the plugin makes it, and Angular's own compilation below.
+    true,
   );
 
 describe('createRecyclingCompilation', () => {
@@ -225,7 +226,7 @@ describe('createRecyclingCompilation', () => {
     });
     const sources = new RecycledSources(angularTypeScript);
     const recycling = recyclingCompilation(sources);
-    const angular = await createAngularCompilation(false, false);
+    const angular = await createAngularCompilation(false, true);
     try {
       const ours = await compile(recycling, tsconfig);
       const theirs = await compile(angular, tsconfig);
@@ -305,23 +306,38 @@ describe('createRecyclingCompilation', () => {
   }, 60_000);
 });
 
-describe('anyMayRecycle', () => {
-  it('finds a <list recycle> in a component, its template or an edited template', () => {
+describe('anyRecycles', () => {
+  it('finds a <list recycle> in a component, its template or an edited template', async () => {
     write({
       'a.ts': component(RECYCLED),
       'b.ts': component('', 'B', "templateUrl: './b.html'"),
       'b.html': RECYCLED,
       'c.ts': component('<list></list>', 'C'),
       'c.html': '<list></list>',
+      // Mentions both, as kitchen-sink-app's list does in a comment.
+      'd.ts': component('<list></list>', 'D').replace(
+        'export',
+        '// recycled cells\nexport',
+      ),
+      'e.html': '<list></list><!-- recycled -->',
       'node_modules/x/x.ts': component(RECYCLED),
     });
     const at = (name: string) => path.join(directory, name);
-    expect(anyMayRecycle([at('a.ts')])).toBe(true);
-    expect(anyMayRecycle([at('b.ts')])).toBe(true);
-    expect(anyMayRecycle([at('b.html')])).toBe(true);
-    expect(anyMayRecycle([at('c.ts'), at('c.html'), at('d.ts')])).toBe(false);
-    expect(anyMayRecycle([at('node_modules/x/x.ts'), at('x.css')])).toBe(false);
-    expect(anyMayRecycle([at('gone.html')])).toBe(false);
+    const recycles = (...names: string[]) =>
+      anyRecycles(
+        names.map(at),
+        angularTypeScript,
+        () => import('@angular/compiler'),
+      );
+    expect(await recycles('a.ts')).toBe(true);
+    expect(await recycles('b.ts')).toBe(true);
+    expect(await recycles('b.html')).toBe(true);
+    expect(await recycles('c.ts', 'c.html', 'd.ts', 'e.html', 'f.ts')).toBe(
+      false,
+    );
+    expect(await recycles('node_modules/x/x.ts', 'x.css', 'gone.html')).toBe(
+      false,
+    );
   });
 });
 

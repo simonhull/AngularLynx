@@ -10,7 +10,7 @@ import type {
 } from './angular-diagnostics.js';
 import type { LynxDiagnostic } from './lynx-diagnostics.js';
 import { initializeHash } from './utils/angular/build-internals.js';
-import { mayRecycle } from './list-recycle.js';
+import { mayRecycle, recycleTemplate } from './list-recycle.js';
 import {
   mayRecycleSource,
   type ReadFile,
@@ -43,20 +43,42 @@ const isProjectSource = (file: string): boolean =>
   !/[\\/]node_modules[\\/]/.test(file);
 
 /**
- * Whether any of the files, or a template one of them names, might have a
+ * Whether any of the files, or a template one of them names, has a
  * `<list recycle>`, read from disk. The build asks before it compiles, to
- * pick the compilation that rewrites them (see createRecyclingCompilation).
+ * pick the compilation that rewrites them (see createRecyclingCompilation),
+ * so an app without one keeps Angular's own. The text is searched first, and
+ * only a file that mentions both a `<list` and `recycle` is parsed: a
+ * comment about recycled rows doesn't count.
+ *
+ * @param files - The files to look in.
+ * @param typescript - The TypeScript to parse a component file with.
+ * @param loadCompiler - Loads `@angular/compiler`, the first time a file
+ *   needs parsing.
  */
-export const anyMayRecycle = (files: Iterable<string>): boolean => {
+export const anyRecycles = async (
+  files: Iterable<string>,
+  typescript: typeof ts,
+  loadCompiler: () => Promise<typeof AngularCompiler>,
+): Promise<boolean> => {
   for (const file of files) {
     if (/\.html?$/.test(file)) {
       // A template on its own: one a component names, edited.
-      if (mayRecycle(readFile(file) ?? '')) return true;
+      const template = readFile(file) ?? '';
+      if (
+        mayRecycle(template) &&
+        recycleTemplate(await loadCompiler(), template, file).edits.length > 0
+      ) {
+        return true;
+      }
       continue;
     }
     if (!isProjectSource(file)) continue;
     const source = readFile(file);
-    if (source !== undefined && mayRecycleSource(file, source, readFile)) {
+    if (
+      source !== undefined &&
+      mayRecycleSource(file, source, readFile) &&
+      recycleSource(await loadCompiler(), typescript, file, source, readFile)
+    ) {
       return true;
     }
   }

@@ -71,7 +71,7 @@ import {
   JavaScriptTransformer,
 } from './utils/angular/build-internals.js';
 import {
-  anyMayRecycle,
+  anyRecycles,
   createRecyclingCompilation,
   projectSourcesUnder,
   recycleDiagnostics,
@@ -232,6 +232,7 @@ export const applyAngularRules = async (
   // own worker compiles the app, exactly as without the rewrite.
   const recycledSources = new RecycledSources(angularTypeScript);
   let recycling = false;
+  const loadCompiler = () => import('@angular/compiler');
   // The files already checked for a `<list recycle>`.
   const checkedForRecycling = new Set<string>();
   /**
@@ -248,14 +249,18 @@ export const applyAngularRules = async (
       (file) => !checkedForRecycling.has(path.normalize(file)),
     );
     for (const file of unchecked) checkedForRecycling.add(path.normalize(file));
-    if (!anyMayRecycle(unchecked)) return false;
+    if (!(await anyRecycles(unchecked, angularTypeScript, loadCompiler))) {
+      return false;
+    }
     recycling = true;
     await compilation.close?.();
     compilation = createRecyclingCompilation(
       AotCompilation,
       recycledSources,
-      () => import('@angular/compiler'),
-      false,
+      loadCompiler,
+      // The same as Angular's compilation above was made with: it decides
+      // whether Angular's lazy routes transformer runs.
+      aot,
     );
     return true;
   };

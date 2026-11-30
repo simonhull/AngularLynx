@@ -94,7 +94,7 @@ describe('the examples, with the rewrite', () => {
     async (example, recycled) => {
       const tsconfig = path.join(EXAMPLES, example, 'tsconfig.app.json');
       const theirs = await emit(
-        await createAngularCompilation(false, false),
+        await createAngularCompilation(false, true),
         tsconfig,
       );
       const sources = new RecycledSources(angularTypeScript);
@@ -103,7 +103,7 @@ describe('the examples, with the rewrite', () => {
           AotCompilation,
           sources,
           () => import('@angular/compiler'),
-          false,
+          true,
         ),
         tsconfig,
       );
