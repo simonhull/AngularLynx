@@ -6,7 +6,7 @@ import {
 import { type Item, Row, rows } from './row';
 
 /** How the list builds its rows. */
-type Mode = 'list-for' | 'for';
+type Mode = 'list-for' | 'recycle' | 'for';
 
 const ITEM_COUNT = 1000;
 
@@ -20,9 +20,10 @@ const ITEM_COUNT = 1000;
         List Element
       </text>
       <text class="mb-4 text-[13px] text-zinc-500">
-        A virtualized list of {{ items().length }} items. *lynxListFor builds a
-        row only when the list asks for it and reuses the rows scrolled away;
-        &#64;for builds them all up front.
+        A virtualized list of {{ items().length }} items. *lynxListFor, and
+        &#64;for in a &lt;list recycle&gt;, build a row only when the list asks
+        for it and reuse the rows scrolled away; a plain &#64;for builds them
+        all up front.
       </text>
 
       <view class="mb-3 flex-row rounded-lg bg-zinc-200 p-1 flex">
@@ -34,6 +35,13 @@ const ITEM_COUNT = 1000;
           <text class="text-[13px] font-semibold text-zinc-900"
             >*lynxListFor</text
           >
+        </view>
+        <view
+          class="flex-1 items-center rounded-md py-1.5"
+          [class.bg-white]="mode() === 'recycle'"
+          (bindtap)="show('recycle')"
+        >
+          <text class="text-[13px] font-semibold text-zinc-900">recycle</text>
         </view>
         <view
           class="flex-1 items-center rounded-md py-1.5"
@@ -49,6 +57,14 @@ const ITEM_COUNT = 1000;
           {{ built() }} rows built · shown in {{ shownIn() }}
         </text>
         <view class="flex-row flex">
+          <view
+            class="mr-2 rounded-lg bg-zinc-200 px-3 py-1.5"
+            (bindtap)="clear()"
+          >
+            <text class="text-[13px] font-semibold text-zinc-900">{{
+              items().length ? 'Clear' : 'Refill'
+            }}</text>
+          </view>
           <view
             class="mr-2 rounded-lg bg-zinc-200 px-3 py-1.5"
             (bindtap)="shuffle()"
@@ -84,6 +100,33 @@ const ITEM_COUNT = 1000;
             >
               <app-row [item]="item" (remove)="remove(item.id)" />
             </list-item>
+          </list>
+        } @else if (mode() === 'recycle') {
+          <!--
+            The same rows as a plain @for, which the build rewrites as a
+            *lynxListFor row because the list says recycle: the row's
+            estimated height and the @for's track become the directive's
+            itemAttributes and trackBy.
+          -->
+          <list
+            recycle
+            list-type="single"
+            scroll-orientation="vertical"
+            class="flex-1"
+            (bindlayoutcomplete)="laidOut()"
+            (bindscroll)="scrolled()"
+          >
+            @for (item of items(); track item.id) {
+              <list-item [estimated-main-axis-size-px]="57">
+                <app-row [item]="item" (remove)="remove(item.id)" />
+              </list-item>
+            } @empty {
+              <list-item [estimated-main-axis-size-px]="57">
+                <text class="py-4 text-[15px] text-zinc-500 text-center"
+                  >No items</text
+                >
+              </list-item>
+            }
           </list>
         } @else {
           <list
@@ -157,6 +200,15 @@ export class App {
   addItem(): void {
     const id = `${this.#nextId++}`;
     this.items.update((list) => [{ id, name: `Item ${id}` }, ...list]);
+  }
+
+  // The items the list had before it was cleared, to fill it again.
+  #cleared: Item[] = [];
+
+  clear(): void {
+    const items = this.items();
+    this.items.set(this.#cleared);
+    this.#cleared = items;
   }
 
   shuffle(): void {
