@@ -33,6 +33,24 @@ The native flush of the item is most of componentAtIndex's cost either way; chec
 
 The example switches between the two and counts the rows built.
 
+## `<list recycle>`: a `@for` that recycles (2026-11-30, #1081)
+
+A `@for` directly inside a `<list recycle>` is rewritten by the build plugin as a `*lynxListFor` row before Angular compiles it (`list-recycle.ts`, `list-recycle-source.ts`). The rewrite has to reach the compilation Angular actually runs, and `createAngularCompilation()`'s default is a worker that reads every file from disk: `@angular/build`'s compiler host transforms only stylesheets (`transformResource` returns `null` for a template), and the worker gets nothing but the stylesheet and web worker callbacks. So an app with a `<list recycle>` compiles with an in-process `AotCompilation` subclass whose source file cache, which the host checks before the disk (`augmentHostWithCaching`), serves the rewritten component files (`list-recycle-compilation.ts`). An external template is put into its component inline, since templates are read with `readResource` from disk. The subclass uses three protected members of `@angular/build`'s unexported TypeScriptCompilation (`sourceFiles`, `invalidateFiles`, `loadConfiguration`), and has to `initializeHash()` first, as the worker does. An app without a `<list recycle>` keeps the worker: a cheap text search, then a parse, decides before the first compile.
+
+Built with the in-process compilation forced on, kitchen-sink-app's Lynx and web bundles are byte for byte the ones master's plugin builds, and `list-recycle-examples.test.ts` compiles element-list and kitchen-sink-app both ways and compares every emitted file. The compilation has to be made with the same `browserOnlyBuild` as Angular's (`aot`): `false` adds Angular's lazy routes transformer, which changed kitchen-sink-app's output.
+
+`examples/element-list`'s third mode is the same 1,000 rows as a `@for` in a `<list recycle>`. One run each:
+
+|                                 | `*lynxListFor` | `<list recycle>` + `@for` | `@for` |
+| ------------------------------- | -------------- | ------------------------- | ------ |
+| Pixel 9 Pro Fold: rows built    | 13             | 13                        | 1,000  |
+| … shown in (from the tab's tap) | 17–87 ms       | 38 ms                     | 468 ms |
+| … after 40 flings to the end    | 17             | 17                        | —      |
+| iOS 27.1 Simulator: rows built  | 12             | 12                        | 1,000  |
+| … shown in (from app start)     | 51–94 ms       | 119 ms                    | 322 ms |
+
+`@empty` shows its row on both. The simulator's numbers come from builds that open on each mode; nothing scrolled there (no tool to swipe in it without the UI scripting this machine refused).
+
 ## Where the engine thread's instructions go on a Pixel: a quarter to HttpClient, and what PrimJS charges for (2026-11-29, #856)
 
 A second look at the scroll gap on the Pixel, with builds of the benchmark Pokédex that each leave one thing out. Over a quarter of the engine thread's instructions per swipe were the rows' detail requests, which `HttpClient` makes on the engine thread and ReactLynx's `fetch` makes on its background thread. About a quarter of a request's cost was the relay's own, and went: the engine thread now retires 134M instructions per swipe against 148M (−9%), where ReactLynx's retires 76M. Its CPU time barely moves, and neither app draws a frame late.

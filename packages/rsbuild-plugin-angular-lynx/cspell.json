@@ -15,6 +15,7 @@
     "linearrgb",
     "listformat",
     "longhands",
+    "microsyntax",
     "numberformat",
     "oklab",
     "oklch",
@@ -23,6 +24,7 @@
     "ponyfills",
     "relativetimeformat",
     "subtags",
-    "tailorings"
+    "tailorings",
+    "Tmpl"
   ]
 }

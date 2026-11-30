@@ -1,10 +1,10 @@
 # `<list>`
 
-A virtualized scrolling list for long or growing data. Only items near the screen are drawn. With [`*lynxListFor`](#lynxlistfor), Angular also builds an item only when the list asks for it, and reuses the items scrolled away.
+A virtualized scrolling list for long or growing data. Only items near the screen are drawn. With [`<list recycle>`](#list-recycle) around a `@for`, or [`*lynxListFor`](#lynxlistfor), Angular also builds an item only when the list asks for it, and reuses the items scrolled away.
 
 <Go example="element-list" defaultFile="src/app/app.ts" />
 
-The example switches between `*lynxListFor` and `@for` over 1,000 rows and counts the rows each builds: 14 against 1,000 on an iPhone. In this web preview both build every row, because Lynx for Web's list asks for them all.
+The example switches between `*lynxListFor`, a `@for` in a `<list recycle>` and a plain `@for` over 1,000 rows and counts the rows each builds: 12 or 13 for the first two against 1,000 for the plain `@for`, on the iOS Simulator and a Pixel. In this web preview both build every row, because Lynx for Web's list asks for them all.
 
 ## Usage
 
@@ -36,7 +36,44 @@ Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/eleme
 Give every `<list-item>` a unique `item-key`, the same value as your `@for` `track` expression. A number is fine: it reaches Lynx as a string. Native keeps an item's cell by its key, so without one a list item is keyed by its element, and an item Angular makes again, for a new object with the same data, is a new item to the list. Two items with the same key confuse it.
 :::
 
-`@for` builds every item's view up front, and keeps them all: fine for a few dozen items. For hundreds or thousands, use `*lynxListFor`.
+`@for` builds every item's view up front, and keeps them all: fine for a few dozen items. For hundreds or thousands, add `recycle` to the list, or use `*lynxListFor`.
+
+## `<list recycle>`
+
+Add `recycle` to a `<list>`, and a `@for` directly inside it builds an item only when the list asks for it, and reuses the items scrolled away, as `*lynxListFor` does. The build rewrites the `@for` as a `*lynxListFor` row before Angular compiles it, so it's the same directive underneath:
+
+```html
+<list recycle list-type="single" style="height: 100vh;">
+  @for (contact of contacts(); track contact.id) {
+  <list-item [estimated-main-axis-size-px]="64">
+    <app-contact-row [contact]="contact" />
+  </list-item>
+  } @empty {
+  <list-item><text>No contacts</text></list-item>
+  }
+</list>
+```
+
+- `track` becomes the row's key, so leave out `item-key`. A `track` that reads the item, the index or the component works.
+- The layout attributes on the `<list-item>` (`estimated-main-axis-size-px`, `full-span`, `sticky-top`, `sticky-bottom`, `recyclable`, `reuse-identifier`) become its [`itemAttributes`](#lynxlistfor). Each must be a constant or come from the item and its index.
+- `$index`, `$count`, `$first`, `$last`, `$even`, `$odd` and their aliases (`let i = $index`) work in the row.
+- `@empty` shows when the collection is empty, null or undefined. Make its content a `<list-item>`, as for any child of a list.
+- The collection is read once, so `contacts$ | async` subscribes once.
+
+:::warning
+A recycled row's own state goes on to the next item it shows: a component's signals, a field's text and focus, a nested scroll position. A plain `@for` keeps one view per item, so code that's right under `@for` can be wrong here. That's why `recycle` is something you add. Derive what a row shows from its item, as for [`*lynxListFor`](#lynxlistfor).
+:::
+
+The build leaves a `@for` as a plain `@for`, and prints a warning that says why, when it can't keep its meaning:
+
+- the body isn't exactly one `<list-item>` (two roots, an `@if` around it, or a component as the row);
+- the `@for` isn't directly inside the `<list recycle>` in the same template, such as in an `@if` in the list, or content a component projects into its list (use `*lynxListFor` there, which works in projected content);
+- the list is inside an `i18n` block;
+- a layout attribute reads something besides the item and its index, such as `[estimated-main-axis-size-px]="rowHeight()"`, which the list wouldn't read again when it changes;
+- `track` reads `$count`, `$first` or another variable a `trackBy` function isn't given;
+- the component is declared in an NgModule (`standalone: false`).
+
+`recycle` is read by the build from the template, so write it as a plain attribute: `[recycle]` does nothing, and it never reaches native. The rewrite needs an ahead-of-time build. The `listRecycle` [build option](/api/build#build-options) turns it off everywhere: `"listRecycle": false` compiles every `@for` as Angular does, and a `<list recycle>` is a plain list. `ng test` and your editor see the `@for` as you wrote it.
 
 ## `*lynxListFor`
 

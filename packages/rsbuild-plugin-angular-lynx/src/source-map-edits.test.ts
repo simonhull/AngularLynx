@@ -356,6 +356,7 @@ describe("the plugin's passes with a source map", () => {
   });
 });
 
+// cspell:ignore AAAG CCAA AAAC CCAE
 describe('moveSourcePositions', () => {
   it('leaves a map whose mappings it can not read', () => {
     const map = { version: 3, mappings: '!!' };

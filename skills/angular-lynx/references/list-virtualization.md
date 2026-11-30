@@ -2,7 +2,7 @@
 
 ## Overview
 
-`<list>` is Lynx's native virtualized list: it draws only the items near the screen. Use it for any list with more than a handful of items, with `@for` for a few dozen, and `*lynxListFor` for hundreds or more, which builds an item's Angular view only when the list asks for it and reuses the views of items scrolled away.
+`<list>` is Lynx's native virtualized list: it draws only the items near the screen. Use it for any list with more than a handful of items, with `@for` for a few dozen, and for hundreds or more a `@for` in a `<list recycle>` or `*lynxListFor`, which build an item's Angular view only when the list asks for it and reuse the views of items scrolled away.
 
 ## Basic Usage
 
@@ -42,6 +42,30 @@
 3. When an item scrolls away, past `preload-buffer-count`, the list lets go of its element (`enqueueComponent`)
 
 With `@for`, Angular builds every item's view (and its elements) up front, the list only draws the ones near the screen, and every view stays. With `*lynxListFor`, step 2 builds the item's view, or gives it the view of an item from step 3: a list of 1,000 rows builds about as many views as fit on the screen (measured: 14 instead of 1,000, and a third of the memory).
+
+## `<list recycle>`: a `@for` That Recycles
+
+Add a plain `recycle` attribute to the `<list>`, and the build rewrites each `@for` directly inside it as a `*lynxListFor` row before Angular compiles it (the build plugin's `list-recycle.ts`). It's opt-in because a recycled row keeps its own state for the next item.
+
+```html
+<list recycle list-type="single" class="h-full">
+  @for (contact of contacts(); track contact.id; let i = $index) {
+  <list-item [estimated-main-axis-size-px]="64">
+    <app-contact-row [contact]="contact" [position]="i" />
+  </list-item>
+  } @empty {
+  <list-item><text>No contacts</text></list-item>
+  }
+</list>
+```
+
+- **`track` becomes `trackBy`** (an arrow function in the template, which Angular keeps between checks); `track contact` needs none. Don't write `item-key`: it's dropped.
+- **Layout attributes on the `<list-item>`** (`estimated-main-axis-size-px`, `full-span`, `sticky-top`, `sticky-bottom`, `recyclable`, `reuse-identifier`), static or bound, become `itemAttributes`. A binding must read only the item and its index (or nothing).
+- **`$index`, `$count`, `$first`, `$last`, `$even`, `$odd`** and aliases work in the row. **`@empty`** becomes an `@if` beside the row; make its content a `<list-item>`. The collection is read once (a `@let`), so `| async` subscribes once.
+- **Left as a plain `@for`, with a build warning saying why**: a body that isn't exactly one `<list-item>` (two roots, an `@if` around it, a component as the row), a `@for` not directly in the list (inside an `@if` in it, or projected into a component's list: use `*lynxListFor`, which handles projection), an `i18n` block around the list, a layout binding that reads component state (`[estimated-main-axis-size-px]="rowHeight()"`), a `track` reading `$count`/`$first`/…, or a component with `standalone: false`.
+- **The row-state caveat is `*lynxListFor`'s** (below): a reused row's signals, a field's text, a nested scroll position go on to the next item. Derive what a row shows from its item.
+- **`recycle` is build-time only**: write it as a plain attribute (`[recycle]` does nothing); the runtime never sends it to native. Needs an AOT build. `"listRecycle": false` in angular.json (or `pluginAngularLynx({ listRecycle: false })`) turns the rewrite off everywhere. `ng test` and the language service see the `@for` as written.
+- Measured on `examples/element-list` (1,000 rows): 12–13 rows built at launch and 17 after flinging to the end on a Pixel, as `*lynxListFor`; a plain `@for` builds 1,000.
 
 ## `*lynxListFor` for Long Lists
 
@@ -147,7 +171,7 @@ A chat opens on its newest message and loads older ones as the person scrolls up
 
 ## Important Rules
 
-1. **Never use `<view>` for long lists** — it creates all elements upfront, exhausting the element pool. `@for` in a `<list>` does too, on the Angular side: use `*lynxListFor` for hundreds of items or more. Lynx places each element inserted before a sibling by walking the container's children, so 5,000 rows inserted that way take about 12.5 million steps. Angular puts every `@for` row before its anchor, but the runtime appends the rows when what follows the `@for` in its container is anchors and up to four elements, such as a footer, built in the same render. Under a footer already on the screen, it appends a cycle's rows past the first 32 when the footer holds only views, texts and images, and moves the footer back after them (a field or a native view in it would lose its focus or state as its view moved). Otherwise rows added later each cost more with each row already there: give a long `@for` that grows a container of its own
+1. **Never use `<view>` for long lists** — it creates all elements upfront, exhausting the element pool. `@for` in a `<list>` does too, on the Angular side: use `<list recycle>` or `*lynxListFor` for hundreds of items or more. Lynx places each element inserted before a sibling by walking the container's children, so 5,000 rows inserted that way take about 12.5 million steps. Angular puts every `@for` row before its anchor, but the runtime appends the rows when what follows the `@for` in its container is anchors and up to four elements, such as a footer, built in the same render. Under a footer already on the screen, it appends a cycle's rows past the first 32 when the footer holds only views, texts and images, and moves the footer back after them (a field or a native view in it would lose its focus or state as its view moved). Otherwise rows added later each cost more with each row already there: give a long `@for` that grows a container of its own
 2. **Give every `item-key`** — without it the item is keyed by its element, and a re-created item loses its cell. `*lynxListFor` sets it from `trackBy`
 3. **`<list-item>` must be a direct child of `<list>`** — wrapping it in other elements breaks recycling
 4. **Don't set `z-index` on `<list-item>`** — it interferes with the recycling mechanism. Set z-index on content inside the list item instead
