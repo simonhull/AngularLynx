@@ -52,10 +52,12 @@ const ITEM_COUNT = 1000;
         </view>
       </view>
 
-      <view class="mb-3 flex-row items-center flex justify-between">
-        <text class="text-[12px] text-zinc-500">
-          {{ built() }} rows built · shown in {{ shownIn() }}
-        </text>
+      <!-- The count on a line of its own, so a phone's width keeps the
+           four buttons on one line. -->
+      <text class="mb-2 text-[12px] text-zinc-500">
+        {{ built() }} rows built · shown in {{ shownIn() }}
+      </text>
+      <view class="mb-3 flex-row items-center flex justify-end">
         <view class="flex-row flex">
           <view
             class="mr-2 rounded-lg bg-zinc-200 px-3 py-1.5"
