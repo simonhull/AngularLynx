@@ -245,6 +245,17 @@ export class LynxListElement extends LynxElement {
     this.#componentAtIndexes = componentAtIndexes;
   }
 
+  /**
+   * `recycle` is the build's (`<list recycle>`, see the build plugin's
+   * list-recycle.ts), which takes it off each list whose `@for` it rewrites.
+   * A list it reaches anyway, with the rewrite turned off or in a JIT
+   * build, is a plain list, and native's list has no such attribute.
+   */
+  override setAttribute(name: string, value: any): void {
+    if (name === 'recycle') return;
+    super.setAttribute(name, value);
+  }
+
   override remove(): void {
     this.#destroyed = true;
     cancelListUpdate(this);

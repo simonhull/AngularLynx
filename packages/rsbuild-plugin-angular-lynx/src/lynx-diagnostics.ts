@@ -114,7 +114,9 @@ export type LynxDiagnosticCategory =
   | 'structural'
   | 'css'
   // A text capped with text-maxline without an ellipsis (capped-text.ts).
-  | 'text';
+  | 'text'
+  // A @for in a <list recycle> left as it is (list-recycle.ts).
+  | 'list';
 
 export type LynxDiagnostic = {
   file: string;
@@ -412,6 +414,7 @@ export const reportLynxDiagnostics = (diagnostics: LynxDiagnostic[]): void => {
   );
   const cssWarnings = diagnostics.filter((d) => d.category === 'css');
   const textWarnings = diagnostics.filter((d) => d.category === 'text');
+  const listWarnings = diagnostics.filter((d) => d.category === 'list');
 
   if (htmlWarnings.length > 0) {
     console.warn('[Lynx] HTML elements detected in templates:');
@@ -439,6 +442,13 @@ export const reportLynxDiagnostics = (diagnostics: LynxDiagnostic[]): void => {
       '[Lynx] Capped text without an ellipsis (text-maxline only sizes the box: Android draws the lines past it over what follows, and iOS cuts them off with no "…"):',
     );
     for (const w of textWarnings) {
+      console.warn(`  ${w.message}`);
+    }
+  }
+
+  if (listWarnings.length > 0) {
+    console.warn("[Lynx] Lists that don't recycle their rows:");
+    for (const w of listWarnings) {
       console.warn(`  ${w.message}`);
     }
   }

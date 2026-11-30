@@ -69,6 +69,11 @@
       "default": false,
       "description": "Whether the main thread's script compiles the app's import()s, such as a lazy route's loadComponent: () => import('./x'), as static imports. The script is then smaller, because rspack can concatenate the modules a lazy route shares with the rest of the app (24 kB of the benchmark app's 625 kB). But each module an import() loads then runs when the app starts, as a static import does: its top-level code runs at launch even when the route is never shown, and an import cycle through the routes file, which the import() broke, can make a top-level read of an export a used-before-defined error. @defer blocks' imports stay lazy. Has no effect with experimental_isLazyBundle."
     },
+    "listRecycle": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether a @for directly inside a <list recycle> recycles its rows, as *lynxListFor does: the build rewrites the @for as a *lynxListFor row before Angular compiles it, so the list builds about a screen of rows and reuses them as it scrolls. Only a <list> with the recycle attribute is rewritten, and a reused row keeps its own state (a component's signals, a field's text) for the next item. false turns the rewrite off everywhere: every @for compiles as Angular compiles it, and a <list recycle> is a plain list."
+    },
     "browser": {
       "type": "string",
       "description": "Angular: the app's entry point. Read by @blotch/rsbuild-plugin-angular-lynx and `ng test`, and rspeedy's `source.entry` unless lynx.config.ts sets one."

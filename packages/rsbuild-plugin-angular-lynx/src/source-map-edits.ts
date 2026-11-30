@@ -127,6 +127,77 @@ export const trackSourceMap = (
 };
 
 /**
+ * Where an offset in the text `edits` made from `input` was in `input`: past
+ * an edit, moved back by what it added, and inside text an edit put in, at
+ * the start of what it replaced.
+ *
+ * @param edits - The edits, in source order, that turned `input` into the
+ *   text `offset` is in.
+ */
+export const offsetBeforeEdits = (
+  edits: readonly Edit[],
+  offset: number,
+): number => {
+  let shift = 0;
+  for (const { start, end, text } of edits) {
+    const outputStart = start + shift;
+    if (offset < outputStart) break;
+    if (offset < outputStart + text.length) return start;
+    shift += text.length - (end - start);
+  }
+  return offset - shift;
+};
+
+/**
+ * Moves the positions a map gives in one of its sources back through the
+ * edits made to that source before it was compiled, so the map points into
+ * the source as the app wrote it, and gives the map that source's text.
+ * The opposite end of the map from {@link trackSourceMap}, which follows
+ * edits to the compiled code.
+ *
+ * @param map - The compiled code's map.
+ * @param source - The index in `map.sources` of the edited source.
+ * @param input - The source as written.
+ * @param output - The source as compiled.
+ * @param edits - The edits, in source order, that made `output` of `input`.
+ * @returns The map pointing into `input`, or `map` itself when its
+ * mappings can't be read.
+ */
+export const moveSourcePositions = (
+  map: SourceMapPayload,
+  source: number,
+  input: string,
+  output: string,
+  edits: readonly Edit[],
+): SourceMapPayload => {
+  let lines: Segment[][];
+  try {
+    lines = decodeMappings(map.mappings);
+  } catch {
+    return map;
+  }
+  const inputStarts = lineStarts(input);
+  const outputStarts = lineStarts(output);
+  for (const segments of lines) {
+    for (const segment of segments) {
+      if (segment.length === 1 || segment[1] !== source) continue;
+      const line = Math.min(segment[2], outputStarts.length - 1);
+      const offset = offsetBeforeEdits(edits, outputStarts[line]! + segment[3]);
+      const inputLine = lastAtOrBelow(inputStarts, offset);
+      segment[2] = inputLine;
+      segment[3] = offset - inputStarts[inputLine]!;
+    }
+  }
+  const sourcesContent = map.sourcesContent && [...map.sourcesContent];
+  if (sourcesContent) sourcesContent[source] = input;
+  return {
+    ...map,
+    mappings: encodeMappings(lines),
+    ...(sourcesContent && { sourcesContent }),
+  };
+};
+
+/**
  * The one edit that turns `from` into `to`: what's between their common
  * start and their common end.
  */

@@ -33,6 +33,7 @@ import { LynxElementBase, itemCountInput, itemKeyInput } from './base';
     'enable-insert-platform-view-operation',
     'experimental-search-ref-anchor-strategy',
     'harmony-scroll-edge-effect',
+    'recycle',
   ],
 })
 export class LynxList extends LynxElementBase {
@@ -120,6 +121,16 @@ export class LynxList extends LynxElementBase {
    * Allow scrolling when the content is smaller than the list (Harmony). @default false
    */
   declare 'harmony-scroll-edge-effect'?: boolean;
+  /**
+   * Recycle the rows of a `@for` directly inside this list, as
+   * `*lynxListFor` does: the build rewrites the `@for` as a `*lynxListFor`
+   * row before Angular compiles it. Read by the build, as a plain attribute
+   * (`<list recycle>`), and never sent to native; a binding (`[recycle]`)
+   * does nothing. A reused row keeps its own state for the next item, so
+   * derive what a row shows from its item. The `listRecycle` build option
+   * turns the rewrite off.
+   */
+  declare recycle?: boolean | '';
 }
 
 /**

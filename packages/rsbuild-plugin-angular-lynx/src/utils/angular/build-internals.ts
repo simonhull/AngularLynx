@@ -1,6 +1,9 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type * as AngularCompilationModule from '@angular/build/src/tools/angular/compilation';
+import type * as AotCompilationModule from '@angular/build/src/tools/angular/compilation/aot-compilation';
+import type * as HashModule from '@angular/build/src/utils/hash';
+import type * as TypeScript from 'typescript';
 import type * as ComponentStylesheetsModule from '@angular/build/src/tools/esbuild/angular/component-stylesheets';
 import type * as JavaScriptTransformerModule from '@angular/build/src/tools/javascript-transformer';
 
@@ -42,6 +45,32 @@ export const { createAngularCompilation, DiagnosticModes } =
   loadAngularBuildInternal<typeof AngularCompilationModule>(
     'src/tools/angular/compilation',
   );
+
+/**
+ * The in-process AOT compilation, which `createAngularCompilation` makes
+ * only when `NG_BUILD_PARALLEL_TS` turns its worker off. The plugin extends
+ * it for the templates it rewrites (see list-recycle-compilation.ts).
+ */
+export const { AotCompilation } = loadAngularBuildInternal<
+  typeof AotCompilationModule
+>('src/tools/angular/compilation/aot-compilation');
+
+/**
+ * Loads the hash function an in-process compilation's compiler host gives
+ * each SourceFile a version with. Angular's worker and its own builders
+ * await it before they compile; the in-process compilation fails without
+ * it.
+ */
+export const { initializeHash } =
+  loadAngularBuildInternal<typeof HashModule>('src/utils/hash');
+
+/**
+ * The TypeScript `@angular/build` compiles with, whose SourceFiles its
+ * compiler host takes.
+ */
+export const angularTypeScript: typeof TypeScript = require(
+  require.resolve('typescript', { paths: [angularBuildRoot] }),
+);
 
 export const { JavaScriptTransformer } = loadAngularBuildInternal<
   typeof JavaScriptTransformerModule

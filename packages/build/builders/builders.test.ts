@@ -1346,6 +1346,7 @@ describe('unit-test builder', () => {
       'multiTouch',
       'backgroundTreeShaking',
       'eagerImports',
+      'listRecycle',
       'appName',
       'appId',
       'version',

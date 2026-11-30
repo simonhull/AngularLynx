@@ -36,6 +36,12 @@ export type ApplicationBuilderOptions = NativeAppOptions & {
    */
   readonly eagerImports?: boolean;
   /**
+   * Whether a `@for` directly inside a `<list recycle>` is rewritten as a
+   * `*lynxListFor` row, which @blotch/rsbuild-plugin-angular-lynx reads from
+   * the build options it's passed.
+   */
+  readonly listRecycle?: boolean;
+  /**
    * The Angular compiler options `ng new` puts in the build target (browser,
    * tsConfig, polyfills, styles, optimization, ...).
    * @blotch/rsbuild-plugin-angular-lynx and `ng test` read them;

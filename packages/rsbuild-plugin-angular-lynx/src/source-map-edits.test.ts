@@ -11,6 +11,8 @@ import { wrapPureInitializers } from './pure-initializers.js';
 import {
   type SourceMapPayload,
   applyEdits,
+  moveSourcePositions,
+  offsetBeforeEdits,
   trackSourceMap,
 } from './source-map-edits.js';
 import { buildTransformedCode } from './transform-module.js';
@@ -351,5 +353,31 @@ describe("the plugin's passes with a source map", () => {
         compiled: code,
       }),
     );
+  });
+});
+
+describe('moveSourcePositions', () => {
+  it('leaves a map whose mappings it can not read', () => {
+    const map = { version: 3, mappings: '!!' };
+    expect(moveSourcePositions(map, 0, 'a', 'b', [])).toBe(map);
+  });
+
+  it('moves a source position back past the edits, and into an edit’s start', () => {
+    // `ab` became `aXXb`: the X's came from the edit at 1.
+    const edits = [{ start: 1, end: 1, text: 'XX' }];
+    expect(offsetBeforeEdits(edits, 0)).toBe(0);
+    expect(offsetBeforeEdits(edits, 2)).toBe(1);
+    expect(offsetBeforeEdits(edits, 3)).toBe(1);
+    // Generated column 0 → source 0, column 3 (the `b`), and a segment of
+    // another source, which stays.
+    const map = {
+      version: 3,
+      mappings: 'AAAG,CCAA',
+      sources: ['a.ts', 'b.ts'],
+      sourcesContent: ['aXXb', 'other'],
+    };
+    const moved = moveSourcePositions(map, 0, 'ab', 'aXXb', edits);
+    expect(moved.sourcesContent).toEqual(['ab', 'other']);
+    expect(moved.mappings).toBe('AAAC,CCAE');
   });
 });

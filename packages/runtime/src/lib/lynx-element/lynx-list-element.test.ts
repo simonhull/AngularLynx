@@ -86,6 +86,22 @@ describe('LynxListElement', () => {
   // unexpected _processUpdate calls on already-destroyed lists.
   afterEach(() => processPendingListUpdates());
 
+  describe('setAttribute', () => {
+    it("keeps the build's recycle from native, and sets the rest", () => {
+      const list = makeList();
+
+      list.setAttribute('recycle', '');
+      list.setAttribute('list-type', 'single');
+
+      expect(globalThis.__SetAttribute).toHaveBeenCalledTimes(1);
+      expect(globalThis.__SetAttribute).toHaveBeenCalledWith(
+        expect.anything(),
+        'list-type',
+        'single',
+      );
+    });
+  });
+
   // ─── Virtual tree: appendChild ────────────────────────────────────────────
 
   describe('appendChild', () => {

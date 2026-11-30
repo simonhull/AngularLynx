@@ -41,6 +41,19 @@ export type PluginAngularLynxOptions = {
    */
   eagerImports?: boolean | undefined;
   /**
+   * Recycle the rows of a `@for` directly inside a `<list recycle>`, as
+   * `*lynxListFor` does: the build rewrites the `@for` as a `*lynxListFor`
+   * row before Angular compiles it, so the list builds about a screen of
+   * rows and reuses them as it scrolls, where a plain `@for` builds every
+   * row up front. On by default; only a `<list>` with the `recycle`
+   * attribute is rewritten, and a reused row keeps its own state (a
+   * component's signals, a field's text) for the next item. `false` turns
+   * the rewrite off everywhere: each `@for` compiles as Angular compiles it,
+   * and a `<list recycle>` is a plain list. The same as the `listRecycle`
+   * build option in angular.json, which this replaces when set.
+   */
+  listRecycle?: boolean | undefined;
+  /**
    * Make `overflow: visible` the default for every element, as on the web.
    * With `false`, elements clip their children unless they set `overflow`,
    * Lynx's older default.
@@ -223,6 +236,10 @@ export const normalizeOptions = (
     // eager-imports.ts); off unless one of them turns it on.
     //@ts-expect-error
     eagerImports: undefined,
+    // Undefined so angular.json's `listRecycle` build option decides (see
+    // list-recycle-compilation.ts); on unless one of them turns it off.
+    //@ts-expect-error
+    listRecycle: undefined,
     // True like React Lynx: on Android, Lynx uses real Views for accessibility
     // while TalkBack is on. The cost is that while it's off, Lynx draws the
     // page flat and UiAutomator-based test tools (Maestro, Appium) see no

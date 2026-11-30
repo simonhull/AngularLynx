@@ -64,10 +64,22 @@ import {
 import { parseIntlOption } from './intl/apis.js';
 import { applyIntl } from './intl/apply-intl.js';
 import {
+  angularTypeScript,
+  AotCompilation,
   createAngularCompilation,
   DiagnosticModes,
   JavaScriptTransformer,
 } from './utils/angular/build-internals.js';
+import {
+  anyMayRecycle,
+  createRecyclingCompilation,
+  projectSourcesUnder,
+  recycleDiagnostics,
+  RecycledSources,
+  resolveListRecycle,
+  restoreDiagnostics,
+  restoreSourceMap,
+} from './list-recycle-compilation.js';
 import type { ComponentStyleSize } from './utils/angular/budgets.js';
 import { maxWorkers, useTypeChecking } from './utils/angular/env.js';
 import { getAngularWorkspace } from './utils/angular/read-workspace.js';
@@ -209,7 +221,44 @@ export const applyAngularRules = async (
     undefined,
   );
   const tsconfig = buildOptions.tsconfig;
-  const compilation = await createAngularCompilation(false, aot);
+  let compilation = await createAngularCompilation(false, aot);
+  // Whether a `@for` in a `<list recycle>` becomes a `*lynxListFor` row
+  // (see list-recycle.ts). Only ahead of time: a JIT build compiles its
+  // templates in the app, where the plugin can't rewrite them.
+  const listRecycle =
+    aot && resolveListRecycle(pluginOptions.listRecycle, cli?.buildOptions);
+  // The rewritten component files, once the app has a `<list recycle>` and
+  // the build compiles with createRecyclingCompilation. Until then Angular's
+  // own worker compiles the app, exactly as without the rewrite.
+  const recycledSources = new RecycledSources(angularTypeScript);
+  let recycling = false;
+  // The files already checked for a `<list recycle>`.
+  const checkedForRecycling = new Set<string>();
+  /**
+   * Swaps Angular's worker for the compilation that rewrites recycled lists
+   * when one of the files has a `<list recycle>`.
+   *
+   * @returns Whether it swapped them, which takes a full compile.
+   */
+  const startRecyclingFor = async (
+    files: Iterable<string>,
+  ): Promise<boolean> => {
+    if (!listRecycle || recycling) return false;
+    const unchecked = [...files].filter(
+      (file) => !checkedForRecycling.has(path.normalize(file)),
+    );
+    for (const file of unchecked) checkedForRecycling.add(path.normalize(file));
+    if (!anyMayRecycle(unchecked)) return false;
+    recycling = true;
+    await compilation.close?.();
+    compilation = createRecyclingCompilation(
+      AotCompilation,
+      recycledSources,
+      () => import('@angular/compiler'),
+      false,
+    );
+    return true;
+  };
   // typeScriptFileCache holds the *already-compiled* JS for every TS source
   // emitted by Angular. The rspack loader (api.transform below) reads from here
   // instead of running tsc/esbuild itself — Angular has already done the work
@@ -273,9 +322,25 @@ export const applyAngularRules = async (
    * `changedFiles` is `undefined` for the initial full compile.
    */
   const compileAngular = async (
-    changedFiles: ReadonlySet<string> | undefined,
+    requestedChanges: ReadonlySet<string> | undefined,
   ): Promise<AngularCompileResult> => {
     const fileNames = readProjectFileNames(tsconfig);
+    let changedFiles = requestedChanges;
+
+    // A full compile looks for a recycled list in the folders of the
+    // program's root files (an `ng new` app's src/), and a rebuild in the
+    // files that changed. A recycled list elsewhere is found once the
+    // compile below has read its file, and compiled again.
+    if (
+      await startRecyclingFor(
+        changedFiles ??
+          projectSourcesUnder(
+            new Set(fileNames.map((file) => path.dirname(file))),
+          ),
+      )
+    ) {
+      changedFiles = undefined;
+    }
 
     if (changedFiles) {
       // Evicts Angular's cached copies of the changed files. For the default
@@ -345,6 +410,7 @@ export const applyAngularRules = async (
       );
     }
     const { compilerOptions } = result;
+    const recycledFiles = recycledSources.files;
     resolveDependencies = createDependencyResolver(
       (file) => {
         const content = typeScriptFileCache.get(path.normalize(file));
@@ -363,6 +429,15 @@ export const applyAngularRules = async (
         ],
       ),
     );
+    // A recycled list's external template is compiled into its component
+    // inline, so Angular doesn't list it; it's watched all the same.
+    for (const [file, { templateFiles }] of recycledFiles) {
+      if (templateFiles.length === 0) continue;
+      componentResourceDependencies.set(file, [
+        ...(componentResourceDependencies.get(file) ?? []),
+        ...templateFiles,
+      ]);
+    }
 
     const changedOutputs = new Set<string>();
     try {
@@ -387,6 +462,12 @@ export const applyAngularRules = async (
             : Buffer.from(contents).toString(),
           file,
         );
+        // The compiler's map points into the file as it compiled it; the
+        // app's own file is the one without the recycled lists rewritten.
+        const recycled = recycledFiles.get(file);
+        if (recycled && emitted.map) {
+          emitted.map = restoreSourceMap(emitted.map, file, recycled);
+        }
         let components: ReturnType<
           typeof extractComponentStyles
         >['components'] = [];
@@ -455,6 +536,7 @@ export const applyAngularRules = async (
       ...scanCompiledOutputForHtmlElements(typeScriptFileCache),
       ...scanCompiledOutputForStructuralIssues(typeScriptFileCache),
       ...scanSourcesForUnsupportedPatterns(fileNames),
+      ...recycleDiagnostics(recycledFiles),
       ...scanSourcesForUnsupportedCss(fileNames),
       // Every file Angular compiled: `fileNames` holds only the tsconfig's
       // root files, which in an `ng new` app is src/main.ts alone.
@@ -467,12 +549,15 @@ export const applyAngularRules = async (
     // rspack, so type and template errors fail the build like `ng build`.
     // The "unknown element" and "unknown property" ones Lynx's native
     // elements cause are left out (see is-lynx-unknown-element-message.ts).
-    angularDiagnostics = filterAngularDiagnostics(
-      await compilation.diagnoseFiles(
-        useTypeChecking
-          ? DiagnosticModes.All
-          : DiagnosticModes.All & ~DiagnosticModes.Semantic,
+    angularDiagnostics = restoreDiagnostics(
+      filterAngularDiagnostics(
+        await compilation.diagnoseFiles(
+          useTypeChecking
+            ? DiagnosticModes.All
+            : DiagnosticModes.All & ~DiagnosticModes.Semantic,
+        ),
       ),
+      recycledFiles,
     );
 
     const inputFiles = result.referencedFiles.map((file) =>
@@ -482,6 +567,13 @@ export const applyAngularRules = async (
       ...inputFiles,
       ...[...componentResourceDependencies.values()].flat(),
     ]);
+    if (!changedFiles && (await startRecyclingFor(angularInputs))) {
+      const again = await compileAngular(undefined);
+      return {
+        changedOutputs: new Set([...changedOutputs, ...again.changedOutputs]),
+        inputFiles: again.inputFiles,
+      };
+    }
     return { changedOutputs, inputFiles };
   };
 

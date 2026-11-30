@@ -625,6 +625,26 @@ describe('reportLynxDiagnostics', () => {
       '  src/row.ts:8:7: <text> sets text-maxline without text-overflow: ellipsis. Add the text-ellipsis class.',
     );
   });
+
+  it('groups the @for a <list recycle> left under a header of their own', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    reportLynxDiagnostics([
+      {
+        file: '/src/app.ts',
+        message:
+          'src/app.ts:12:5: This @for in a <list recycle> builds every row up front, as a plain @for does: its body is empty.',
+        category: 'list',
+      },
+    ]);
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[Lynx] Lists that don't recycle their rows:",
+    );
+    expect(warnSpy).toHaveBeenCalledWith(
+      '  src/app.ts:12:5: This @for in a <list recycle> builds every row up front, as a plain @for does: its body is empty.',
+    );
+  });
 });
 
 describe('createLynxDiagnosticsReporter', () => {
