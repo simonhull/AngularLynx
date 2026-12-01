@@ -1180,8 +1180,41 @@ Lynx's PrimJS JavaScript runtime **does not provide** `AbortController`, `AbortS
 
 Polyfill both before Angular bootstraps. The build plugin's `polyfills.js` (`packages/rsbuild-plugin-angular-lynx/src/`), the first module of each thread's script, installs both. The runtime's `lib/polyfills.ts` kept copies until #765 and #780, which never installed anything, since the plugin's were there first:
 
-- `AbortController`/`AbortSignal`: implement the minimal subset (`signal.aborted`, `signal.reason`, `addEventListener/removeEventListener`, `controller.abort()`).
+- `AbortController`/`AbortSignal`: the plugin's `abort-signal.js`, imported by `polyfills.js`, installs the WHATWG DOM's, where the engine has none (see "`AbortSignal` on each thread" below).
 - `queueMicrotask`: on the background thread, `lynx.queueMicrotask` (Lynx 3.1+), as React Lynx uses. That's Lynx's own microtask queue, and the thread's `Promise` can be Lynx's polyfill, whose callbacks wait for a `setTimeout(0)` unless the page sets `enableMicrotaskPromisePolyfill`. The main thread's `lynx` has no `queueMicrotask`, so there it's `Promise.resolve().then(fn)`, and an error `fn` throws is thrown again from a `setTimeout`, so it's reported as the web's `queueMicrotask` reports one rather than left as an unhandled rejection.
+
+---
+
+## `AbortSignal` on each thread
+
+### What you'd expect (web)
+
+`AbortSignal.timeout(ms)` aborts with a `TimeoutError` `DOMException`, `AbortSignal.any(signals)` follows several signals, and `AbortSignal.abort(reason)` makes one that has aborted. A signal has `onabort`, and its listeners follow the DOM's rules: a listener added twice runs once, `once` and `signal` remove one, an object's `handleEvent()` is called, and one that throws is reported without stopping the others. `abort()` with no reason gives an `AbortError` `DOMException`.
+
+### What Lynx does
+
+Probed on the iOS 27 Simulator (Lynx 4.1), each name read through a string built at runtime:
+
+|                                 | Main thread, before AngularLynx's own (the plugin's earlier stand-in) | Background thread (Lynx's own, `lynx-core`'s `modules/fetch/AbortController.ts`) |
+| ------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `timeout()`, `any()`, `abort()` | missing                                                               | missing                                                                          |
+| `onabort`                       | not called                                                            | called, as a plain property                                                      |
+| A listener added twice          | runs twice                                                            | runs twice                                                                       |
+| `once`, `signal` options        | ignored                                                               | ignored                                                                          |
+| `handleEvent()` object          | `abort()` throws "not a function"                                     | not called                                                                       |
+| A listener that throws          | `abort()` throws, later listeners don't run                           | `abort()` throws, later listeners don't run                                      |
+| Default reason                  | `Error` named `AbortError`                                            | `Error` named `AbortError`                                                       |
+| `throwIfAborted()`              | throws the reason                                                     | doesn't throw the reason                                                         |
+
+Neither thread has `EventTarget`, so neither signal is `instanceof EventTarget`. ReactLynx adds nothing here: lynx-stack's `packages/react` doesn't mention `AbortSignal`.
+
+Angular's own code calls only `new AbortController()`, `abort()`, `aborted`, `reason` and `addEventListener('abort', …)` (with `once` in `httpResource`). `AbortSignal.any()` appears once, in `@angular/core`'s WebMCP tool support, which Lynx never reaches. `HttpClient`'s `timeout` option doesn't use `AbortSignal.timeout()`: `FetchBackend` aborts its own controller from a `setTimeout` with `new DOMException('signal timed out', 'TimeoutError')`, and on Lynx the relayed `HttpClient` path (`network/http-relay.ts`) does the same without a signal. So `AbortSignal.timeout()` and `any()` matter for an app's own code and libraries: a `resource()` loader's `fetch` with a deadline is the common case.
+
+On iOS, aborting a request doesn't close its connection: the server answers it anyway, through the main thread's relayed `fetch` and through Lynx's own `fetch` on the background thread. The promise rejects with the signal's reason at once either way.
+
+### The fix
+
+The plugin's `abort-signal.js` installs the standard's `AbortController` and `AbortSignal` where the engine has no `AbortController`: the main thread on iOS and Android. The web preview (a browser frame) and the background thread keep their own. Its tests run each case against Node's own `AbortSignal` too. It keeps its state on each object under a module-private symbol, not in a `WeakMap` (see "PrimJS never lets go of a `WeakMap` entry…"), and a signal from `any()` is held only weakly by its sources unless it has listeners, so `any()` on a long-lived signal doesn't keep every signal it made.
 
 ---
 

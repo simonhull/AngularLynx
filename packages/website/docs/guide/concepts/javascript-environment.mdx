@@ -8,7 +8,8 @@ Lynx doesn't provide some APIs that Angular relies on. AngularLynx adds them bef
 
 - `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`
 - `requestAnimationFrame`, `requestIdleCallback`
-- `queueMicrotask`, `AbortController`
+- `queueMicrotask`
+- `AbortController` and `AbortSignal`, with `AbortSignal.timeout()`, `AbortSignal.any()` and `AbortSignal.abort()`: see [Canceling work](#canceling-work)
 - `URL`, `URLSearchParams`
 - `fetch`, `XMLHttpRequest`, `Headers`, `Request`, `Response`: see [Network requests](#network-requests)
 - `ReadableStream`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob()`, `btoa()`, `DOMException`
@@ -50,6 +51,24 @@ The build also adds small `document`, `window` and `navigator` objects. They are
 - **`document` and `window` can be listened on.** They hear touches anywhere on screen. See [`document:`, `window:` and `body:` listeners](/api/angular-lynx/element-events#document-window-and-body-listeners).
 - **`window` hears `resize`.** `window.innerWidth` and `window.innerHeight` are the screen's size.
 - **`Event` and `CustomEvent` are there**, for code that dispatches events of its own.
+
+### Canceling work
+
+`AbortController` and `AbortSignal` work as on the web. A `resource()` loader can give its request a deadline by combining its `abortSignal` with a timeout:
+
+```ts
+readonly user = resource({
+  params: () => ({ id: this.id() }),
+  loader: ({ params, abortSignal }) =>
+    fetch(`/api/users/${params.id}`, {
+      signal: AbortSignal.any([abortSignal, AbortSignal.timeout(5000)]),
+    }).then((response) => response.json()),
+});
+```
+
+The request fails with a `TimeoutError` after five seconds, or with Angular's `AbortError` when a new `id` replaces it. `HttpClient` and `httpResource` take a `timeout` option of their own.
+
+In a [`backgroundFn()`](/guide/concepts/threads), `AbortController` is Lynx's own, which has no `AbortSignal.timeout()` or `AbortSignal.any()`, and ignores the `once` and `signal` listener options.
 
 ## What's missing, and what to use instead
 

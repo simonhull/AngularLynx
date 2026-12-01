@@ -64,7 +64,9 @@ if (__WEB__ && globalThis.isSecureContext === false) {
 
 // AbortController, AbortSignal and Node (whose constants Angular's i18n
 // runtime reads) aren't installed here: the build plugin's polyfills.js, the
-// first module of each thread's script, installs them. This module once kept
+// first module of each thread's script, installs them (AbortController and
+// AbortSignal on the main thread only, through its abort-signal.js: Lynx
+// gives the background thread its own). This module once kept
 // a copy of each for apps built without the plugin, but there are none: the
 // runtime reads the plugin's compile-time defines (`__WEB__` above), and
 // `ng test` sets them as globals in a DOM that has both. So the copies never

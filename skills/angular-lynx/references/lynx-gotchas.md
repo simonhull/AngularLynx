@@ -10,7 +10,7 @@ Zone.js depends on browser globals that don't exist in Lynx. Using it crashes at
 
 ### `AbortController` / `queueMicrotask` missing
 
-Angular Router v21+ and the zoneless scheduler use these internally. Without polyfills, navigation silently dies. **Fix:** The build polyfills both automatically.
+Angular Router v21+ and the zoneless scheduler use these internally. Without polyfills, navigation silently dies. **Fix:** The build polyfills both automatically. On the main thread `AbortSignal` is the standard's, `AbortSignal.timeout()` and `AbortSignal.any()` included, so `fetch(url, { signal: AbortSignal.any([abortSignal, AbortSignal.timeout(5000)]) })` in a `resource()` loader works. In a `backgroundFn()`, Lynx's own `AbortSignal` has no `timeout()` or `any()`.
 
 ### Timer APIs not on `globalThis`
 

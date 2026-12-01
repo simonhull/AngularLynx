@@ -456,6 +456,28 @@ describe('relayFetch', () => {
     answer(relayed());
   });
 
+  it("rejects with a timeout signal's TimeoutError, and with the reason an any() signal takes", async () => {
+    call.mockImplementation((name) =>
+      name === 'fetch'
+        ? new Promise(() => {})
+        : Promise.reject(new Error('no background thread')),
+    );
+    await expect(
+      relayFetch(URL_, { signal: AbortSignal.timeout(1) }),
+    ).rejects.toMatchObject({ name: 'TimeoutError', code: 23 });
+
+    const controller = new AbortController();
+    const reason = new Error('left the screen');
+    const pending = relayFetch(URL_, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
+    });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    expect(
+      call.mock.calls.filter(([name]) => name === 'abortFetch'),
+    ).toHaveLength(2);
+  });
+
   it('ignores an abort after the response has arrived', async () => {
     call.mockResolvedValueOnce(relayed());
     const controller = new AbortController();
