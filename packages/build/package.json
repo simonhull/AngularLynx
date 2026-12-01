@@ -35,6 +35,10 @@
       "types": "./builders/unit-test/lynx-globals.d.mts",
       "default": "./builders/unit-test/lynx-globals.mjs"
     },
+    "./unit-test/strict-globals": {
+      "types": "./builders/unit-test/strict-globals.d.mts",
+      "default": "./builders/unit-test/strict-globals.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -64,7 +68,8 @@
   },
   "peerDependencies": {
     "@angular-devkit/architect": ">=0.2200.0 <0.2300.0",
-    "@angular/build": "^22.3.0"
+    "@angular/build": "^22.3.0",
+    "@blotch/angular-lynx": "^22.3.3"
   },
   "engines": {
     "node": ">=22.12"

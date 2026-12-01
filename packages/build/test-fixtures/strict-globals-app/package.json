@@ -1,0 +1,8 @@
+{
+  "name": "strict-globals-app",
+  "private": true,
+  "dependencies": {
+    "@angular/core": "*",
+    "@blotch/angular-lynx": "*"
+  }
+}

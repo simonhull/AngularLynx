@@ -6,6 +6,35 @@
       // The builders compile next to their sources, so the root task's
       // outputs (dist/** and friends) would miss them on a cache hit.
       "outputs": ["dist/**", "builders/**/*.js"]
+    },
+    // strict-globals-app.test.ts runs `ng test` on a small app, which loads
+    // the compiled builders, and the runtime and testing library the app's
+    // specs import.
+    "test": {
+      "dependsOn": [
+        "^build",
+        "build",
+        "@blotch/angular-lynx#build",
+        "@blotch/angular-lynx-testing-library#build"
+      ]
+    },
+    "test:coverage": {
+      "dependsOn": [
+        "^build",
+        "build",
+        "@blotch/angular-lynx#build",
+        "@blotch/angular-lynx-testing-library#build"
+      ],
+      "outputs": ["coverage/**"]
+    },
+    "test:ci:coverage": {
+      "dependsOn": [
+        "^build",
+        "build",
+        "@blotch/angular-lynx#build",
+        "@blotch/angular-lynx-testing-library#build"
+      ],
+      "outputs": ["coverage/**"]
     }
   }
 }

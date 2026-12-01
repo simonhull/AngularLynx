@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "AngularLynxUnitTestBuilder",
   "title": "AngularLynx unit-test builder",
-  "description": "Runs the unit tests with Angular's unit-test builder (@angular/build:unit-test), set up for AngularLynx. The options are Angular's: this file copies its schema.json, and a test keeps the two in step.",
+  "description": "Runs the unit tests with Angular's unit-test builder (@angular/build:unit-test), set up for AngularLynx. The options are Angular's, and `strictGlobals`: this file copies Angular's schema.json, and a test keeps the two in step.",
   "type": "object",
   "properties": {
     "buildTarget": {
@@ -305,6 +305,11 @@
     "listTests": {
       "type": "boolean",
       "description": "Lists all discovered test files and exits the process without building or executing the tests.",
+      "default": false
+    },
+    "strictGlobals": {
+      "type": "boolean",
+      "description": "Gives the app's own code, and the libraries in its package.json's `dependencies`, only the globals Lynx's main thread has, so a test that reaches for one it lacks (`structuredClone`, `localStorage`, `FormData`, `navigator.language`) fails the way the app would on a phone. Angular, AngularLynx, Vitest, jsdom and Testing Library still see jsdom's globals. Needs the Vitest runner in Node (not `browsers`). See https://angularlynx.js.org/guide/testing/#strict-globals.",
       "default": false
     },
     "dumpVirtualFiles": {

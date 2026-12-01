@@ -1098,10 +1098,15 @@ describe('unit-test builder', () => {
     const calls: {
       options: Record<string, unknown>;
       context: BuilderContext;
+      strictGlobalsEnv: string | undefined;
     }[] = [];
     const angularBuild: AngularBuildModule = {
       executeUnitTestBuilder: async function* (options, context) {
-        calls.push({ options: options as never, context });
+        calls.push({
+          options: options as never,
+          context,
+          strictGlobalsEnv: process.env['ANGULAR_LYNX_STRICT_GLOBALS'],
+        });
         yield { success: true };
       },
     };
@@ -1120,6 +1125,7 @@ describe('unit-test builder', () => {
       testingLibrary = false,
       configured = {} as Record<string, unknown>,
       appPolyfills = undefined as string[] | undefined,
+      appIntl = undefined as string[] | undefined,
     } = {},
   ) => {
     const { angularBuild, calls } = fakeAngularBuild();
@@ -1131,17 +1137,26 @@ describe('unit-test builder', () => {
         config: 'lynx.config.ts',
         environment: ['lynx'],
         ...(appPolyfills && { polyfills: appPolyfills }),
+        ...(appIntl && { intl: appIntl }),
+      },
+      'my-app:build': {
+        tsConfig: 'tsconfig.app.json',
+        ...(appIntl && { intl: appIntl }),
       },
       'my-app:lib:development': { project: 'ng-package.json' },
       'my-app:test': configured,
     });
     ctx.raw.target = { project: 'my-app', target: 'test' };
-    const result = await firstOutput(
-      runUnitTest(options as never, ctx.context, {
-        importAngularBuild: async () => angularBuild,
-        hasTestingLibrary: () => testingLibrary,
-      }),
-    );
+    // Run to the end, as Architect does, so what the builder sets up for the
+    // run is put back.
+    const outputs = [];
+    for await (const output of runUnitTest(options as never, ctx.context, {
+      importAngularBuild: async () => angularBuild,
+      hasTestingLibrary: () => testingLibrary,
+    })) {
+      outputs.push(output);
+    }
+    const [result] = outputs;
     return { ...ctx, result, ...calls[0]! };
   };
 
@@ -1319,10 +1334,116 @@ describe('unit-test builder', () => {
     ).toEqual({ success: false, error: 'The builder needs a project target.' });
   });
 
-  it("takes the same options as Angular's unit-test builder", () => {
-    expect(unitTestSchema.properties).toEqual(
-      angularSchema('unit-test').properties,
-    );
+  it("takes the same options as Angular's unit-test builder, and strictGlobals", () => {
+    const { strictGlobals, ...angular } = unitTestSchema.properties;
+    expect(angular).toEqual(angularSchema('unit-test').properties);
+    expect(strictGlobals).toMatchObject({ type: 'boolean', default: false });
+  });
+
+  describe('strictGlobals', () => {
+    const STRICT_GLOBALS =
+      '@blotch/angular-lynx-build/unit-test/strict-globals';
+
+    it("changes nothing it hands Angular when it's off, as Architect fills it in", async () => {
+      const off = await test(
+        { strictGlobals: false, include: ['src/**/*.test.ts'] },
+        { testingLibrary: true, configured: { polyfills: [] } },
+      );
+      const unset = await test(
+        { include: ['src/**/*.test.ts'] },
+        { testingLibrary: true, configured: { polyfills: [] } },
+      );
+      expect(off.result).toEqual({ success: true });
+      expect(off.options).toEqual(unset.options);
+      expect(off.options).toEqual({
+        include: ['src/**/*.test.ts'],
+        polyfills: [LYNX_GLOBALS, '@blotch/angular-lynx-testing-library/setup'],
+      });
+      expect(await off.context.getTargetOptions(buildTarget)).toEqual(
+        await unset.context.getTargetOptions(buildTarget),
+      );
+    });
+
+    it("loads the strict globals last, after the testing library's setup, and doesn't hand Angular the option", async () => {
+      const { options, context } = await test(
+        { strictGlobals: true, polyfills: ['zone.js'] },
+        { testingLibrary: true },
+      );
+      const polyfills = [
+        'zone.js',
+        LYNX_GLOBALS,
+        '@blotch/angular-lynx-testing-library/setup',
+        STRICT_GLOBALS,
+      ];
+      expect(options).toEqual({ polyfills });
+      const buildOptions = await context.getTargetOptions(buildTarget);
+      expect(buildOptions['polyfills']).toEqual(polyfills);
+      // Loaded from node_modules, as the other Lynx polyfills are.
+      expect(buildOptions['externalDependencies']).toContain(STRICT_GLOBALS);
+    });
+
+    it("tells the strict globals module, while the tests run, that the build's intl option adds Intl", async () => {
+      const without = await test({ strictGlobals: true });
+      expect(JSON.parse(without.strictGlobalsEnv ?? '')).toEqual({
+        present: [],
+      });
+      const { strictGlobalsEnv } = await test(
+        { strictGlobals: true },
+        { appIntl: ['NumberFormat'] },
+      );
+      expect(JSON.parse(strictGlobalsEnv ?? '')).toEqual({
+        present: ['Intl'],
+      });
+      expect((await test({ strictGlobals: false })).strictGlobalsEnv).toBe(
+        undefined,
+      );
+    });
+
+    it('puts the environment back once the tests have run', async () => {
+      const { angularBuild } = fakeAngularBuild();
+      const ctx = fakeContext('my-app', {
+        'my-app:build': { tsConfig: 'tsconfig.app.json' },
+        'my-app:test': {},
+      });
+      ctx.raw.target = { project: 'my-app', target: 'test' };
+      const outputs = [];
+      for await (const output of runUnitTest(
+        { strictGlobals: true },
+        ctx.context,
+        {
+          importAngularBuild: async () => angularBuild,
+          hasTestingLibrary: () => false,
+        },
+      )) {
+        outputs.push(output);
+      }
+      expect(outputs).toEqual([{ success: true }]);
+      expect(process.env['ANGULAR_LYNX_STRICT_GLOBALS']).toBeUndefined();
+    });
+
+    it('loads them without the testing library too, for TestBed specs', async () => {
+      const { context } = await test({ strictGlobals: true });
+      expect(
+        (await context.getTargetOptions(buildTarget))['polyfills'],
+      ).toEqual([LYNX_GLOBALS, STRICT_GLOBALS]);
+    });
+
+    it('refuses to run in a browser, where it has no stack to read', async () => {
+      expect(
+        (await test({ strictGlobals: true, runner: 'karma' })).result,
+      ).toEqual({
+        success: false,
+        error:
+          'strictGlobals needs the Vitest runner: Karma runs the tests in a browser.',
+      });
+      expect(
+        (await test({ strictGlobals: true, browsers: ['chromium'] })).result,
+      ).toEqual({
+        success: false,
+        error:
+          'strictGlobals runs the tests in Node: leave out `browsers`, which runs them in a browser.',
+      });
+    });
   });
 
   it("passes on only options Angular's application builder knows, and classifies every option", () => {

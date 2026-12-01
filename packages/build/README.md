@@ -72,6 +72,8 @@ The `unit-test` builder is Angular's `@angular/build:unit-test`, set up for Lynx
 - hands Angular the build target as an Angular one, with only the options both builders share, so Angular neither warns about an unknown builder nor rejects the Lynx-only options;
 - loads imported images, fonts and media as file URLs, as rspeedy does in the app.
 
+One option is AngularLynx's own: **`strictGlobals`** (off by default). On, a last polyfill (`@blotch/angular-lynx-build/unit-test/strict-globals`) gives the app's own code, and the packages its `package.json` lists in `dependencies`, only the globals Lynx's main thread has, from the runtime's list (`@blotch/angular-lynx/main-thread-globals-list`, the one `main-thread-globals.d.ts` is held to). A global the main thread lacks reads as `undefined`, and a failed test names each one its code read, and where. It tells the app's code by the source file of the code reading the global, through the source maps Vitest installs, so Angular, AngularLynx, Vitest, jsdom, Testing Library and the specs keep jsdom's globals. It needs Vitest in Node, so it refuses `runner: "karma"` and `browsers`. See [Strict globals](https://angularlynx.js.org/guide/testing/#strict-globals).
+
 Two things work as in any Angular app, and differ from a plain Vitest setup:
 
 - **Templates are checked strictly.** A component that uses Lynx elements imports `LYNX_ELEMENTS`, as the Angular Language Service already requires (generated components do). The app build is laxer: it leaves out Angular's unknown-element and unknown-property errors (NG8001, NG8002), which Angular's test build has no hook for.

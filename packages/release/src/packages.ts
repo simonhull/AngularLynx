@@ -88,6 +88,9 @@ export const PUBLISHABLE_PACKAGES: readonly PublishablePackage[] = [
       'builders/unit-test/schema.json',
       // Loaded by `ng test` before the tests, through the package's exports.
       'builders/unit-test/lynx-globals.mjs',
+      // Loaded after it with `strictGlobals: true`, and the module it runs.
+      'builders/unit-test/strict-globals.mjs',
+      'builders/unit-test/strict-globals-core.mjs',
       // The app's types for asset and CSS imports.
       'client.d.ts',
     ],
@@ -111,6 +114,10 @@ export const PUBLISHABLE_PACKAGES: readonly PublishablePackage[] = [
       // Lynx's main thread it names, both through the package's exports.
       'tsconfig.shared.json',
       'main-thread-globals.d.ts',
+      // The main thread's globals by name, which `ng test`'s strictGlobals
+      // mode reads.
+      'main-thread-globals-list.mjs',
+      'main-thread-globals-list.d.mts',
     ],
   },
   {

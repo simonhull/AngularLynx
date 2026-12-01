@@ -3,6 +3,7 @@ import {
   type BuilderOutput,
   createBuilder,
   type Target,
+  targetFromTargetString,
 } from '@angular-devkit/architect';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -92,6 +93,49 @@ const testTargetPolyfills = async (
 };
 
 /**
+ * Why `strictGlobals` can't run with these options, or `undefined` when it
+ * can. It tells an app's code by its source file in Node's stack traces and
+ * hooks into Vitest's tests, so it needs Vitest, in Node: Karma, and Vitest's
+ * browser mode, run the tests in a browser.
+ */
+const strictGlobalsUnsupported = (
+  options: UnitTestBuilderOptions,
+): string | undefined => {
+  if (options.runner === 'karma') {
+    return 'strictGlobals needs the Vitest runner: Karma runs the tests in a browser.';
+  }
+  if (options.browsers?.length) {
+    return 'strictGlobals runs the tests in Node: leave out `browsers`, which runs them in a browser.';
+  }
+  return undefined;
+};
+
+/** The variable strict-globals.mjs reads the build's additions from. */
+export const STRICT_GLOBALS_ENV = 'ANGULAR_LYNX_STRICT_GLOBALS';
+
+/**
+ * The globals the app's build adds to Lynx's main thread beyond what it
+ * always has: `Intl`, when the build target's `intl` option lists any of its
+ * APIs (strictGlobals doesn't check which).
+ */
+const presentFromBuild = async (
+  options: UnitTestBuilderOptions,
+  context: BuilderContext,
+  target: Target,
+): Promise<string[]> => {
+  const buildTarget = options.buildTarget
+    ? targetFromTargetString(options.buildTarget)
+    : { project: target.project, target: 'build' };
+  try {
+    const intl = (await context.getTargetOptions(buildTarget))['intl'];
+    return Array.isArray(intl) && intl.length > 0 ? ['Intl'] : [];
+  } catch {
+    // No such target: Angular's builder reports it.
+    return [];
+  }
+};
+
+/**
  * `ng test`: Angular's unit-test builder (`@angular/build:unit-test`), so the
  * options, test discovery (`*.spec.ts` and `*.test.ts`), TestBed, watch mode
  * and coverage are the ones Angular developers know, and the tests compile
@@ -99,6 +143,10 @@ const testTargetPolyfills = async (
  * compile-time flags the AngularLynx runtime reads, and, when the project has
  * @blotch/angular-lynx-testing-library, its setup prepares the Lynx
  * environment its `render()` needs.
+ *
+ * With `strictGlobals: true`, a third module loads last and gives the app's
+ * own code only the globals Lynx's main thread has (strict-globals-core.mjs).
+ * It's an AngularLynx option, so it isn't handed to Angular's builder.
  *
  * Tests render through Angular's DOM renderer under TestBed and through the
  * Lynx renderer under the testing library's `render()`. Either way the test
@@ -139,24 +187,58 @@ export const runUnitTest = async function* (
   // `ng new`'s tsconfig.spec.json does: a package in the workspace's
   // node_modules is outside a project in `projects/`. Polyfills are bundled
   // as modules, and run first.
+  const { strictGlobals = false, ...angularOptions } = options;
+  if (strictGlobals) {
+    const unsupported = strictGlobalsUnsupported(angularOptions);
+    if (unsupported) {
+      yield { success: false, error: unsupported };
+      return;
+    }
+  }
   const lynxPolyfills = [
     '@blotch/angular-lynx-build/unit-test/lynx-globals',
     ...(deps.hasTestingLibrary(projectRoot)
       ? ['@blotch/angular-lynx-testing-library/setup']
+      : []),
+    // Last, after the testing library's setup has made the Lynx testing
+    // environment out of jsdom's globals.
+    ...(strictGlobals
+      ? ['@blotch/angular-lynx-build/unit-test/strict-globals']
       : []),
   ];
   // Angular takes the test target's own polyfills in place of the build
   // target's, which would leave the Lynx setup out with them: every test
   // would then fail on a missing `__DEV__`. So the setup follows whichever
   // list Angular reads.
-  const ownPolyfills = await testTargetPolyfills(options, context, target);
-  yield* angularBuild.executeUnitTestBuilder(
+  const ownPolyfills = await testTargetPolyfills(
+    angularOptions,
+    context,
+    target,
+  );
+  const run = angularBuild.executeUnitTestBuilder(
     {
-      ...withoutEmptyLists(options),
+      ...withoutEmptyLists(angularOptions),
       ...(ownPolyfills && { polyfills: [...ownPolyfills, ...lynxPolyfills] }),
     },
     asAngularBuildTargets(context, lynxPolyfills, ownPolyfills),
   );
+  if (!strictGlobals) {
+    yield* run;
+    return;
+  }
+  // The strict globals module reads what the build adds to the main thread
+  // from the environment, which Vitest's workers inherit: a polyfill has no
+  // options of its own.
+  const previous = process.env[STRICT_GLOBALS_ENV];
+  process.env[STRICT_GLOBALS_ENV] = JSON.stringify({
+    present: await presentFromBuild(angularOptions, context, target),
+  });
+  try {
+    yield* run;
+  } finally {
+    if (previous === undefined) delete process.env[STRICT_GLOBALS_ENV];
+    else process.env[STRICT_GLOBALS_ENV] = previous;
+  }
 };
 
 export default createBuilder<UnitTestBuilderOptions>((options, context) =>
