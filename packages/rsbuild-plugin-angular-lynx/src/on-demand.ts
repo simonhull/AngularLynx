@@ -53,6 +53,11 @@ export const WEBGL2 = /\bwebgl2\b/;
  *   message ids name `TextEncoder`, so an app with `$localize` gets it.
  *   `Blob` also comes where a module names a canvas's `toBlob` or
  *   `convertToBlob`, which make one.
+ * - `File` (with `Blob`) and `FormData` (with both) each by name. `fetch`
+ *   doesn't bring them: a request sends a form only if a module made one,
+ *   naming it. `@angular/common`'s HTTP modules name `FormData` to check a
+ *   body against it (`isFormData()`), which doesn't count (ANGULAR_UNUSED):
+ *   no body is a FormData in an app that never makes one.
  * - The canvas (#707): a template's `<canvas>`, with the shell's canvas
  *   behind it, and the classes that make a canvas or an image as globals
  *   (`OffscreenCanvas`, `Image`, `ImageBitmap` and the rest). It comes where
@@ -138,6 +143,8 @@ const GLOBALS: readonly {
   { enable: 'ɵenableTextDecoder', names: ['TextDecoder'] },
   { enable: 'ɵenableReadableStream', names: ['ReadableStream'] },
   { enable: 'ɵenableBlob', names: ['Blob', 'toBlob', 'convertToBlob'] },
+  { enable: 'ɵenableFile', names: ['File'] },
+  { enable: 'ɵenableFormData', names: ['FormData'] },
 ];
 
 /**
@@ -293,6 +300,7 @@ export const ANGULAR_UNUSED: Readonly<Record<string, readonly string[]>> = {
     'TextEncoder',
     'TextDecoder',
     'Blob',
+    'FormData',
   ],
   '@angular/core': [
     'IntersectionObserver',

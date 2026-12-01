@@ -2686,7 +2686,7 @@ The Fetch API is available with CORS enforcement, `FormData`, `Blob`, redirects,
 On the background thread (the only one that has it; see "Network APIs" above), Lynx's `fetch()` differs from the web's (Lynx's `fetch` docs):
 
 - **No CORS** — Lynx runs as a native client, not a browser origin. All requests are allowed regardless of `Access-Control-Allow-Origin` headers.
-- **No `FormData`** — cannot send multipart form data.
+- **No `FormData`** — cannot send multipart form data. Lynx's `Request` (`BodyMixin.setBody()` in `lynx-core`) takes an `ArrayBuffer`, a `DataView` or a typed array as bytes and sends anything else as its `toString()`, so a `FormData` would go as `[object FormData]`. The runtime's `FormData` (`network/form-data.ts`, installed on the main thread where a module names it) is encoded on the main thread as the HTML standard's multipart/form-data encoding says (CRLF framing, names and text with line breaks as CRLF, `"`, CR and LF escaped as `%22`, `%0D` and `%0A` in names and file names, `application/octet-stream` for a file with no type) and relayed as bytes, the way a `Blob` is, with `multipart/form-data; boundary=----AngularLynxFormBoundary…` as the `Content-Type` unless the request sets one. Checked in the iOS Simulator against Node's own multipart parser: text fields, a binary file and a 5 MB file arrive byte for byte through `fetch`, `XMLHttpRequest` and `HttpClient`. `response.formData()` still throws.
 - **No `Blob`** — binary data handling is limited.
 - **No redirect or `keepalive` options** — redirect behavior may differ from web.
 - **Streaming needs a page config flag** — `response.body.getReader()` is experimental and needs `enableFetchAPIStandardStreaming` (next entry).
@@ -2734,7 +2734,7 @@ Found while relaying the main thread's requests (issue #85), in Lynx Explorer 4.
 - **On iOS, `statusText` is `OK` for every status**, 404 included (`LynxHttpService.m` hard-codes it). Android uses the HTTP reason phrase, which is empty over HTTP/2.
 - **Requests get default headers:** Lynx's `Request` sets `Content-Type: text/plain;charset=UTF-8` when there's no body or a non-`ArrayBuffer` body without a type, so GETs carry it; on iOS, `NSURLSession` adds `application/x-www-form-urlencoded` to a POST of bytes without a type.
 - **`fetch` isn't on the background thread's `globalThis`.** The background bundle's wrapper (`RuntimeWrapperWebpackPlugin`'s `tt.define(..., function(..., fetch, XMLHttpRequest, ...)`) takes it as a parameter and falls back to `lynx.fetch`, so `globalThis.fetch` is `undefined` while the bare name `fetch` works. `Headers`, `Request`, `Response`, `AbortController`, `URL` and `TextCodecHelper` are real globals there. The main thread has none of them.
-- **No `TextEncoder`/`TextDecoder`, `atob`/`btoa`, `Blob` or `FormData` on either thread.** The background thread has `TextCodecHelper` (a global, not a module) and `__lynxArrayBufferToBase64`/`__lynxBase64ToArrayBuffer`.
+- **No `TextEncoder`/`TextDecoder`, `atob`/`btoa`, `Blob`, `File` or `FormData` on either thread** (the runtime adds them to the main thread, each where a module names it). The background thread has `TextCodecHelper` (a global, not a module) and `__lynxArrayBufferToBase64`/`__lynxBase64ToArrayBuffer`.
 - **`response.redirected` and `response.type` are missing** (`undefined`). Redirects are followed; on Android, `response.url` is the request's URL.
 - **Aborting a request only rejects its promise.** The native request carries on.
 
@@ -3909,7 +3909,7 @@ Background-thread code can still be split normally. This means main-thread bundl
 
 ### What Lynx does
 
-**Streaming body reading** via `response.body.getReader()` is experimental, and Lynx's networking guide says it needs the page config `enableFetchAPIStandardStreaming: true`. Without it, Lynx keeps a non-standard streaming fallback (`lynx_config.yml`), so `response.body` may not support the Readable Streams API. `pluginAngularLynx()` has no option for this flag yet. Additionally, third-party HTTP libraries may need adjustments due to subtle differences in Lynx's fetch implementation compared to the web spec (no CORS, no FormData/Blob, no redirect support).
+**Streaming body reading** via `response.body.getReader()` is experimental, and Lynx's networking guide says it needs the page config `enableFetchAPIStandardStreaming: true`. Without it, Lynx keeps a non-standard streaming fallback (`lynx_config.yml`), so `response.body` may not support the Readable Streams API. `pluginAngularLynx()` has no option for this flag yet. Additionally, third-party HTTP libraries may need adjustments due to subtle differences in Lynx's fetch implementation compared to the web spec (no CORS, no FormData/Blob, no redirect support; the runtime's main-thread `fetch` sends its own `Blob` and `FormData`).
 
 ---
 
@@ -7722,7 +7722,7 @@ Found while adding `LynxShare`, on the iOS 27 Simulator, the Android 14 emulator
 
 ### What Lynx does
 
-There's no `navigator`, no `File` and no share API. The shells' `AngularLynxShare` module opens the share sheet: `UIActivityViewController` on iOS and an `ACTION_SEND` chooser on Android. A file is a `{ blob, name }` pair, the shape `LynxImagePicker` returns, and crosses to the module as base64, as the picker's photos do the other way.
+There's no `navigator`, no `File` of Lynx's own (the runtime's comes only where a module names it) and no share API. The shells' `AngularLynxShare` module opens the share sheet: `UIActivityViewController` on iOS and an `ACTION_SEND` chooser on Android. A file is a `{ blob, name }` pair, the shape `LynxImagePicker` returns, and crosses to the module as base64, as the picker's photos do the other way.
 
 - **iOS gets real files.** Each file is written to a temporary file of its name, so the sheet shows its name and type and offers Save Image for an image. Handing over `Data` or a `UIImage` loses the name.
 - **Save Image ends the app without `NSPhotoLibraryAddUsageDescription`.** iOS kills an app that adds to the photo library without a reason in Info.plist. `ng build --platform` always writes one (angular.json's `permissions.savePhotos`, with a default), and the module leaves Save Image out of the sheet when Info.plist has none, as in a project ejected before. With it, the first Save Image showed iOS's "Allow … to add photos" prompt with the reason, and the JPEG landed in Photos.

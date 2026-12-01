@@ -71,7 +71,7 @@ type ShareFile =
   | (Blob & { readonly name: string });
 ```
 
-A `Blob` and the file's name, such as `photo.jpg`. Lynx has no `File` class, so the name goes beside the `Blob`, the shape `LynxImagePicker`'s [`PickedImage`](/api/angular-lynx/image-picker#pickedimage) has. A `Blob` with a `name`, such as a `File` in the web preview, works too. The name's extension gives the file's type when the `Blob` has none.
+A `Blob` and the file's name, such as `photo.jpg`. The name goes beside the `Blob`, the shape `LynxImagePicker`'s [`PickedImage`](/api/angular-lynx/image-picker#pickedimage) has. A `Blob` with a `name`, such as a `File`, works too. The name's extension gives the file's type when the `Blob` has none.
 
 ### `ShareError`
 

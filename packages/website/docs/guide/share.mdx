@@ -54,7 +54,7 @@ export class ExportButton {
 
 `share()` resolves `true` once the person has shared, and `false` when they close the sheet without sharing.
 
-Each file is a `{ blob, name }` pair rather than a `File`: Lynx has no `File` class. The name is what the person sees, in AirDrop or Files, and the extension tells the other app the file's type when the `Blob` has none. A photo from [`LynxImagePicker`](/guide/image-picker) is already this shape, so you can share it as it is: `share({ files: [picked] })`.
+Each file is a `{ blob, name }` pair, or a `File`: Lynx has no `File` class of its own, but the runtime adds one where your code names `File`. The name is what the person sees, in AirDrop or Files, and the extension tells the other app the file's type when the `Blob` has none. A photo from [`LynxImagePicker`](/guide/image-picker) is already this shape, so you can share it as it is: `share({ files: [picked] })`.
 
 ## Share a link or text
 

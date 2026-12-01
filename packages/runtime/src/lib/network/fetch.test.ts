@@ -5,6 +5,7 @@ import { LynxRequest, LynxResponse, relayFetch } from './fetch';
 import { LynxHeaders } from './headers';
 import { LynxReadableStream } from './readable-stream';
 import { LynxBlob } from './blob';
+import { LynxFormData } from './form-data';
 import { createObjectURL, revokeObjectURL } from './blob-urls';
 import { toWords } from './words';
 
@@ -125,7 +126,41 @@ describe('LynxRequest', () => {
     ]);
   });
 
-  it("refuses Blob, FormData and stream bodies, which can't reach the background thread", () => {
+  it('sends the runtime’s FormData as multipart/form-data, with its boundary as the Content-Type', async () => {
+    const form = new LynxFormData();
+    form.append('name', 'Ada');
+    form.append('photo', new LynxBlob([new Uint8Array([0, 255])]), 'a.bin');
+    const request = new LynxRequest(URL_, { method: 'POST', body: form });
+    const type = request.headers.get('content-type')!;
+    expect(type).toMatch(
+      /^multipart\/form-data; boundary=----AngularLynxFormBoundary\w{16}$/,
+    );
+    // It goes as bytes, as a Blob does, and a parser reads it back.
+    const relayedBody = request.toRelayed().body as { base64: string };
+    expect(relayedBody.base64).toBeTypeOf('string');
+    const server = await new Request(URL_, {
+      method: 'POST',
+      headers: { 'content-type': type },
+      body: Buffer.from(relayedBody.base64, 'base64'),
+    }).formData();
+    expect(server.get('name')).toBe('Ada');
+    expect([
+      ...new Uint8Array(await (server.get('photo') as File).arrayBuffer()),
+    ]).toEqual([0, 255]);
+  });
+
+  it('keeps a Content-Type the request sets for a FormData', () => {
+    const request = new LynxRequest(URL_, {
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/form-data; boundary=mine' },
+      body: new LynxFormData(),
+    });
+    expect(request.headers.get('content-type')).toBe(
+      'multipart/form-data; boundary=mine',
+    );
+  });
+
+  it("refuses another Blob or FormData, and stream bodies, which can't reach the background thread", () => {
     for (const body of [
       new Blob(['x']),
       new FormData(),
@@ -261,13 +296,13 @@ describe('LynxResponse', () => {
     expect((await untyped.blob()).type).toBe('');
   });
 
-  it('refuses blob() and formData() where Lynx has no Blob or FormData', async () => {
+  it('refuses blob() where Lynx has no Blob, and formData()', async () => {
     vi.stubGlobal('Blob', undefined);
     await expect(new LynxResponse('x').blob()).rejects.toThrow(
       /Lynx has no Blob/,
     );
     await expect(new LynxResponse('x').formData()).rejects.toThrow(
-      /Lynx has no FormData/,
+      /formData\(\) isn't supported on Lynx/,
     );
   });
 

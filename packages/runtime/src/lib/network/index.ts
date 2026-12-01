@@ -7,6 +7,8 @@ import {
 } from './blob-urls';
 import { LynxDOMException } from './dom-exception';
 import { LynxRequest, LynxResponse, relayFetch } from './fetch';
+import { LynxFile } from './file';
+import { LynxFormData } from './form-data';
 import { LynxHeaders } from './headers';
 import { LynxReadableStream } from './readable-stream';
 import { LynxTextDecoder, LynxTextEncoder } from './text-codec';
@@ -20,6 +22,8 @@ export {
   lynxAtob,
   lynxBtoa,
   LynxDOMException,
+  LynxFile,
+  LynxFormData,
   LynxHeaders,
   LynxReadableStream,
   LynxRequest,
@@ -115,6 +119,34 @@ export const installReadableStream = (
  */
 export const installBlob = (target: Record<string, unknown>): void => {
   installer(target)('Blob', LynxBlob);
+};
+
+/**
+ * Installs `File` on `target`, Lynx's main thread, where it's missing, with
+ * the `Blob` it extends (see installTextEncoder()). A `FormData` holds each
+ * file as one (installFormData()).
+ *
+ * @param target - The global object.
+ */
+export const installFile = (target: Record<string, unknown>): void => {
+  installBlob(target);
+  installer(target)('File', LynxFile);
+};
+
+/**
+ * Installs `FormData` on `target`, Lynx's main thread, where it's missing,
+ * with the `File` and `Blob` its entries are (see installTextEncoder()).
+ * The main thread's `fetch` and `XMLHttpRequest` send one as a
+ * `multipart/form-data` body (form-data.ts), and so does `HttpClient`, which
+ * checks a body against the global (`isFormData()`). It doesn't come with
+ * `fetch`: a request can't send a form unless something made one, and
+ * whatever makes one names it.
+ *
+ * @param target - The global object.
+ */
+export const installFormData = (target: Record<string, unknown>): void => {
+  installFile(target);
+  installer(target)('FormData', LynxFormData);
 };
 
 /**

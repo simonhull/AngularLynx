@@ -62,11 +62,12 @@ export class ShareError extends Error {
  * A file to share: its bytes and the name the person sees, which also gives
  * the receiving app its type when the Blob has none.
  *
- * The Web Share API takes `File`s, but Lynx has no `File` class: a Blob has
- * no name there. So a file is a Blob with a name beside it, the shape
+ * The Web Share API takes `File`s, but Lynx has no `File` class of its own
+ * (the runtime's comes only where a module names it), and a Blob has no
+ * name. So a file is a Blob with a name beside it, the shape
  * `LynxImagePicker` picks an image as (its `type` is ignored here, as
- * the Blob has it), and so a picked photo can be shared as it is. Where
- * there is a `File`, as in the web preview, a `File` works too.
+ * the Blob has it), and so a picked photo can be shared as it is. A `File`
+ * works too.
  */
 export type ShareFile =
   | { readonly blob: Blob; readonly name: string }

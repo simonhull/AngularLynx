@@ -12,7 +12,7 @@ Lynx doesn't provide some APIs that Angular relies on. AngularLynx adds them bef
 - `URL`, `URLSearchParams`
 - `fetch`, `XMLHttpRequest`, `Headers`, `Request`, `Response`: see [Network requests](#network-requests)
 - `ReadableStream`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob()`, `btoa()`, `DOMException`
-- `Blob`, `URL.createObjectURL()`, `ProgressEvent`
+- `Blob`, `File`, `FormData`, `URL.createObjectURL()`, `ProgressEvent`
 - `IntersectionObserver`, from Lynx's own visibility checks: see [Detect when elements are visible](/guide/exposure#use-intersectionobserver)
 - For drawing in a [`<canvas>`](/api/elements/canvas):
   - `document.createElement('canvas')` and `OffscreenCanvas`: canvases off the page, with a 2D or WebGL2 context
@@ -24,7 +24,7 @@ Lynx doesn't provide some APIs that Angular relies on. AngularLynx adds them bef
 
 ### Added only when used
 
-`fetch`, `XMLHttpRequest`, `IntersectionObserver`, `ReadableStream`, `TextEncoder`, `TextDecoder` and `Blob` come only into apps that use them. Lynx loads all of an app's code into memory, whether it runs or not.
+`fetch`, `XMLHttpRequest`, `IntersectionObserver`, `ReadableStream`, `TextEncoder`, `TextDecoder`, `Blob`, `File` and `FormData` come only into apps that use them. Lynx loads all of an app's code into memory, whether it runs or not.
 
 The build adds each where a file of your app or its libraries names it, or names an API that uses it:
 
@@ -35,8 +35,9 @@ The build adds each where a file of your app or its libraries names it, or names
 - `Blob` with a canvas's `toBlob()` or `convertToBlob()`
 - `fetch` brings `ReadableStream`, `TextEncoder`, `TextDecoder` and `Blob` too, for reading a response
 - `LynxImagePicker` brings `Blob`
+- `FormData` brings `File` and `Blob`, and `File` brings `Blob`
 
-**A name built at runtime isn't seen.** Code that reaches one as `globalThis['fe' + 'tch']` finds it missing, unless another file names it. Write the name out, or call its enable function from `@blotch/angular-lynx` first: `ɵenableFetch()`, `ɵenableXMLHttpRequest()`, `ɵenableIntersectionObserver()`, `ɵenableReadableStream()`, `ɵenableTextEncoder()`, `ɵenableTextDecoder()` or `ɵenableBlob()`.
+**A name built at runtime isn't seen.** Code that reaches one as `globalThis['fe' + 'tch']` finds it missing, unless another file names it. Write the name out, or call its enable function from `@blotch/angular-lynx` first: `ɵenableFetch()`, `ɵenableXMLHttpRequest()`, `ɵenableIntersectionObserver()`, `ɵenableReadableStream()`, `ɵenableTextEncoder()`, `ɵenableTextDecoder()`, `ɵenableBlob()`, `ɵenableFile()` or `ɵenableFormData()`.
 
 The drawing APIs come the same way. See [`<canvas>`](/api/elements/canvas).
 

@@ -32,6 +32,8 @@ import {
   fetchForMainThread,
   type RelayedRequest,
 } from './background-fetch';
+import { LynxBlob } from './blob';
+import { LynxFormData } from './form-data';
 import { installXMLHttpRequest } from './index';
 
 vi.mock('../background-call', () => ({ callOnBackground: vi.fn() }));
@@ -180,6 +182,51 @@ describe('HttpClient on the main thread', () => {
         expect([...new Uint8Array(body)]).toEqual([1, 2, 250]);
       });
 
+      it('posts a FormData as multipart/form-data, setting no Content-Type of its own', async () => {
+        // jsdom has a FormData of its own; Lynx's main thread has the
+        // runtime's (installFormData()).
+        vi.stubGlobal('FormData', LynxFormData);
+        const form = new LynxFormData();
+        form.append('title', 'Ada ✓');
+        form.append(
+          'photo',
+          new LynxBlob([new Uint8Array([0xff, 0xd8, 0x00])], {
+            type: 'image/jpeg',
+          }),
+          'photo.jpg',
+        );
+        server.mockClear();
+
+        // The echo is the multipart body itself, so it's read as text.
+        await firstValueFrom(
+          http(...features).post(`${API}/echo`, form, { responseType: 'text' }),
+        );
+
+        const init = server.mock.calls[0]![1];
+        const type = new Headers(init.headers).get('content-type')!;
+        expect(type).toMatch(
+          /^multipart\/form-data; boundary=----AngularLynxFormBoundary\w{16}$/,
+        );
+        // The parts, read by hand: jsdom's File isn't the one Node's own
+        // multipart parser makes (form-data-upload.test.ts parses with it).
+        const boundary = type.split('boundary=')[1];
+        expect(Buffer.from(init.body as ArrayBuffer).toString('latin1')).toBe(
+          [
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="title"',
+            '',
+            Buffer.from('Ada ✓').toString('latin1'),
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="photo"; filename="photo.jpg"',
+            'Content-Type: image/jpeg',
+            '',
+            '\xff\xd8\x00',
+            `--${boundary}--`,
+            '',
+          ].join('\r\n'),
+        );
+      });
+
       it('fails a 404 with the parsed error body', async () => {
         const error = await firstValueFrom(
           http(...features).get(`${API}/missing`),
@@ -241,6 +288,32 @@ describe('HttpClient on the main thread', () => {
       });
     });
   }
+
+  it('reports a FormData upload’s progress once, with its whole size, through withXhr()', async () => {
+    vi.stubGlobal('FormData', LynxFormData);
+    const form = new LynxFormData();
+    form.append('file', new LynxBlob([new Uint8Array(1000)]), 'a.bin');
+    const events = await lastValueFrom(
+      http(withXhr())
+        .post(`${API}/echo`, form, {
+          observe: 'events',
+          responseType: 'text',
+          reportUploadProgress: true,
+        })
+        .pipe(toArray()),
+    );
+    const uploads = events.filter(
+      (event: HttpEvent<unknown>) =>
+        event.type === HttpEventType.UploadProgress,
+    );
+    expect(uploads).toEqual([
+      {
+        type: HttpEventType.UploadProgress,
+        loaded: form.multipartSize(),
+        total: form.multipartSize(),
+      },
+    ]);
+  });
 
   it('loads an httpResource', async () => {
     http();

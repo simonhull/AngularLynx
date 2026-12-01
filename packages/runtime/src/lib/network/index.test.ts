@@ -3,6 +3,8 @@ import {
   installBase64Globals,
   installBlob,
   installFetch,
+  installFile,
+  installFormData,
   installReadableStream,
   installTextDecoder,
   installTextEncoder,
@@ -11,6 +13,8 @@ import {
   lynxAtob,
   lynxBtoa,
   LynxDOMException,
+  LynxFile,
+  LynxFormData,
   LynxHeaders,
   LynxReadableStream,
   LynxRequest,
@@ -68,6 +72,39 @@ describe.each([
     const target: Record<string, unknown> = { [global]: own };
     install(target);
     expect(target).toEqual({ [global]: own });
+  });
+});
+
+describe('installFile and installFormData', () => {
+  it('install File with its Blob, and FormData with both, where the runtime has none', () => {
+    const file: Record<string, unknown> = {};
+    installFile(file);
+    expect(file).toEqual({ Blob: LynxBlob, File: LynxFile });
+    const form: Record<string, unknown> = {};
+    installFormData(form);
+    expect(form).toEqual({
+      Blob: LynxBlob,
+      File: LynxFile,
+      FormData: LynxFormData,
+    });
+  });
+
+  it("keep the runtime's own (the web preview)", () => {
+    const own = () => {};
+    const target: Record<string, unknown> = {
+      Blob: own,
+      File: own,
+      FormData: own,
+    };
+    installFormData(target);
+    expect(target).toEqual({ Blob: own, File: own, FormData: own });
+  });
+
+  it("doesn't come with fetch", () => {
+    const target: Record<string, unknown> = {};
+    installXMLHttpRequest(target);
+    expect(target['FormData']).toBeUndefined();
+    expect(target['File']).toBeUndefined();
   });
 });
 

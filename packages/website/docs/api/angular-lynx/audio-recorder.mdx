@@ -75,7 +75,6 @@ export class VoiceNote {
       this.status.set(`Sending ${Math.round(clip.durationMs / 1000)} s`);
       // A Blob body is sent with the clip's type: audio/mp4 on a phone, and
       // whatever the browser records in the web preview (often audio/webm).
-      // Lynx has no FormData.
       const response = await fetch(`https://example.com/notes/${clip.name}`, {
         method: 'PUT',
         body: await clip.blob(),

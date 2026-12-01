@@ -418,7 +418,7 @@ const nativeHost = (emitter: GlobalEventEmitter | undefined): RecorderHost => {
  *
  * async send() {
  *   const clip = await this.recording()!.stop();
- *   // A Blob body is sent with its type, audio/mp4. Lynx has no FormData.
+ *   // A Blob body is sent with its type, audio/mp4.
  *   await fetch(`https://example.com/notes/${clip.name}`, {
  *     method: 'PUT',
  *     body: await clip.blob(),

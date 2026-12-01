@@ -238,6 +238,8 @@ describe('enableOnDemand, for the main thread’s globals', () => {
       // A canvas's toBlob() and convertToBlob() make a Blob.
       [`export const save = (c, cb) => c.toBlob(cb);`, 'ɵenableBlob'],
       [`export const save = (c) => c.convertToBlob();`, 'ɵenableBlob'],
+      [`export const f = new File(['x'], 'x.txt');`, 'ɵenableFile'],
+      [`export const form = new FormData();`, 'ɵenableFormData'],
     ] as const) {
       expect(enableOnDemand(code, '/app/src/x.ts')).toBe(calls(enable) + code);
     }
@@ -606,6 +608,18 @@ describe('the globals Angular’s packages name', () => {
       '@angular/common/http.mjs TextEncoder',
       '@angular/common/http.mjs Blob',
     ]);
+  });
+
+  it('name FormData and File only where HttpRequest checks a body', () => {
+    // Read by hand: HttpRequest's `isFormData()`, behind `serializeBody()`
+    // and `detectContentTypeHeader()`. Only a module that made a form can
+    // give it a FormData, and that module names it (GLOBALS).
+    const uses = Object.entries(mentions).flatMap(([module, found]) =>
+      ['FormData', 'File']
+        .filter((name) => found.has(name))
+        .map((name) => `${module} ${name}`),
+    );
+    expect(uses).toEqual(['@angular/common/_module-chunk.mjs FormData']);
   });
 
   it('name fetch and IntersectionObserver only where an app doesn’t reach them', () => {

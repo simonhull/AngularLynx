@@ -1,5 +1,6 @@
 import { LynxBlob } from './blob';
 import { LynxDOMException } from './dom-exception';
+import { isHeldFormData } from './held-form-data';
 import { LynxHeaders } from './headers';
 
 /**
@@ -111,6 +112,9 @@ const bodySize = (body: unknown): number => {
   // A Blob, such as a photo LynxImagePicker picked: upload libraries such as
   // Firebase Storage report their progress from these events.
   if (body instanceof LynxBlob) return body.size;
+  // A FormData goes as a multipart body, measured without encoding it here:
+  // fetch encodes it as it sends it.
+  if (isHeldFormData(body)) return body.multipartSize();
   return 0;
 };
 

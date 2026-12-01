@@ -4,6 +4,8 @@ import { setHttpRelay } from './http-relay-hook';
 import {
   installBlob,
   installFetch,
+  installFile,
+  installFormData,
   installReadableStream,
   installTextDecoder,
   installTextEncoder,
@@ -96,4 +98,30 @@ export const ɵenableReadableStream = (): void => {
 export const ɵenableBlob = (): void => {
   if (__WEB__ || !isMainThread()) return;
   installBlob(globalThis as unknown as Record<string, unknown>);
+};
+
+/**
+ * Gives Lynx's main thread `File`, with the `Blob` it extends (installFile()).
+ *
+ * Apps don't call this: the build plugin calls it at the top of every
+ * main-thread module that names `File` (see ɵenableFetch()). `FormData`
+ * brings it too.
+ */
+export const ɵenableFile = (): void => {
+  if (__WEB__ || !isMainThread()) return;
+  installFile(globalThis as unknown as Record<string, unknown>);
+};
+
+/**
+ * Gives Lynx's main thread `FormData`, with `File` and `Blob`
+ * (installFormData()), which the main thread's `fetch`, `XMLHttpRequest` and
+ * `HttpClient` send as a `multipart/form-data` body.
+ *
+ * Apps don't call this: the build plugin calls it at the top of every
+ * main-thread module that names `FormData` (see ɵenableFetch()). On Lynx for
+ * Web the main thread is a browser frame, which keeps its own.
+ */
+export const ɵenableFormData = (): void => {
+  if (__WEB__ || !isMainThread()) return;
+  installFormData(globalThis as unknown as Record<string, unknown>);
 };

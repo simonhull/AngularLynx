@@ -4,12 +4,16 @@ import { LynxBlob } from './blob';
 import {
   ɵenableBlob,
   ɵenableFetch,
+  ɵenableFile,
+  ɵenableFormData,
   ɵenableReadableStream,
   ɵenableTextDecoder,
   ɵenableTextEncoder,
   ɵenableXMLHttpRequest,
 } from './enable';
 import { relayFetch } from './fetch';
+import { LynxFile } from './file';
+import { LynxFormData } from './form-data';
 import { LynxHeaders } from './headers';
 import { relayHttpRequest } from './http-relay';
 import { setHttpRelay } from './http-relay-hook';
@@ -37,6 +41,8 @@ const mainThread = (): void => {
   }
   vi.stubGlobal('XMLHttpRequest', undefined);
   for (const name of BODY_APIS) vi.stubGlobal(name, undefined);
+  vi.stubGlobal('File', undefined);
+  vi.stubGlobal('FormData', undefined);
 };
 
 describe('ɵenableFetch', () => {
@@ -121,5 +127,34 @@ describe.each([
     vi.stubGlobal('__WEB__', true);
     enable();
     expect((globalThis as Record<string, unknown>)[global]).toBeUndefined();
+  });
+});
+
+describe('ɵenableFile and ɵenableFormData', () => {
+  it('give the main thread File with its Blob, and FormData with both', () => {
+    mainThread();
+    ɵenableFile();
+    expect(globalThis.File).toBe(LynxFile);
+    expect(globalThis.Blob).toBe(LynxBlob);
+    expect(globalThis.FormData).toBeUndefined();
+    ɵenableFormData();
+    ɵenableFormData();
+    expect(globalThis.FormData).toBe(LynxFormData);
+    expect(globalThis.fetch).toBeUndefined();
+  });
+
+  it('leave the background thread and the web preview their own', () => {
+    for (const enable of [ɵenableFile, ɵenableFormData]) {
+      mainThread();
+      vi.stubGlobal('__MAIN_THREAD__', false);
+      enable();
+      expect(globalThis.File).toBeUndefined();
+      expect(globalThis.FormData).toBeUndefined();
+      vi.stubGlobal('__MAIN_THREAD__', true);
+      vi.stubGlobal('__WEB__', true);
+      enable();
+      expect(globalThis.File).toBeUndefined();
+      expect(globalThis.FormData).toBeUndefined();
+    }
   });
 });

@@ -8,6 +8,7 @@ import { base64ToBytes, bytesToBase64 } from './base64';
 import { LynxBlob } from './blob';
 import { blobForURL, decodeDataURL } from './blob-urls';
 import { readBundledAsset, typeOfAsset } from './bundled-asset';
+import { isHeldFormData } from './held-form-data';
 import { LynxHeaders, type HeadersInit } from './headers';
 import { isDisturbed, LynxReadableStream } from './readable-stream';
 import { isRelative, isSerializedHttpUrl, nextRelayId } from './relay';
@@ -28,12 +29,13 @@ import { LynxTextDecoder, LynxTextEncoder } from './text-codec';
  * message per call. So `response.body` yields one chunk, and a download
  * reports its progress once, when it's done.
  *
- * Bodies can be strings, `URLSearchParams`, `ArrayBuffer`s, typed arrays and
+ * Bodies can be strings, `URLSearchParams`, `ArrayBuffer`s, typed arrays,
  * `Blob`s (blob.ts's, which is the main thread's `Blob`), sent with the
- * Blob's type as their `Content-Type` unless the request sets one. A
- * `FormData` or `ReadableStream` body throws a TypeError: Lynx has no
- * `FormData` and its `fetch` doesn't take one, and a stream can't cross
- * threads.
+ * Blob's type as their `Content-Type` unless the request sets one, and
+ * `FormData`s (form-data.ts's), sent as the bytes of a `multipart/form-data`
+ * body with its boundary in the `Content-Type`, unless the request sets one:
+ * Lynx's own `fetch` takes no `FormData`. A `ReadableStream` body throws a
+ * TypeError, since a stream can't cross threads.
  */
 
 /** What a body holds: text, bytes, or nothing. */
@@ -68,7 +70,7 @@ const toBytes = (source: BodySource): Uint8Array =>
 
 const unsupportedBody = (kind: string) =>
   new TypeError(
-    `${kind} request bodies aren't supported on Lynx. Send a string, URLSearchParams, an ArrayBuffer, a typed array or a Blob.`,
+    `${kind} request bodies aren't supported on Lynx. Send a string, URLSearchParams, an ArrayBuffer, a typed array, or the runtime's Blob or FormData.`,
   );
 
 /**
@@ -105,6 +107,12 @@ const extractBody = (
   }
   if (body instanceof LynxBlob) {
     return { source: body.bytesSync().slice(), type: body.type || null };
+  }
+  // Encoded here, since Lynx's fetch would send `[object FormData]`; the
+  // bytes are already a copy.
+  if (isHeldFormData(body)) {
+    const { bytes, type } = body.multipart();
+    return { source: bytes, type };
   }
   for (const kind of ['Blob', 'FormData', 'ReadableStream']) {
     const type = (globalThis as any)[kind];
@@ -288,7 +296,9 @@ abstract class LynxBody {
   }
 
   async formData(): Promise<never> {
-    throw new TypeError('Lynx has no FormData. Use text() or json() instead.');
+    throw new TypeError(
+      "formData() isn't supported on Lynx. Use text() or json() instead.",
+    );
   }
 }
 

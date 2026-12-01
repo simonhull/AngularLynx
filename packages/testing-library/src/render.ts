@@ -40,6 +40,7 @@ import {
   ɵenableCanvas,
   ɵenableCanvas2D,
   ɵenableFetch,
+  ɵenableFormData,
   ɵenableIntersectionObserver,
   ɵenableReadableStream,
   ɵenableTextDecoder,
@@ -50,8 +51,8 @@ import {
 import { type BoundLynxQueries, type LynxQueries, queries } from './queries.js';
 
 // An app's build gives its main thread fetch, XMLHttpRequest,
-// IntersectionObserver, TextEncoder, TextDecoder, ReadableStream, Blob, the
-// canvas and its 2D context only where a module names them (the build
+// IntersectionObserver, TextEncoder, TextDecoder, ReadableStream, Blob,
+// FormData (with File), the canvas and its 2D context only where a module names them (the build
 // plugin's on-demand.ts). Tests
 // aren't built by the plugin, so they get them all, as the runtime gave every
 // app before: a component that observes its elements, or one with
@@ -65,6 +66,7 @@ import { type BoundLynxQueries, type LynxQueries, queries } from './queries.js';
 ɵenableTextDecoder();
 ɵenableReadableStream();
 ɵenableBlob();
+ɵenableFormData();
 ɵenableCanvas();
 ɵenableCanvas2D();
 
