@@ -1421,6 +1421,25 @@ describe('unit-test builder', () => {
       expect(process.env['ANGULAR_LYNX_STRICT_GLOBALS']).toBeUndefined();
     });
 
+    it('puts back a value the environment already had', async () => {
+      process.env['ANGULAR_LYNX_STRICT_GLOBALS'] = 'before';
+      try {
+        const { strictGlobalsEnv } = await test({ strictGlobals: true });
+        expect(JSON.parse(strictGlobalsEnv ?? '')).toEqual({ present: [] });
+        expect(process.env['ANGULAR_LYNX_STRICT_GLOBALS']).toBe('before');
+      } finally {
+        delete process.env['ANGULAR_LYNX_STRICT_GLOBALS'];
+      }
+    });
+
+    it("counts Intl as missing when the build target can't be read, which Angular's builder reports", async () => {
+      const { strictGlobalsEnv } = await test({
+        strictGlobals: true,
+        buildTarget: 'my-app:missing',
+      });
+      expect(JSON.parse(strictGlobalsEnv ?? '')).toEqual({ present: [] });
+    });
+
     it('loads them without the testing library too, for TestBed specs', async () => {
       const { context } = await test({ strictGlobals: true });
       expect(
