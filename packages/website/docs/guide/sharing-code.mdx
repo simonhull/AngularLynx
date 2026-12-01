@@ -146,6 +146,8 @@ The web app provides its own class, which reads and writes `localStorage`.
 - **The `d` and `v` regular expression flags.** TypeScript checks them against your `target`, not `lib`.
 - **A global reached by a name built at runtime,** such as `globalThis['fe' + 'tch']`. See [Added only when used](/guide/concepts/javascript-environment#added-only-when-used).
 
+The app's tests can catch the first: with [`strictGlobals`](/guide/testing/#strict-globals) on, `ng test` gives the app's code, and a library it shares, only the globals this page lists, so a test that reaches for `Intl` (without the `intl` option), `structuredClone()` or `localStorage` fails as the app would on a phone.
+
 ## Use a DOM API on purpose
 
 To type a library against the DOM again, set `lib` and `types` in its own `tsconfig.json`. They replace the preset's:

@@ -92,6 +92,8 @@ Lynx runs on two threads: main thread (native UI rendering, PrimJS ES2019) and b
 
 A library shared with a web app extends `@blotch/angular-lynx/tsconfig.shared.json`, which types it against the main thread's globals instead of the DOM.
 
+`strictGlobals: true` on the `test` target (or `ng test --strict-globals`) makes the app's code see only the main thread's globals in its tests, so `structuredClone()`, `localStorage` or `navigator.language` fail there instead of on the phone.
+
 Read [threading-model.md](references/threading-model.md)
 
 ## HTTP Requests

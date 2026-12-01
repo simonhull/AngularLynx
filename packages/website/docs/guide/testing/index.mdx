@@ -130,6 +130,40 @@ it('favorites the item', async () => {
 
 The [API reference](/api/testing-library/) lists every option and type.
 
+## Strict globals
+
+jsdom runs in Node, where every browser and Node global exists. Code that calls `structuredClone()`, reads `localStorage` or `navigator.language`, or makes a `FormData` passes its tests and then fails on a phone, because Lynx's main thread, where your app's code runs, has none of them. Turn on `strictGlobals` and those tests fail too:
+
+```json title="angular.json"
+"test": {
+  "builder": "@blotch/angular-lynx-build:unit-test",
+  "options": {
+    "strictGlobals": true
+  }
+}
+```
+
+Or for one run: `ng test --strict-globals`. A test whose code reads a global the main thread lacks fails, and its error says which and where:
+
+```text
+FAIL  src/app/todo-copy.test.ts > copies a todo
+TypeError: structuredClone is not a function
+
+strictGlobals: this test's code read globals that Lynx's main thread doesn't have:
+  - structuredClone, read at src/app/todo-copy.ts:7:51
+Each reads as `undefined` here. On the phone, code that needs one fails.
+See https://angularlynx.js.org/guide/testing/#strict-globals
+```
+
+- **What's held to it.** Your app's own code, the libraries in your workspace, and the packages your `package.json` lists in `dependencies`, which ship to the phone with it.
+- **What isn't.** Angular, AngularLynx, Vitest, jsdom and Testing Library, which use jsdom to render your tests, and the tests themselves: `*.spec.ts` and `*.test.ts` files, and files in a `testing`, `test`, `tests`, `test-utils`, `__tests__` or `__mocks__` folder. A spec can still use `document` or `structuredClone()`.
+- **A global the main thread lacks reads as `undefined`,** as `globalThis.structuredClone` does on the phone, so a feature check such as `typeof structuredClone === 'function'` keeps working.
+- **The stand-ins have only their members.** `document`, `navigator`, `location` and `history` exist on the main thread, but as small objects: `document.createElement('div')` and `navigator.language` read as `undefined`. `window` and `self` are `globalThis` there, so `window.localStorage` reads as `undefined` too.
+- **`Intl`** counts as there when the build's [`intl` option](/guide/i18n/intl) lists any of its APIs. strictGlobals doesn't check which.
+- **The list** is the one [Share code with an Angular web app](/guide/sharing-code#what-the-library-can-use) gives, checked on iOS and Android.
+
+It only sees globals read by name. It doesn't catch a DOM method called on an element or on the document Angular injects (`inject(DOCUMENT)`), and `'localStorage' in globalThis` is still `true`. It needs Vitest in Node, `ng test`'s default: with `runner: "karma"` or `browsers`, which run the tests in a browser, `ng test` stops and says so. It's off by default, and with it off the tests run exactly as before. With it on, they take a little longer, since each guarded global works out which code read it.
+
 ## What jsdom tests can't cover
 
 The tests run your app in jsdom, not on a phone. Some things only exist on a device:
@@ -138,6 +172,7 @@ The tests run your app in jsdom, not on a phone. Some things only exist on a dev
 - **Data from the host app.** No host app runs, so InitData and GlobalData hold nothing unless you provide them. See [Fake host data](./patterns#fake-host-data).
 - **Background-thread APIs.** The test's background thread answers the calls AngularLynx sends there, but it has few of Lynx's APIs, so a call that needs one it lacks, such as `LynxAccessibility.announce()`, rejects. Your [background functions](/api/main-thread/background-fn) run there, so `runOnBackground()` resolves with what the function returns, or rejects with what it throws, as on a device. Like any code on that thread, a background function sees none of your app's native modules. See [Threads](/guide/concepts/threads).
 - **Main-thread scripts and gestures.** jsdom has no native elements to move, so test dragging and gestures on a device.
+- **The main thread's globals.** jsdom has every browser global, and Lynx's main thread far fewer. Turn on [strict globals](#strict-globals) to catch code that uses one it lacks.
 - **Layout and native rendering.** jsdom computes no layout, so sizes and positions are unknown, and layout events don't fire by themselves.
 
 Check these by running the app in Lynx Explorer, or on a simulator with [Run on iOS and Android](/guide/native-apps).

@@ -51,6 +51,8 @@ export default defineConfig({
 });
 ```
 
+To give your app's code only the globals Lynx's main thread has, as `ng test`'s `strictGlobals` option does, add `'@blotch/angular-lynx-build/unit-test/strict-globals'` to `setupFiles` after the library's setup. It needs `@blotch/angular-lynx-build` installed.
+
 ## API
 
 ### `render(component, options?)`
