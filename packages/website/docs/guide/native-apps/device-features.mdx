@@ -65,7 +65,7 @@ These options let other apps, websites and Siri reach your app, or add your own 
 | `appLinkDomains`    | Your websites whose `https://` links open the app, e.g. `["example.com"]`  | [Your website's links](/guide/deep-links#open-the-app-from-your-websites-links) |
 | `canOpenURLSchemes` | Other apps' schemes that `canOpenURL()` may ask about, e.g. `["whatsapp"]` | [Check before you link](/guide/open-links#check-before-you-link)                |
 | `shortcuts`         | Things the app does, for Siri on iOS and the app icon's menu on Android    | [Add shortcuts for Siri and the app icon](/guide/shortcuts)                     |
-| `nativePlugins`     | Your own Swift and Kotlin: native modules and elements                     | [Add native code](/guide/native-plugins/)                                       |
+| `nativePlugins`     | Your own Swift and Kotlin, or a package's: native modules and elements     | [Add native code](/guide/native-plugins/)                                       |
 
 - **`deepLinkSchemes`:** the router follows each link to its route. On Android, include the callback scheme of a [web sign-in](/guide/web-sign-in).
 - **`appLinkDomains`:** iOS needs `ios.teamId` with a paid team, and each site serves the file the build writes.

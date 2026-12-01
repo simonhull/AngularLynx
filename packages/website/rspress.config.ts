@@ -340,6 +340,10 @@ export default defineConfig({
               text: 'Show Children in a Sheet',
               link: '/guide/native-plugins/hosted-children',
             },
+            {
+              text: 'Publish a Plugin',
+              link: '/guide/native-plugins/publish',
+            },
           ],
         },
         { text: 'Publish to the App Stores', link: '/guide/publishing' },

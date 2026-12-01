@@ -1,0 +1,140 @@
+# Publish a plugin
+
+A [native plugin](/guide/native-plugins/) can be an npm package, so other apps can use it. The package describes its native code in its own `package.json`, under `angularLynx`. An app installs it and lists it in `nativePlugins` by its name:
+
+```json title="angular.json"
+"nativePlugins": [{ "package": "@example/angular-lynx-greeter" }]
+```
+
+## Lay out the package
+
+Put the Swift and Kotlin in folders of their own, beside the package's JavaScript:
+
+```text
+angular-lynx-greeter/
+  package.json
+  native/
+    ios/GreeterModule.swift
+    ios/Greeter.xcassets/
+    android/com/example/greeter/GreeterModule.kt
+    android/res/values/colors.xml
+  dist/
+    index.js
+    index.d.ts
+```
+
+Include the native folders in what npm publishes, with `files`. The build reads only those folders and `package.json`, so a change to `dist/` doesn't write the plugins into the generated projects again.
+
+## Describe it in package.json
+
+```json title="package.json"
+{
+  "name": "@example/angular-lynx-greeter",
+  "version": "1.0.0",
+  "files": ["dist", "native"],
+  "peerDependencies": {
+    "@blotch/angular-lynx": "^22.3.0"
+  },
+  "angularLynx": {
+    "core": "^22.3.0",
+    "nativePlugin": {
+      "ios": {
+        "sourceDir": "native/ios",
+        "modules": { "Greeter": "GreeterModule" }
+      },
+      "android": {
+        "packageName": "com.example.greeter",
+        "sourceDir": "native/android",
+        "modules": { "Greeter": "GreeterModule" }
+      }
+    }
+  }
+}
+```
+
+| Key            | What it is                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `core`         | The versions of `@blotch/angular-lynx-native` the plugin supports, as an npm version range              |
+| `nativePlugin` | Its `ios` and `android`, with the keys a [`nativePlugins` entry](/guide/native-plugins/#the-keys) takes |
+
+- **`nativePlugin`'s folders** (`sourceDir`, `resDir`) are relative to the package's folder. Without them, they take the same defaults: `ios` and `android` in the package's folder, and `res` in the Android one.
+- **The rest is the same as a folder plugin's.** The same [names are taken](/guide/native-plugins/#names-that-are-taken), and the same checks run on your [types](/guide/native-plugins/#name-the-plugins-types-after-it) and [resources](/guide/native-plugins/#name-the-resources-after-the-plugin). Give everything a prefix of your own: your plugin shares the app with the shell and with other people's plugins.
+- **The package needs a `version`.** The registration files list it, for [ejected projects](#ejected-projects).
+- **A key `angularLynx` doesn't know stops the build,** so a misspelled one isn't ignored.
+
+### The version range
+
+`core` is checked against the app's `@blotch/angular-lynx-native` before anything is generated. When the app's version isn't in the range, the build stops and names both.
+
+- **Use a range, such as `^22.3.0`.** Your Swift and Kotlin build against the shells of those versions, and AngularLynx pins the Lynx version, so `core` also says which Lynx your code builds against.
+- **A prerelease of a version in the range is in it too.** So `^22.3.0` takes `22.4.0-rc.0`.
+- **Put `@blotch/angular-lynx` in `peerDependencies` too**, for your JavaScript.
+
+### What the shells give a plugin
+
+Your code can rely on these:
+
+- **On iOS, a module's param is an `AngularLynxPluginHost`.** Its `viewController` is the view controller showing the app, held weakly. See [Write a native module](/guide/native-plugins/modules).
+- **On Android, a module's param is the app's `ComponentActivity`.**
+- **Main-thread code can call your module** with `lynx.module(name).invoke(method, ...args)`, which returns the method's result at once, as well as through `getNativeModule()`.
+
+Don't rely on the shell's other classes, or on a library it happens to link: they can change in any version.
+
+## Ship its JavaScript
+
+A plugin package usually has JavaScript too: a service, or a type for `getNativeModule()`. Add the module to [`NativeModuleMap`](/api/angular-lynx/host/native-module#nativemodulemap) in a file the package's entry point imports, so the app gets the type with the package:
+
+```typescript title="src/greeter.ts"
+declare module '@blotch/angular-lynx' {
+  interface NativeModuleMap {
+    Greeter: { greet(name: string): string };
+  }
+}
+```
+
+The app imports your package's JavaScript itself, as it would any library's: with a provider function, say, or an import of a file that installs something. The build doesn't add it.
+
+Your package can also have its own `ng add` schematic, as any Angular library can. It can add the `nativePlugins` entry, so `ng add @example/angular-lynx-greeter` is one command.
+
+## Try it in an app
+
+Before you publish, pack the package and install the tarball in an app:
+
+```bash
+npm pack
+# In the app:
+npm install ../angular-lynx-greeter/example-angular-lynx-greeter-1.0.0.tgz
+```
+
+Then add its entry and build with `ng build --platform ios --run` or `ng build --platform android --run`.
+
+## Ejected projects
+
+An [ejected project](/guide/native-apps/eject) has the native code eject copied into it, and doesn't change with `nativePlugins`. Its registration files list each package and the version whose native code it has:
+
+```swift title="ios/App/AngularLynxPlugins.swift"
+// Plugin package @example/angular-lynx-greeter 1.0.0
+```
+
+On every build of an ejected project, the build compares them with the packages `nativePlugins` lists, and warns when:
+
+- **the project doesn't have a listed package's native code**, so the app is built without it.
+- **the project has another version's native code than the one installed.** The app's JavaScript and native code may then not match.
+
+To bring the project up to date, move `ios/` or `android/` aside, eject again, and carry your changes over.
+
+## What a plugin package can't do yet
+
+Besides what [no plugin can do yet](/guide/native-plugins/#what-plugins-cant-do-yet):
+
+- **Add native dependencies**: Gradle libraries, Swift packages or frameworks. Use what Foundation, UIKit and the Android SDK have.
+- **Ask for permissions** or add `Info.plist` and `AndroidManifest.xml` entries. Tell the app's developers which of the [`permissions`](/guide/native-apps/permissions) options to set.
+- **Install its JavaScript by itself.** The app imports it.
+- **Be linked by being installed.** The app lists it in `nativePlugins`.
+
+## Related
+
+- [Add native code](/guide/native-plugins/): plugins in your project, and using one from npm
+- [Write a native module](/guide/native-plugins/modules)
+- [Write a native element](/guide/native-plugins/elements)
+- [Eject](/guide/native-apps/eject)

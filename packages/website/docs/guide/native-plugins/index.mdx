@@ -7,6 +7,8 @@ A **native plugin** adds your own Swift and Kotlin to the apps [`ng build --plat
 
 The builder still generates the native projects, with the **shell**: the Swift and Kotlin app around your [bundle](/guide/glossary#bundle). On every build, it copies your sources into the projects and registers what they declare. So a new AngularLynx or Lynx version still arrives with an update.
 
+A plugin is a folder in your project, or an npm package someone published. See [Use a plugin from npm](#use-a-plugin-from-npm), and [Publish a plugin](/guide/native-plugins/publish) to make one.
+
 ## Make a plugin
 
 A plugin is a folder of platform sources. Put it anywhere in your project:
@@ -95,6 +97,29 @@ Your Swift is compiled into the app with the shell's, as one module. A type with
 - **Give Swift files names of their own too**, whatever folder they're in. Swift takes a file's name once in a module. So a plugin can't have a `Module.swift` beside another plugin's, or an `AppDelegate.swift` beside the shell's.
 - **On Android, keep the plugin's classes in a package of its own**, never the shell's `dev.angularlynx.shell`.
 
+## Use a plugin from npm
+
+A plugin published as an npm package describes its native code in its own `package.json`. Install it, then list it in `nativePlugins` by its name:
+
+```bash
+npm install @example/angular-lynx-greeter
+```
+
+```json title="angular.json"
+"nativePlugins": [
+  { "package": "@example/angular-lynx-greeter" }
+]
+```
+
+- **An entry for a package takes `package` alone.** The package says what each platform registers.
+- **Installing a package doesn't add its native code by itself.** `angular.json` still lists everything that goes into your native apps. When a plugin package is in your `package.json`'s `dependencies` or `devDependencies` but not in `nativePlugins`, the build warns.
+- **The build finds the package in `node_modules`**, from the project's folder up, as Node does.
+- **Each package states the AngularLynx versions it supports.** The build stops with a message when yours isn't one of them, before anything native is built.
+- **The package's name is its folder's name** in the generated projects, with the `@` left out and the `/` made a `-`: `@example/angular-lynx-greeter` goes in `example-angular-lynx-greeter`. So it can't share a name with a plugin folder of yours.
+- **The plugin's JavaScript is its own.** Follow its README: it may have a provider to add, or a file to import.
+
+Folder entries and package entries go in one list, and the same checks apply to both: [names that are taken](#names-that-are-taken), [the plugin's types](#name-the-plugins-types-after-it) and [resources](#name-the-resources-after-the-plugin).
+
 ## Add resources
 
 A plugin can bring colors, images, fonts and other files for its code, beside its sources.
@@ -158,7 +183,7 @@ ng build --platform android --run
 
 What the next build does depends on what you changed:
 
-- **A plugin's file:** it writes the plugins into the generated project again and compiles what changed. It keeps the rest of the project, and Xcode's and Gradle's incremental state.
+- **A plugin's file, or a plugin package's version:** it writes the plugins into the generated project again and compiles what changed. It keeps the rest of the project, and Xcode's and Gradle's incremental state. A package's JavaScript isn't its native code, so a change to it alone doesn't.
 - **angular.json's native options, or adding or removing a plugin:** it generates the project again.
 
 The same is true for [`ng serve --platform`](/guide/native-apps/devices) the next time you start it.
@@ -186,15 +211,20 @@ Keep the screens that use your elements to the apps you build.
 - Add entries to `Info.plist`, entitlements or `AndroidManifest.xml`. The [`permissions`](/guide/native-apps/permissions) option covers the common permissions.
 - Register Objective-C classes in `modules` or `elements`.
 - Give an element a shadow node, so it measures itself.
-- Come from an npm package.
+- Install the JavaScript of a plugin package by themselves, as the runtime installs `fetch` when your code names it. A plugin package's JavaScript is added by your code.
+- Leave a platform of a plugin package out, or change what it registers, from `angular.json`.
 
-For any of those today, [eject](/guide/native-apps/eject). An ejected project keeps your plugins' files and registration, and you take them on from there. `nativePlugins` no longer applies to it, and the build warns if it's still set.
+For the first four today, [eject](/guide/native-apps/eject). An ejected project keeps your plugins' files and registration, and you take them on from there. `nativePlugins` no longer applies to it:
+
+- **With a folder plugin listed,** the build warns that `nativePlugins` doesn't apply.
+- **With a plugin package listed,** the build checks the ejected project against it. It warns when the project doesn't have the package's native code, or has another version's than the one installed. The registration files list each package's version for this.
 
 ## Related
 
 - [Write a native module](/guide/native-plugins/modules)
 - [Write a native element](/guide/native-plugins/elements)
 - [Show an element's children in a sheet](/guide/native-plugins/hosted-children)
+- [Publish a plugin](/guide/native-plugins/publish) as an npm package
 - [`nativePlugins`](/api/build/) and the other builder options
 - The [Native Plugin example](/examples/native-plugin)
 - Lynx's [Native Modules](https://lynxjs.org/guide/use-native-modules) and [Custom Native Element](https://lynxjs.org/guide/custom-native-component) guides
