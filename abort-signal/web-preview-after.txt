@@ -1,0 +1,33 @@
+[1ms] listening 8792
+REPORT {"platform":"web","key":"start","value":{}}
+REPORT {"platform":"web","key":"MT describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"AbortSignal","AbortSignal.timeout":"function","AbortSignal.any":"before=false reason=B preAborted=true preReason=P","AbortSignal.abort":"function","typeof DOMException":"function","typeof EventTarget":"function","typeof Event":"function","new AbortSignal()":"THROWS TypeError: Failed to construct 'AbortSignal': Illegal constructor","instanceof EventTarget":true,"signal toStringTag":"[object AbortSignal]","'onabort' in signal":true,"aborted is own data prop":false,"dedupe":1,"once":1,"signal option":0,"capture identity":1,"handleEvent":1,"onabort":1,"throwing listener":"next ran=1","event":{"type":"abort","targetIsSignal":true,"isEvent":true,"isTrusted":true},"added after abort":0,"default reason":"DOMException name=AbortError msg=signal is aborted without reason code=20 isDOMException=true isError=true","given reason":"string:mine","throwIfAborted":true,"assign aborted":"throws TypeError","AbortSignal.abort()":"DOMException name=AbortError msg=signal is aborted without reason code=20 isDOMException=true isError=true","AbortSignal.abort(r)":"true string:r","AbortSignal.timeout(50)":"before=false firedAfterMs=51 DOMException name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true","AbortSignal.any([c, timeout(60)])":"aborted=true afterMs<=161 DOMException name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true"}}
+REPORT {"platform":"web","key":"BG describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"AbortSignal","AbortSignal.timeout":"function","AbortSignal.any":"before=false reason=B preAborted=true preReason=P","AbortSignal.abort":"function","typeof DOMException":"function","typeof EventTarget":"function","typeof Event":"function","new AbortSignal()":"THROWS TypeError: Failed to construct 'AbortSignal': Illegal constructor","instanceof EventTarget":true,"signal toStringTag":"[object AbortSignal]","'onabort' in signal":true,"aborted is own data prop":false,"dedupe":1,"once":1,"signal option":0,"capture identity":1,"handleEvent":1,"onabort":1,"throwing listener":"next ran=1","event":{"type":"abort","targetIsSignal":true,"isEvent":true,"isTrusted":true},"added after abort":0,"default reason":"DOMException name=AbortError msg=signal is aborted without reason code=20 isDOMException=true isError=true","given reason":"string:mine","throwIfAborted":true,"assign aborted":"throws TypeError","AbortSignal.abort()":"DOMException name=AbortError msg=signal is aborted without reason code=20 isDOMException=true isError=true","AbortSignal.abort(r)":"true string:r","AbortSignal.timeout(50)":"before=false firedAfterMs=51 DOMException name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true","AbortSignal.any([c, timeout(60)])":"aborted=true afterMs<=162 DOMException name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true"}}
+[16888ms] GET /slow bg-own-fetch
+[17101ms] CLIENT WENT AWAY bg-own-fetch
+REPORT {"platform":"web","key":"BG own fetch abort(reason)","value":"rejected after 209ms with string:bg-reason"}
+[17104ms] GET /slow mt-controller
+REPORT {"platform":"web","key":"MT fetch controller.abort(reason)","value":"rejected after 202ms: string:mt-reason"}
+[17311ms] CLIENT WENT AWAY mt-controller
+REPORT {"platform":"web","key":"MT fetch pre-aborted","value":"rejected after 0ms: string:pre"}
+[17315ms] GET /slow mt-timeout
+REPORT {"platform":"web","key":"MT fetch AbortSignal.timeout(300)","value":"rejected after 303ms: DOMException name=TimeoutError msg=signal timed out"}
+[17620ms] CLIENT WENT AWAY mt-timeout
+[17620ms] GET /slow mt-any
+REPORT {"platform":"web","key":"MT fetch AbortSignal.any([c, timeout(5000)]) c.abort(Error)","value":"rejected after 202ms: Error name=Error msg=custom sameError=true"}
+[17827ms] CLIENT WENT AWAY mt-any
+REPORT {"platform":"web","key":"MT fetch AbortSignal.abort(pre)","value":"rejected after 0ms: string:static-pre"}
+[17833ms] GET /slow httpclient-timeout
+REPORT {"platform":"web","key":"HttpClient timeout 300","value":"error after 305ms status=0 inner=DOMException name=TimeoutError msg=signal timed out"}
+[18141ms] CLIENT WENT AWAY httpclient-timeout
+[18144ms] GET /slow httpresource-timeout
+[18448ms] CLIENT WENT AWAY httpresource-timeout
+REPORT {"platform":"web","key":"httpResource timeout 300","value":"status=error after 308ms error=DOMException name=TimeoutError msg=signal timed out"}
+[18455ms] GET /slow resource-any-timeout
+[18757ms] CLIENT WENT AWAY resource-any-timeout
+REPORT {"platform":"web","key":"resource fetch any([abortSignal, timeout(300)])","value":"status=error after 313ms error=DOMException name=TimeoutError msg=signal timed out"}
+[18772ms] GET /slow resource-superseded-1
+[18878ms] GET /slow resource-superseded-2
+[18879ms] CLIENT WENT AWAY resource-superseded-1
+[19181ms] CLIENT WENT AWAY resource-superseded-2
+REPORT {"platform":"web","key":"resource superseded aborts its fetch","value":"status=error"}
+REPORT {"platform":"web","key":"done","value":{}}

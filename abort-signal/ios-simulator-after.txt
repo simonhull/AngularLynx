@@ -1,0 +1,33 @@
+[1ms] listening 8792
+REPORT {"platform":"iOS","key":"start","value":{}}
+REPORT {"platform":"iOS","key":"MT describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"AbortSignal","AbortSignal.timeout":"function","AbortSignal.any":"before=false reason=B preAborted=true preReason=P","AbortSignal.abort":"function","typeof DOMException":"function","typeof EventTarget":"undefined","typeof Event":"function","new AbortSignal()":"constructed","instanceof EventTarget":"no EventTarget","signal toStringTag":"[object AbortSignal]","'onabort' in signal":true,"aborted is own data prop":false,"dedupe":1,"once":1,"signal option":0,"capture identity":1,"handleEvent":1,"onabort":1,"throwing listener":"next ran=1","event":{"type":"abort","targetIsSignal":true,"isEvent":true,"isTrusted":true},"added after abort":0,"default reason":"c8 name=AbortError msg=This operation was aborted code=20 isDOMException=true isError=true","given reason":"string:mine","throwIfAborted":true,"assign aborted":"throws TypeError","AbortSignal.abort()":"c8 name=AbortError msg=This operation was aborted code=20 isDOMException=true isError=true","AbortSignal.abort(r)":"true string:r","AbortSignal.timeout(50)":"before=false firedAfterMs=50 c8 name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true","AbortSignal.any([c, timeout(60)])":"aborted=true afterMs<=162 c8 name=TimeoutError msg=signal timed out code=23 isDOMException=true isError=true"}}
+REPORT {"platform":"iOS","key":"BG describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"r","AbortSignal.timeout":"undefined","AbortSignal.any":"undefined","AbortSignal.abort":"undefined","typeof DOMException":"function","typeof EventTarget":"undefined","typeof Event":"undefined","new AbortSignal()":"constructed","instanceof EventTarget":"no EventTarget","signal toStringTag":"[object [object AbortSignal]]","'onabort' in signal":false,"aborted is own data prop":false,"dedupe":2,"once":2,"signal option":1,"capture identity":0,"handleEvent":0,"onabort":1,"throwing listener":"abort() threw boom next ran=0","event":{"targetIsSignal":false,"isEvent":false},"added after abort":0,"default reason":"Error name=AbortError msg=This operation was aborted code=undefined isDOMException=false isError=true","given reason":"string:mine","throwIfAborted":false,"assign aborted":"throws TypeError"}}
+[41269ms] GET /slow bg-own-fetch
+REPORT {"platform":"iOS","key":"BG own fetch abort(reason)","value":"rejected after 202ms with string:bg-reason"}
+[41490ms] GET /slow mt-controller
+REPORT {"platform":"iOS","key":"MT fetch controller.abort(reason)","value":"rejected after 202ms: string:mt-reason"}
+REPORT {"platform":"iOS","key":"MT fetch pre-aborted","value":"rejected after 0ms: string:pre"}
+[41711ms] GET /slow mt-timeout
+REPORT {"platform":"iOS","key":"MT fetch AbortSignal.timeout(300)","value":"rejected after 301ms: c8 name=TimeoutError msg=signal timed out"}
+[42020ms] GET /slow mt-any
+REPORT {"platform":"iOS","key":"MT fetch AbortSignal.any([c, timeout(5000)]) c.abort(Error)","value":"rejected after 201ms: Error name=Error msg=custom sameError=true"}
+REPORT {"platform":"iOS","key":"MT fetch AbortSignal.abort(pre)","value":"rejected after 0ms: string:static-pre"}
+[42227ms] GET /slow httpclient-timeout
+REPORT {"platform":"iOS","key":"HttpClient timeout 300","value":"error after 302ms status=0 inner=c8 name=TimeoutError msg=signal timed out"}
+[42540ms] GET /slow httpresource-timeout
+[44271ms] answered bg-own-fetch
+REPORT {"platform":"iOS","key":"httpResource timeout 300","value":"status=error after 307ms error=c8 name=TimeoutError msg=signal timed out"}
+[44277ms] GET /slow resource-any-timeout
+[44492ms] answered mt-controller
+REPORT {"platform":"iOS","key":"resource fetch any([abortSignal, timeout(300)])","value":"status=error after 308ms error=c8 name=TimeoutError msg=signal timed out"}
+[44590ms] GET /slow resource-superseded-1
+[44713ms] answered mt-timeout
+[44714ms] GET /slow resource-superseded-2
+[45023ms] answered mt-any
+[45229ms] answered httpclient-timeout
+REPORT {"platform":"iOS","key":"resource superseded aborts its fetch","value":"status=error"}
+REPORT {"platform":"iOS","key":"done","value":{}}
+[45542ms] answered httpresource-timeout
+[47279ms] answered resource-any-timeout
+[47592ms] answered resource-superseded-1
+[47714ms] answered resource-superseded-2

@@ -1,0 +1,26 @@
+[1ms] listening 8792
+REPORT {"platform":"iOS","key":"start","value":{}}
+REPORT {"platform":"iOS","key":"MT describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"e","AbortSignal.timeout":"undefined","AbortSignal.any":"undefined","AbortSignal.abort":"undefined","typeof DOMException":"function","typeof EventTarget":"undefined","typeof Event":"function","new AbortSignal()":"constructed","instanceof EventTarget":"no EventTarget","signal toStringTag":"[object Object]","'onabort' in signal":false,"aborted is own data prop":true,"dedupe":2,"once":2,"signal option":1,"capture identity":0,"handleEvent":"THROWS TypeError: not a function","onabort":0,"throwing listener":"abort() threw boom next ran=0","event":{"type":"abort","targetIsSignal":false,"isEvent":false},"added after abort":0,"default reason":"Error name=AbortError msg=This operation was aborted code=undefined isDOMException=false isError=true","given reason":"string:mine","throwIfAborted":true,"assign aborted":true}}
+REPORT {"platform":"iOS","key":"BG describe","value":{"typeof AbortController":"function","typeof AbortSignal":"function","AbortSignal.name":"r","AbortSignal.timeout":"undefined","AbortSignal.any":"undefined","AbortSignal.abort":"undefined","typeof DOMException":"function","typeof EventTarget":"undefined","typeof Event":"undefined","new AbortSignal()":"constructed","instanceof EventTarget":"no EventTarget","signal toStringTag":"[object [object AbortSignal]]","'onabort' in signal":false,"aborted is own data prop":false,"dedupe":2,"once":2,"signal option":1,"capture identity":0,"handleEvent":0,"onabort":1,"throwing listener":"abort() threw boom next ran=0","event":{"targetIsSignal":false,"isEvent":false},"added after abort":0,"default reason":"Error name=AbortError msg=This operation was aborted code=undefined isDOMException=false isError=true","given reason":"string:mine","throwIfAborted":false,"assign aborted":"throws TypeError"}}
+[40035ms] GET /slow bg-own-fetch
+REPORT {"platform":"iOS","key":"BG own fetch abort(reason)","value":"rejected after 203ms with string:bg-reason"}
+[40250ms] GET /slow mt-controller
+REPORT {"platform":"iOS","key":"MT fetch controller.abort(reason)","value":"rejected after 202ms: string:mt-reason"}
+REPORT {"platform":"iOS","key":"MT fetch pre-aborted","value":"rejected after 1ms: string:pre"}
+[40477ms] GET /slow httpclient-timeout
+REPORT {"platform":"iOS","key":"HttpClient timeout 300","value":"error after 301ms status=0 inner=c8 name=TimeoutError msg=signal timed out"}
+[40810ms] GET /slow httpresource-timeout
+REPORT {"platform":"iOS","key":"httpResource timeout 300","value":"status=error after 305ms error=c8 name=TimeoutError msg=signal timed out"}
+[41134ms] GET /slow resource-any-timeout
+[43037ms] answered bg-own-fetch
+[43252ms] answered mt-controller
+[43479ms] answered httpclient-timeout
+[43812ms] answered httpresource-timeout
+[44136ms] answered resource-any-timeout
+REPORT {"platform":"iOS","key":"resource fetch any([abortSignal, timeout(300)])","value":"status=resolved after 3010ms error=undefined name=undefined msg=undefined"}
+[44149ms] GET /slow resource-superseded-1
+[44251ms] GET /slow resource-superseded-2
+REPORT {"platform":"iOS","key":"resource superseded aborts its fetch","value":"status=loading"}
+REPORT {"platform":"iOS","key":"done","value":{}}
+[47151ms] answered resource-superseded-1
+[47253ms] answered resource-superseded-2
