@@ -14,7 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { ALL_NATIVE_FEATURES, type NativeFeatures } from './features.ts';
 import { ICON_BACKGROUND_COLOR, type ResolvedApp } from './options.ts';
 import { listFiles } from './files.ts';
-import { pluginInputFiles, readNativePlugins } from './plugins.ts';
+import {
+  type NativePlugin,
+  pluginInputFiles,
+  readNativePlugins,
+} from './plugins.ts';
 
 export type Platform = 'ios' | 'android';
 
@@ -70,6 +74,11 @@ export type PlatformGenerator = {
     app: ResolvedApp,
     projectRoot: string,
   ) => void;
+  /**
+   * The file `writePlugins` registers the plugins in, relative to the
+   * project, whose header lists the plugins from npm by version.
+   */
+  readonly pluginsFile: string;
   /** Where the Lynx bundle and its assets go inside the native project. */
   readonly bundleDir: (dir: string) => string;
 };
@@ -151,7 +160,7 @@ export const prepareProject = ({
   const dir = path.join(workDir, development ? `${platform}-dev` : platform);
   // Before anything is generated, so a broken nativePlugins entry leaves the
   // last project as it was.
-  readNativePlugins(app.nativePlugins, projectRoot);
+  const nativePlugins = readNativePlugins(app.nativePlugins, projectRoot);
   const projectHash = inputHash({
     platform,
     app,
@@ -159,7 +168,7 @@ export const prepareProject = ({
     packageVersion,
     features,
   });
-  const plugins = pluginsHash(app, projectRoot);
+  const plugins = pluginsHash(app, nativePlugins, projectRoot);
   const hashFile = path.join(dir, HASH_FILE);
   const pluginsHashFile = path.join(dir, PLUGINS_HASH_FILE);
   const upToDate =
@@ -266,12 +275,15 @@ const inputHash = ({
   readonly features: NativeFeatures;
 }): string => {
   const hash = createHash('sha256');
-  // The plugins by their folders alone: what each registers is in
-  // pluginsHash, so an edit to it updates only the plugins, as an edit to
-  // their sources does.
+  // The plugins by their folders or packages alone: what each registers,
+  // and a package's version, are in pluginsHash, so an edit to it, or an
+  // update of a package, updates only the plugins, as an edit to their
+  // sources does.
   const options = {
     ...app,
-    nativePlugins: app.nativePlugins.map((plugin) => plugin.path),
+    nativePlugins: app.nativePlugins.map((plugin) =>
+      'package' in plugin ? { package: plugin.package } : plugin.path,
+    ),
   };
   hash.update(
     `${packageVersion}\n${platform}\n${JSON.stringify(options)}\n${JSON.stringify(features)}\n`,
@@ -301,7 +313,8 @@ const inputHash = ({
 };
 
 /**
- * A hash of the plugins' entries in angular.json, then their sources and
+ * A hash of the plugins' entries in angular.json, and for each plugin from
+ * npm its version and what its package.json registers, then their sources and
  * folders, by path relative to the project root and contents. Apart from
  * inputHash, so an edit to a plugin's entry or files updates only the
  * plugins in the project (`writePlugins`), and Xcode and
@@ -310,15 +323,19 @@ const inputHash = ({
  * the end of one file can't be read as the next one's path; a folder has
  * `folder` in place of the length.
  */
-const pluginsHash = (app: ResolvedApp, projectRoot: string): string => {
+const pluginsHash = (
+  app: ResolvedApp,
+  plugins: readonly NativePlugin[],
+  projectRoot: string,
+): string => {
   const hash = createHash('sha256');
   // JSON has no NUL outside a string's escapes, so it ends where the paths
   // start.
   hash.update(`${JSON.stringify(app.nativePlugins)}\0`);
-  for (const { absolute, folder } of pluginInputFiles(
-    app.nativePlugins,
-    projectRoot,
-  )) {
+  for (const { package: from, ios, android } of plugins) {
+    if (from) hash.update(`${JSON.stringify({ ...from, ios, android })}\0`);
+  }
+  for (const { absolute, folder } of pluginInputFiles(plugins)) {
     const relative = path.relative(projectRoot, absolute);
     if (folder) {
       hash.update(`${relative}\0folder\0`);

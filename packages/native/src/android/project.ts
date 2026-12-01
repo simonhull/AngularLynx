@@ -152,10 +152,13 @@ export const androidGenerator: PlatformGenerator = {
     );
     copyPluginResources(plugins, path.join(dir, ANDROID_PLUGIN_RESOURCES));
     writeFileSync(
-      path.join(dir, SHELL_SOURCES, 'AngularLynxPlugins.kt'),
+      path.join(dir, androidGenerator.pluginsFile),
       androidPluginsKotlin(plugins),
     );
   },
+  // In SHELL_SOURCES, spelled out: that constant is declared after this
+  // object, which is built when the module loads.
+  pluginsFile: 'app/src/main/java/dev/angularlynx/shell/AngularLynxPlugins.kt',
   leaveOut: (dir, features, app) => {
     // The biometrics module, AndroidX Biometric and the lines that register
     // it are only for an app that asks for biometrics.

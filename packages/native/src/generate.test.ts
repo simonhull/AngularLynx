@@ -19,6 +19,7 @@ import {
 } from './generate.ts';
 import { iosGenerator } from './ios/project.ts';
 import { resolveAppOptions } from './options.ts';
+import { PACKAGE_VERSION } from './package-version.ts';
 import { decodePng, encodePng } from './png.ts';
 
 let root: string;
@@ -817,6 +818,104 @@ describe('prepareProject', () => {
       );
       expect(registry).toContain('withName: "Hello"');
       expect(registry).not.toContain('NativeSwitch');
+    });
+
+    describe('from a package', () => {
+      /**
+       * Installs @example/echo at `version`, with `swift` as its module.
+       */
+      const installEcho = (
+        version = '1.2.0',
+        swift = 'final class EchoModule {}',
+      ) => {
+        const dir = path.join(root, 'node_modules/@example/echo');
+        mkdirSync(path.join(dir, 'native/ios'), { recursive: true });
+        mkdirSync(path.join(dir, 'dist'), { recursive: true });
+        writeFileSync(
+          path.join(dir, 'package.json'),
+          JSON.stringify({
+            name: '@example/echo',
+            version,
+            angularLynx: {
+              core: `^${PACKAGE_VERSION.split('.')[0]}.0.0`,
+              nativePlugin: {
+                ios: {
+                  sourceDir: 'native/ios',
+                  modules: { Echo: 'EchoModule' },
+                },
+              },
+            },
+          }),
+        );
+        writeFileSync(path.join(dir, 'native/ios/EchoModule.swift'), swift);
+        writeFileSync(path.join(dir, 'dist/index.js'), 'export {};');
+        return dir;
+      };
+      const echo = { nativePlugins: [{ package: '@example/echo' }] };
+
+      it("copies the package's Swift into a folder of its name and registers it", () => {
+        installEcho();
+        const project = prepare('ios', echo);
+        expect(
+          readFileSync(
+            path.join(project.dir, 'App/Plugins/example-echo/EchoModule.swift'),
+            'utf8',
+          ),
+        ).toBe('final class EchoModule {}');
+        const registry = readFileSync(
+          path.join(project.dir, 'App/AngularLynxPlugins.swift'),
+          'utf8',
+        );
+        expect(registry).toContain('// Plugin package @example/echo 1.2.0');
+        expect(registry).toContain(
+          'config.register(EchoModule.self, withName: "Echo", param: pluginHost)',
+        );
+      });
+
+      it('updates only the plugins when the package is updated, and nothing for its JavaScript', () => {
+        const dir = installEcho();
+        const first = prepare('ios', echo);
+        writeFileSync(path.join(first.dir, 'kept'), '');
+
+        // Its JavaScript isn't the native code's.
+        writeFileSync(path.join(dir, 'dist/index.js'), 'export const a = 1;');
+        expect(prepare('ios', echo)).toMatchObject({
+          regenerated: false,
+          hash: first.hash,
+        });
+
+        // npm update: a new version, with new native code.
+        installEcho('1.3.0', 'final class EchoModule { let updated = true }');
+        const updated = prepare('ios', echo);
+        expect(updated).toMatchObject({
+          regenerated: false,
+          pluginsUpdated: true,
+        });
+        expect(existsSync(path.join(first.dir, 'kept'))).toBe(true);
+        expect(
+          readFileSync(
+            path.join(updated.dir, 'App/AngularLynxPlugins.swift'),
+            'utf8',
+          ),
+        ).toContain('// Plugin package @example/echo 1.3.0');
+
+        // A version alone, with the same native code, is recorded too.
+        installEcho('1.3.1', 'final class EchoModule { let updated = true }');
+        expect(prepare('ios', echo).pluginsUpdated).toBe(true);
+      });
+
+      it('generates the project again when a package is added', () => {
+        installEcho();
+        prepare('ios');
+        expect(prepare('ios', echo).regenerated).toBe(true);
+      });
+
+      it('fails before generating anything for a package that is not installed', () => {
+        expect(() => prepare('ios', echo)).toThrow(
+          'nativePlugins entry "@example/echo" is not installed',
+        );
+        expect(existsSync(path.join(workDir, 'ios'))).toBe(false);
+      });
     });
 
     it('fails before generating anything for a plugin folder that does not exist', () => {

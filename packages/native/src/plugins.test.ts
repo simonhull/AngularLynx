@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,6 +14,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { NativeConfigError, type NativePluginOptions } from './options.ts';
+import { PACKAGE_NAME, PACKAGE_VERSION } from './package-version.ts';
 import {
   LEGACY_PLUGIN_MANIFEST,
   RESERVED_TAGS,
@@ -25,10 +27,12 @@ import {
   checkSwiftTypes,
   copyPluginResources,
   copyPluginSources,
+  ejectedPluginWarnings,
   iosPluginsSwift,
   pluginInputFiles,
   readNativePlugins,
   swiftTypes,
+  unlistedPluginWarnings,
 } from './plugins.ts';
 
 let root: string;
@@ -904,7 +908,7 @@ describe('pluginInputFiles', () => {
    * end.
    */
   const inputs = (folder: string) =>
-    pluginInputFiles([{ path: folder }], root).map(
+    pluginInputFiles(read(folder)).map(
       ({ absolute, folder }) => `${fromRoot(absolute)}${folder ? '/' : ''}`,
     );
 
@@ -966,7 +970,7 @@ describe('pluginInputFiles', () => {
       path.join(root, 'native/looped'),
       path.join(root, 'shared/Back'),
     );
-    expect(() => pluginInputFiles([{ path: 'native/looped' }], root)).toThrow(
+    expect(() => pluginInputFiles(read('native/looped'))).toThrow(
       new NativeConfigError(
         `ios/One/Back in ${path.join(root, 'native/looped')} links to a folder it is in, ${path.join(root, 'native/looped')}, so its files would never end. Link to a folder outside it.`,
       ),
@@ -1523,5 +1527,555 @@ describe('the templates', () => {
         'utf8',
       ),
     ).toBe(androidPluginsKotlin([]));
+  });
+});
+
+/**
+ * Installs a package in `node_modules` under `at` (the project root by
+ * default): its package.json, `manifest` beside its name, and its files.
+ * Returns its folder.
+ */
+const installPackage = (
+  name: string,
+  manifest: object | string,
+  files: Record<string, string> = {},
+  at = root,
+) => {
+  const dir = path.join(at, 'node_modules', name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, 'package.json'),
+    typeof manifest === 'string'
+      ? manifest
+      : JSON.stringify({ name, ...manifest }),
+  );
+  for (const [file, contents] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), contents);
+  }
+  return dir;
+};
+
+/** A range of this package's versions that has the one installed. */
+const CORE = `^${PACKAGE_VERSION.split('.')[0]}.0.0`;
+
+/**
+ * A plugin package's package.json, beside its name.
+ */
+const pluginManifest = (nativePlugin: unknown = {}, extra: object = {}) => ({
+  version: '1.2.0',
+  angularLynx: { core: CORE, nativePlugin },
+  ...extra,
+});
+
+const ECHO = {
+  ios: {
+    sourceDir: 'native/ios',
+    modules: { Echo: 'EchoModule' },
+  },
+  android: {
+    packageName: 'com.example.echo',
+    sourceDir: 'native/android',
+    modules: { Echo: 'EchoModule' },
+  },
+};
+
+const echoFiles = {
+  'native/ios/EchoModule.swift': 'final class EchoModule {}',
+  'native/android/com/example/echo/EchoModule.kt':
+    'package com.example.echo\nclass EchoModule',
+  'dist/index.js': 'export {};',
+};
+
+/**
+ * Reads the plugins of these package entries, from the project root.
+ */
+const readPackages = (...names: string[]) =>
+  readNativePlugins(
+    names.map((name) => ({ package: name })),
+    root,
+  );
+
+describe('readNativePlugins with a package', () => {
+  it("reads the package's own package.json, as a folder's entry is read", () => {
+    const dir = installPackage(
+      '@example/echo',
+      pluginManifest(ECHO),
+      echoFiles,
+    );
+    expect(readPackages('@example/echo')).toEqual([
+      {
+        // Its sources' folder, by the package's name: every package's
+        // native code might be in a folder named native/.
+        name: 'example-echo',
+        dir: realpathSync(dir),
+        ios: {
+          sourceDir: path.join(realpathSync(dir), 'native/ios'),
+          modules: [{ name: 'Echo', className: 'EchoModule' }],
+          elements: [],
+        },
+        android: {
+          sourceDir: path.join(realpathSync(dir), 'native/android'),
+          modules: [{ name: 'Echo', className: 'com.example.echo.EchoModule' }],
+          elements: [],
+        },
+        package: { name: '@example/echo', version: '1.2.0' },
+      },
+    ]);
+  });
+
+  it('names an unscoped package by its name, and takes ios/ and android/ by default', () => {
+    installPackage(
+      'echo-plugin',
+      pluginManifest({ ios: { modules: { Echo: 'EchoModule' } } }),
+      { 'ios/EchoModule.swift': '' },
+    );
+    const [echo] = readPackages('echo-plugin');
+    expect(echo).toMatchObject({
+      name: 'echo-plugin',
+      ios: { sourceDir: expect.stringMatching(/echo-plugin\/ios$/) },
+      android: { modules: [], elements: [] },
+    });
+  });
+
+  it("finds a package whose exports leave out its package.json, installed above the project's folder", () => {
+    const project = path.join(root, 'projects/app');
+    mkdirSync(project, { recursive: true });
+    installPackage(
+      '@example/echo',
+      pluginManifest(ECHO, { exports: { '.': './dist/index.js' } }),
+      echoFiles,
+    );
+    expect(
+      readNativePlugins([{ package: '@example/echo' }], project)[0]!.dir,
+    ).toBe(realpathSync(path.join(root, 'node_modules/@example/echo')));
+  });
+
+  it('reads a linked package from the folder it links to, as pnpm installs one', () => {
+    const store = path.join(root, 'store/echo');
+    mkdirSync(path.dirname(store), { recursive: true });
+    installPackage('echo', pluginManifest(ECHO), echoFiles, store);
+    mkdirSync(path.join(root, 'node_modules'));
+    symlinkSync(
+      path.join(store, 'node_modules/echo'),
+      path.join(root, 'node_modules/echo'),
+    );
+    expect(readPackages('echo')[0]!.dir).toBe(
+      realpathSync(path.join(store, 'node_modules/echo')),
+    );
+  });
+
+  it('rejects anything but the package on its entry: the package describes itself', () => {
+    installPackage('echo', pluginManifest(ECHO), echoFiles);
+    expect(() =>
+      readNativePlugins([{ package: 'echo', ios: {} } as never], root),
+    ).toThrow(
+      new NativeConfigError(
+        'nativePlugins entry "echo" has "ios". An entry for a package takes "package" alone: the package says what it adds to each platform in its own package.json, under angularLynx.nativePlugin.',
+      ),
+    );
+  });
+
+  it("rejects a name that isn't an npm package's, which could reach outside node_modules", () => {
+    for (const name of ['../native', 'Echo', '@example', '@example/']) {
+      expect(() => readPackages(name)).toThrow(
+        new NativeConfigError(
+          `nativePlugins entry "${name}" is not an npm package's name, e.g. "@example/angular-lynx-greeter".`,
+        ),
+      );
+    }
+  });
+
+  it("says when the package isn't installed", () => {
+    expect(() => readPackages('@example/echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "@example/echo" is not installed: no node_modules folder from the project's up has it. Install it (npm install @example/echo), or take it out of nativePlugins.`,
+      ),
+    );
+  });
+
+  it("refuses a package.json that isn't a JSON object", () => {
+    for (const manifest of ['{', '[]']) {
+      installPackage('echo', manifest);
+      expect(() => readPackages('echo')).toThrow(
+        new NativeConfigError(
+          `nativePlugins entry "echo": echo's package.json is not a JSON object.`,
+        ),
+      );
+    }
+  });
+
+  it("refuses a package that isn't a native plugin", () => {
+    for (const manifest of [
+      { version: '1.0.0' },
+      { version: '1.0.0', angularLynx: 'yes' },
+      { version: '1.0.0', angularLynx: { core: CORE } },
+    ]) {
+      installPackage('echo', manifest);
+      expect(() => readPackages('echo')).toThrow(
+        new NativeConfigError(
+          `nativePlugins entry "echo": echo has no angularLynx.nativePlugin in its package.json, so it isn't an AngularLynx native plugin. A plugin package describes its native code there.`,
+        ),
+      );
+    }
+  });
+
+  it('refuses a package without a version, which the build records', () => {
+    installPackage('echo', { ...pluginManifest(ECHO), version: undefined });
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's package.json has no version, which the build records the plugin by.`,
+      ),
+    );
+  });
+
+  it('refuses a package without a range of versions it supports', () => {
+    for (const core of [undefined, '', ' ', 'twenty-two', 22]) {
+      installPackage('echo', {
+        version: '1.2.0',
+        angularLynx: { core, nativePlugin: ECHO },
+      });
+      expect(() => readPackages('echo')).toThrow(
+        new NativeConfigError(
+          `nativePlugins entry "echo": echo's package.json has no angularLynx.core, the range of ${PACKAGE_NAME} versions the plugin supports, e.g. "^22.3.0".`,
+        ),
+      );
+    }
+  });
+
+  it("refuses a package for other versions, before keys it may have that this one doesn't know", () => {
+    const later = `>=${Number(PACKAGE_VERSION.split('.')[0]) + 1}.0.0`;
+    installPackage('echo', {
+      version: '2.0.0',
+      angularLynx: { core: later, nativePlugin: ECHO, runtime: {} },
+    });
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo 2.0.0 supports ${PACKAGE_NAME} ${later}, and this app has ${PACKAGE_VERSION}. Install a version of echo that supports ${PACKAGE_VERSION}.`,
+      ),
+    );
+  });
+
+  it('takes any range that has this version', () => {
+    for (const core of [
+      CORE,
+      '*',
+      `>=${PACKAGE_VERSION}`,
+      `~${PACKAGE_VERSION}`,
+    ]) {
+      installPackage(
+        'echo',
+        {
+          version: '1.2.0',
+          angularLynx: { core, nativePlugin: ECHO },
+        },
+        echoFiles,
+      );
+      expect(readPackages('echo')).toHaveLength(1);
+    }
+  });
+
+  it("rejects a key of angularLynx it doesn't read, so a typo isn't ignored", () => {
+    installPackage('echo', pluginManifest(ECHO, {}), echoFiles);
+    installPackage(
+      'echo',
+      {
+        version: '1.2.0',
+        angularLynx: { core: CORE, nativePlugin: ECHO, nativePlugins: {} },
+      },
+      echoFiles,
+    );
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's package.json has angularLynx.nativePlugins, which ${PACKAGE_NAME} ${PACKAGE_VERSION} doesn't read. angularLynx takes "core" and "nativePlugin".`,
+      ),
+    );
+  });
+
+  it('rejects a nativePlugin that is not an object, or has keys of its own', () => {
+    installPackage('echo', pluginManifest(['ios']));
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's angularLynx.nativePlugin must be an object, with the "ios" and "android" a nativePlugins entry takes.`,
+      ),
+    );
+    installPackage('echo', pluginManifest({ ...ECHO, path: 'native' }));
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's angularLynx.nativePlugin has "path". It takes "ios" and "android", as a nativePlugins entry does, with folders relative to the package's.`,
+      ),
+    );
+  });
+
+  it("checks each platform as a folder's entry is checked, naming the package's manifest", () => {
+    installPackage(
+      'echo',
+      pluginManifest({ ios: { modules: { LynxEcho: 'EchoModule' } } }),
+    );
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's angularLynx.nativePlugin: ios.modules "LynxEcho": Lynx is the prefix of the shell's and Lynx's own modules. Name the module after your app or library.`,
+      ),
+    );
+    // A folder outside the package, such as another package's.
+    installPackage('echo', pluginManifest({ ios: { sourceDir: '../other' } }));
+    installPackage('other', { version: '1.0.0' });
+    expect(() => readPackages('echo')).toThrow(
+      new NativeConfigError(
+        `nativePlugins entry "echo": echo's angularLynx.nativePlugin: ios.sourceDir "../other" is not a folder inside the plugin.`,
+      ),
+    );
+  });
+
+  it('rejects a package named as a folder plugin is, and a module both register', () => {
+    plugin('native/example-echo', GREETER, greeterFiles);
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    expect(() =>
+      readNativePlugins(
+        [entries.get('native/example-echo')!, { package: '@example/echo' }],
+        root,
+      ),
+    ).toThrow(
+      new NativeConfigError(
+        `nativePlugins entries native/example-echo and @example/echo are both named "example-echo". The generated projects keep each plugin's sources in a folder of its name (capitals aside), and a package's there is its name with the @ left out and the / made a -: rename the app's own plugin's folder, or leave one of the two packages out.`,
+      ),
+    );
+
+    plugin('native/echo', only('ios', { modules: { Echo: 'OtherModule' } }));
+    expect(() =>
+      readNativePlugins(
+        [{ package: '@example/echo' }, entries.get('native/echo')!],
+        root,
+      ),
+    ).toThrow(
+      new NativeConfigError(
+        'Both @example/echo and native/echo register the iOS module "Echo". A module name can be registered once.',
+      ),
+    );
+  });
+});
+
+describe('pluginInputFiles of a package', () => {
+  it("lists its platforms' folders alone, not its JavaScript", () => {
+    const dir = realpathSync(
+      installPackage(
+        'echo',
+        pluginManifest({
+          ...ECHO,
+          android: { ...ECHO.android, resDir: 'native/res' },
+        }),
+        { ...echoFiles, 'native/res/values/echo.xml': '<resources/>' },
+      ),
+    );
+    expect(
+      pluginInputFiles(readPackages('echo')).map(
+        ({ absolute, folder }) =>
+          `${path.relative(dir, absolute)}${folder ? '/' : ''}`,
+      ),
+    ).toEqual([
+      'native/ios/EchoModule.swift',
+      'native/android/com/',
+      'native/android/com/example/',
+      'native/android/com/example/echo/',
+      'native/android/com/example/echo/EchoModule.kt',
+      'native/res/values/',
+      'native/res/values/echo.xml',
+    ]);
+  });
+
+  it('lists a folder both platforms take once, and nothing for a package without native folders', () => {
+    installPackage(
+      'shared',
+      pluginManifest({
+        ios: { sourceDir: 'native' },
+        android: { sourceDir: 'native' },
+      }),
+      { 'native/Shared.swift': '' },
+    );
+    installPackage('empty', pluginManifest({}));
+    expect(
+      pluginInputFiles(readPackages('shared', 'empty')).map(({ absolute }) =>
+        path.basename(absolute),
+      ),
+    ).toEqual(['Shared.swift']);
+  });
+});
+
+describe('the registration files of plugins from packages', () => {
+  it('list each package by its version, in the header', () => {
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    plugin('native/greeter', GREETER, greeterFiles);
+    const plugins = readNativePlugins(
+      [entries.get('native/greeter')!, { package: '@example/echo' }],
+      root,
+    );
+    for (const file of [
+      iosPluginsSwift(plugins),
+      androidPluginsKotlin(plugins),
+    ]) {
+      expect(file).toContain(
+        [
+          '// project it is yours, and `nativePlugins` no longer applies.',
+          '//',
+          '// The plugins from npm packages, by the versions whose native code',
+          '// this project has:',
+          '// Plugin package @example/echo 1.2.0',
+          '',
+        ].join('\n'),
+      );
+    }
+    // None without a package.
+    expect(iosPluginsSwift(read('native/greeter'))).not.toContain(
+      'Plugin package',
+    );
+  });
+});
+
+describe('ejectedPluginWarnings', () => {
+  /**
+   * The ejected project's registration file, written from these plugins.
+   */
+  const registration = (
+    plugins: Parameters<typeof iosPluginsSwift>[0] = [],
+  ) => {
+    const file = path.join(root, 'ios/App/AngularLynxPlugins.swift');
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, iosPluginsSwift(plugins));
+    return file;
+  };
+
+  const warnings = (entries: NativePluginOptions[], file: string) =>
+    ejectedPluginWarnings({
+      platform: 'ios',
+      entries,
+      registration: file,
+      projectRoot: root,
+    });
+
+  const NOT_APPLIED =
+    "nativePlugins doesn't apply to the ejected ios/ project: it builds with the plugins' files and registration eject wrote into it. Change those in ios/ itself.";
+  const AGAIN =
+    'move ios/ aside, eject again (`ng generate @blotch/angular-lynx:eject --platform ios`) and carry your changes over to the new ios/';
+
+  it('says nothing without plugins, and that nativePlugins no longer applies with folders', () => {
+    expect(warnings([], registration())).toEqual([]);
+    plugin('native/greeter', GREETER, greeterFiles);
+    expect(warnings([entries.get('native/greeter')!], registration())).toEqual([
+      NOT_APPLIED,
+    ]);
+  });
+
+  it('says nothing of a package whose version the project has', () => {
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    const file = registration(readPackages('@example/echo'));
+    expect(warnings([{ package: '@example/echo' }], file)).toEqual([]);
+  });
+
+  it("says when the project doesn't have a package's native code", () => {
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    const missing = `@example/echo is in nativePlugins, but the ejected ios/ project doesn't have its native code, which eject writes in: the app is built without it. To add it, ${AGAIN}.`;
+    expect(warnings([{ package: '@example/echo' }], registration())).toEqual([
+      missing,
+    ]);
+    // Nor a registration file at all.
+    expect(
+      warnings([{ package: '@example/echo' }], path.join(root, 'none.swift')),
+    ).toEqual([missing]);
+  });
+
+  it('says when the project has the native code of another version than the one installed', () => {
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    const file = registration(readPackages('@example/echo'));
+    plugin('native/greeter', GREETER, greeterFiles);
+    installPackage('@example/echo', {
+      ...pluginManifest(ECHO),
+      version: '1.3.0',
+    });
+    expect(
+      warnings(
+        [entries.get('native/greeter')!, { package: '@example/echo' }],
+        file,
+      ),
+    ).toEqual([
+      NOT_APPLIED,
+      `The ejected ios/ project has the native code of @example/echo 1.2.0, but 1.3.0 is installed, so the app's JavaScript and native code may not match. To bring them in step, ${AGAIN}.`,
+    ]);
+  });
+
+  it("says when a package the project has isn't installed", () => {
+    installPackage('@example/echo', pluginManifest(ECHO), echoFiles);
+    const file = registration(readPackages('@example/echo'));
+    const gone = `The ejected ios/ project has the native code of @example/echo 1.2.0, but the package isn't installed, so the app's JavaScript and native code may not match. To bring them in step, ${AGAIN}.`;
+    // Without a version, or a package.json it can read.
+    installPackage('@example/echo', { version: 1 });
+    expect(warnings([{ package: '@example/echo' }], file)).toEqual([gone]);
+    installPackage('@example/echo', '{');
+    expect(warnings([{ package: '@example/echo' }], file)).toEqual([gone]);
+    rmSync(path.join(root, 'node_modules'), { recursive: true });
+    expect(warnings([{ package: '@example/echo' }], file)).toEqual([gone]);
+    // An entry that isn't a package's name is never looked up.
+    writeFileSync(file, '// Plugin package ../echo 1.2.0\n');
+    expect(warnings([{ package: '../echo' }], file)).toEqual([
+      gone.replaceAll('@example/echo', '../echo'),
+    ]);
+  });
+});
+
+describe('unlistedPluginWarnings', () => {
+  /**
+   * Writes the app's package.json, in `at` (the project root by default).
+   */
+  const app = (manifest: object | string, at = root) => {
+    mkdirSync(at, { recursive: true });
+    writeFileSync(
+      path.join(at, 'package.json'),
+      typeof manifest === 'string' ? manifest : JSON.stringify(manifest),
+    );
+  };
+
+  const unlisted = (name: string) =>
+    `${name} is a native plugin, but nativePlugins doesn't list it, so its native code isn't in the app. To build it in, add { "package": "${name}" } to nativePlugins in angular.json.`;
+
+  it("names each plugin package the app depends on that nativePlugins doesn't list", () => {
+    app({
+      dependencies: { '@example/echo': '^1.2.0', listed: '^1.0.0', plain: '1' },
+      devDependencies: { 'dev-echo': '^1.0.0', missing: '^1.0.0' },
+    });
+    installPackage('@example/echo', pluginManifest(ECHO));
+    installPackage('listed', pluginManifest(ECHO));
+    installPackage('dev-echo', pluginManifest(ECHO));
+    installPackage('plain', { version: '1.0.0', angularLynx: { core: CORE } });
+    expect(unlistedPluginWarnings([{ package: 'listed' }], root)).toEqual([
+      unlisted('@example/echo'),
+      unlisted('dev-echo'),
+    ]);
+  });
+
+  it("reads the nearest package.json, a workspace's for a project inside it", () => {
+    app({ dependencies: { echo: '^1.2.0' } });
+    installPackage('echo', pluginManifest(ECHO));
+    plugin('native/greeter', GREETER, greeterFiles);
+    const project = path.join(root, 'projects/app');
+    mkdirSync(project, { recursive: true });
+    expect(
+      unlistedPluginWarnings([entries.get('native/greeter')!], project),
+    ).toEqual([unlisted('echo')]);
+  });
+
+  it('says nothing without dependencies, or a package.json it can read', () => {
+    app({ dependencies: ['echo'] });
+    installPackage('echo', pluginManifest(ECHO));
+    expect(unlistedPluginWarnings([], root)).toEqual([]);
+    app('{');
+    expect(unlistedPluginWarnings([], root)).toEqual([]);
+    app({ dependencies: { echo: '1' } });
+    installPackage('echo', '{');
+    expect(unlistedPluginWarnings([], root)).toEqual([]);
+  });
+
+  it('says nothing for a project with no package.json around it', () => {
+    // The file system's root has none, whatever is above the temporary
+    // folder.
+    expect(unlistedPluginWarnings([], path.parse(root).root)).toEqual([]);
   });
 });

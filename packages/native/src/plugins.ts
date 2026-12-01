@@ -4,13 +4,23 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import type * as Semver from 'semver';
+
 import { type ListedFile, listFiles } from './files.ts';
-import { NativeConfigError, type NativePluginOptions } from './options.ts';
+import {
+  NativeConfigError,
+  type NativePluginFolder,
+  type NativePluginOptions,
+  type NativePluginPackage,
+} from './options.ts';
+import { PACKAGE_NAME, PACKAGE_VERSION } from './package-version.ts';
 
 /**
  * The file that described a native plugin, in its folder, before each
@@ -46,10 +56,16 @@ export type NativePlugin = {
    * project, so two plugins' files can't overwrite each other.
    */
   readonly name: string;
-  /** The plugin's folder. */
+  /** The plugin's folder: the package's, for a plugin from npm. */
   readonly dir: string;
   readonly ios: ResolvedPluginPlatform;
   readonly android: ResolvedAndroidPlatform;
+  /**
+   * The npm package a `{ "package" }` entry names, with the version
+   * installed, which the registration files record for a build of an
+   * ejected project to compare. Undefined for a folder of the app's own.
+   */
+  readonly package?: { readonly name: string; readonly version: string };
 };
 
 type PlatformName = 'ios' | 'android';
@@ -185,23 +201,23 @@ export const readNativePlugins = (
   const plugins = entries.map((entry) => readPlugin(entry, projectRoot));
 
   // Case-insensitively: the folders on a Mac's disk are.
-  const names = new Map<string, string>();
+  const names = new Map<string, number>();
   for (const [index, plugin] of plugins.entries()) {
-    const entry = entries[index]!.path;
-    const other = names.get(plugin.name.toLowerCase());
-    if (other !== undefined) {
+    const otherIndex = names.get(plugin.name.toLowerCase());
+    if (otherIndex !== undefined) {
+      const fromPackage = !!(plugin.package ?? plugins[otherIndex]!.package);
       throw new NativeConfigError(
-        `nativePlugins entries ${other} and ${entry} are both named "${plugin.name}". The generated projects keep each plugin's sources in a folder of its name (capitals aside): rename one of the folders.`,
+        `nativePlugins entries ${entryName(entries[otherIndex]!)} and ${entryName(entries[index]!)} are both named "${plugin.name}". The generated projects keep each plugin's sources in a folder of its name (capitals aside)${fromPackage ? ", and a package's there is its name with the @ left out and the / made a -: rename the app's own plugin's folder, or leave one of the two packages out" : ': rename one of the folders'}.`,
       );
     }
-    names.set(plugin.name.toLowerCase(), entry);
+    names.set(plugin.name.toLowerCase(), index);
   }
 
   for (const platform of ['ios', 'android'] as const) {
     const modules = new Map<string, string>();
     const elements = new Map<string, string>();
     for (const [index, plugin] of plugins.entries()) {
-      const entry = entries[index]!.path;
+      const entry = entryName(entries[index]!);
       for (const { name } of plugin[platform].modules) {
         const other = modules.get(name);
         if (other !== undefined) {
@@ -225,16 +241,36 @@ export const readNativePlugins = (
   return plugins;
 };
 
-/** The keys a `nativePlugins` entry takes. */
+/** The keys a `nativePlugins` entry for a folder takes. */
 const ENTRY_KEYS: readonly string[] = ['path', 'ios', 'android'];
+
+/**
+ * Whether an entry names an npm package rather than a folder.
+ */
+const isPackageEntry = (
+  entry: NativePluginOptions,
+): entry is NativePluginPackage => 'package' in entry;
+
+/**
+ * An entry as angular.json lists it, for messages: by its folder or its
+ * package, as an index would change as the list does.
+ */
+const entryName = (entry: NativePluginOptions): string =>
+  isPackageEntry(entry) ? entry.package : entry.path;
 
 const readPlugin = (
   entry: NativePluginOptions,
   projectRoot: string,
+): NativePlugin =>
+  isPackageEntry(entry)
+    ? readPackagePlugin(entry, projectRoot)
+    : readFolderPlugin(entry, projectRoot);
+
+const readFolderPlugin = (
+  entry: NativePluginFolder,
+  projectRoot: string,
 ): NativePlugin => {
   const folder = entry.path;
-  // In messages, the entry as angular.json lists it, by its folder: an index
-  // would change as the list does.
   const label = `nativePlugins entry "${folder}"`;
   if (path.isAbsolute(folder)) {
     throw new NativeConfigError(
@@ -272,6 +308,301 @@ const readPlugin = (
     ios: readPlatform('ios', entry.ios, dir, label),
     android: readPlatform('android', entry.android, dir, label),
   };
+};
+
+/**
+ * An npm package's name, as npm takes a new one: lowercase, and scoped or
+ * not. Checked before it's looked up, so a name can't reach outside
+ * node_modules (`../native`).
+ */
+const NPM_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+
+/** The keys a plugin package's `angularLynx` takes. */
+const MANIFEST_KEYS: readonly string[] = ['core', 'nativePlugin'];
+
+/** The keys of its `angularLynx.nativePlugin`. */
+const NATIVE_PLUGIN_KEYS: readonly string[] = ['ios', 'android'];
+
+/**
+ * A plugin a `{ "package" }` entry names: an npm package installed in the
+ * app's node_modules, which describes its native code in its own
+ * package.json, under `angularLynx`:
+ *
+ * - `core`: the range of this package's versions the plugin supports, as a
+ *   peer dependency's (`^22.3.0`), checked before anything is generated, so
+ *   a plugin written for other shells fails here rather than in Xcode or
+ *   Gradle.
+ * - `nativePlugin`: its `ios` and `android`, as a folder's entry gives them,
+ *   relative to the package's folder, and read by the same code.
+ *
+ * Its name, which its sources' folder in the generated projects is named, is
+ * the package's, made a folder's name: the folder its sources are in is
+ * usually `native/` or the like in every package.
+ */
+const readPackagePlugin = (
+  entry: NativePluginPackage,
+  projectRoot: string,
+): NativePlugin => {
+  const name = entry.package;
+  const label = `nativePlugins entry "${name}"`;
+  for (const key of Object.keys(entry)) {
+    if (key !== 'package') {
+      throw new NativeConfigError(
+        `${label} has "${key}". An entry for a package takes "package" alone: the package says what it adds to each platform in its own package.json, under angularLynx.nativePlugin.`,
+      );
+    }
+  }
+  if (!NPM_PACKAGE.test(name)) {
+    throw new NativeConfigError(
+      `${label} is not an npm package's name, e.g. "@example/angular-lynx-greeter".`,
+    );
+  }
+  const dir = findPackage(name, projectRoot);
+  if (dir === undefined) {
+    throw new NativeConfigError(
+      `${label} is not installed: no node_modules folder from the project's up has it. Install it (npm install ${name}), or take it out of nativePlugins.`,
+    );
+  }
+  const manifest = readPackageJson(dir);
+  if (manifest === undefined) {
+    throw new NativeConfigError(
+      `${label}: ${name}'s package.json is not a JSON object.`,
+    );
+  }
+  const angularLynx = manifest['angularLynx'];
+  if (!isObject(angularLynx) || angularLynx['nativePlugin'] === undefined) {
+    throw new NativeConfigError(
+      `${label}: ${name} has no angularLynx.nativePlugin in its package.json, so it isn't an AngularLynx native plugin. A plugin package describes its native code there.`,
+    );
+  }
+  const version = manifest['version'];
+  if (typeof version !== 'string') {
+    throw new NativeConfigError(
+      `${label}: ${name}'s package.json has no version, which the build records the plugin by.`,
+    );
+  }
+  const { satisfies, validRange } = semver();
+  // Before the other keys, so a plugin for a later version, which may have
+  // keys this one doesn't know, is refused for its version.
+  const core = angularLynx['core'];
+  if (typeof core !== 'string' || !core.trim() || validRange(core) === null) {
+    throw new NativeConfigError(
+      `${label}: ${name}'s package.json has no angularLynx.core, the range of ${PACKAGE_NAME} versions the plugin supports, e.g. "^22.3.0".`,
+    );
+  }
+  // A prerelease of a version in the range is in it too, so a plugin
+  // written for 22.x builds with 22.4.0-rc.0.
+  if (!satisfies(PACKAGE_VERSION, core, { includePrerelease: true })) {
+    throw new NativeConfigError(
+      `${label}: ${name} ${version} supports ${PACKAGE_NAME} ${core}, and this app has ${PACKAGE_VERSION}. Install a version of ${name} that supports ${PACKAGE_VERSION}.`,
+    );
+  }
+  for (const key of Object.keys(angularLynx)) {
+    if (!MANIFEST_KEYS.includes(key)) {
+      throw new NativeConfigError(
+        `${label}: ${name}'s package.json has angularLynx.${key}, which ${PACKAGE_NAME} ${PACKAGE_VERSION} doesn't read. angularLynx takes ${MANIFEST_KEYS.map((key) => `"${key}"`).join(' and ')}.`,
+      );
+    }
+  }
+  const nativePlugin = angularLynx['nativePlugin'];
+  const manifestLabel = `${label}: ${name}'s angularLynx.nativePlugin`;
+  if (!isObject(nativePlugin)) {
+    throw new NativeConfigError(
+      `${manifestLabel} must be an object, with the "ios" and "android" a nativePlugins entry takes.`,
+    );
+  }
+  for (const key of Object.keys(nativePlugin)) {
+    if (!NATIVE_PLUGIN_KEYS.includes(key)) {
+      throw new NativeConfigError(
+        `${manifestLabel} has "${key}". It takes ${NATIVE_PLUGIN_KEYS.map((key) => `"${key}"`).join(' and ')}, as a nativePlugins entry does, with folders relative to the package's.`,
+      );
+    }
+  }
+  return {
+    name: name.replace(/^@/, '').replace('/', '-'),
+    dir,
+    ios: readPlatform('ios', nativePlugin['ios'], dir, manifestLabel),
+    android: readPlatform(
+      'android',
+      nativePlugin['android'],
+      dir,
+      manifestLabel,
+    ),
+    package: { name, version },
+  };
+};
+
+/**
+ * semver, loaded the first time a plugin from a package is read rather than
+ * with this module, as pngjs is (png.ts): building for iOS, an app without
+ * one loads nothing but Node's built-ins.
+ */
+const semver = (): typeof Semver =>
+  createRequire(import.meta.url)('semver') as typeof Semver;
+
+/**
+ * The folder of the package `name` installed for the project, by its real
+ * path (pnpm links packages into its store): `node_modules/<name>` in the
+ * project's folder or the nearest folder above it with one, as Node looks a
+ * package up. Looked up rather than resolved with `require.resolve()`,
+ * which refuses `<name>/package.json` for a package whose `exports` leaves
+ * it out.
+ */
+const findPackage = (name: string, projectRoot: string): string | undefined => {
+  for (let dir = path.resolve(projectRoot); ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, 'node_modules', name);
+    if (existsSync(path.join(candidate, 'package.json'))) {
+      return realpathSync(candidate);
+    }
+    if (path.dirname(dir) === dir) return undefined;
+  }
+};
+
+/**
+ * A package.json in `dir`, or undefined when it isn't a JSON object.
+ */
+const readPackageJson = (dir: string): Record<string, unknown> | undefined => {
+  try {
+    const manifest: unknown = JSON.parse(
+      readFileSync(path.join(dir, 'package.json'), 'utf8'),
+    );
+    return isObject(manifest) ? manifest : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * What a build of an ejected project says about `nativePlugins`, which no
+ * longer applies to it: the project builds with the plugins' files and
+ * registration eject wrote. A plugin from npm is checked against the
+ * versions the registration file's header lists (generatedHeader), so the
+ * build says when one is missing from the project, or has the native code of
+ * another version than the one installed, whose JavaScript the app runs. A
+ * folder of the app's own has no version, so for those it says only that
+ * nativePlugins doesn't apply.
+ *
+ * @param platform - The platform the ejected project is for.
+ * @param entries - `nativePlugins` from the builder options.
+ * @param registration - The ejected project's registration file
+ *   (`PlatformGenerator.pluginsFile`).
+ * @param projectRoot - The Angular project's root folder.
+ */
+export const ejectedPluginWarnings = ({
+  platform,
+  entries,
+  registration,
+  projectRoot,
+}: {
+  readonly platform: PlatformName;
+  readonly entries: readonly NativePluginOptions[];
+  readonly registration: string;
+  readonly projectRoot: string;
+}): readonly string[] => {
+  const folder = `${platform}/`;
+  const packages = entries.filter(isPackageEntry);
+  const warnings =
+    packages.length < entries.length
+      ? [
+          `nativePlugins doesn't apply to the ejected ${folder} project: it builds with the plugins' files and registration eject wrote into it. Change those in ${folder} itself.`,
+        ]
+      : [];
+  if (packages.length === 0) return warnings;
+  const ejected = new Map(
+    existsSync(registration)
+      ? [...readFileSync(registration, 'utf8').matchAll(PACKAGE_LINE)].map(
+          ([, name, version]) => [name, version],
+        )
+      : [],
+  );
+  const again = `move ${folder} aside, eject again (\`ng generate @blotch/angular-lynx:eject --platform ${platform}\`) and carry your changes over to the new ${folder}`;
+  for (const { package: name } of packages) {
+    const had = ejected.get(name);
+    const installed = installedVersion(name, projectRoot);
+    if (had === undefined) {
+      warnings.push(
+        `${name} is in nativePlugins, but the ejected ${folder} project doesn't have its native code, which eject writes in: the app is built without it. To add it, ${again}.`,
+      );
+    } else if (installed !== had) {
+      warnings.push(
+        `The ejected ${folder} project has the native code of ${name} ${had}, but ${installed === undefined ? "the package isn't installed" : `${installed} is installed`}, so the app's JavaScript and native code may not match. To bring them in step, ${again}.`,
+      );
+    }
+  }
+  return warnings;
+};
+
+/**
+ * Warns of each native plugin from npm the app depends on that
+ * `nativePlugins` doesn't list: the plugins are never linked by being
+ * installed, so angular.json names everything that goes into the native
+ * apps, and a package installed without its entry is caught here rather
+ * than when its native module turns out to be missing. Only the app's own
+ * `dependencies` and `devDependencies`, from the nearest package.json, as a
+ * plugin a dependency brings with it is that dependency's to document.
+ *
+ * @param entries - `nativePlugins` from the builder options.
+ * @param projectRoot - The Angular project's root folder.
+ */
+export const unlistedPluginWarnings = (
+  entries: readonly NativePluginOptions[],
+  projectRoot: string,
+): readonly string[] => {
+  const app = nearestPackageJson(projectRoot);
+  if (app === undefined) return [];
+  const listed = new Set(
+    entries.filter(isPackageEntry).map((entry) => entry.package),
+  );
+  const dependencies = new Set(
+    [app['dependencies'], app['devDependencies']].flatMap((field) =>
+      isObject(field) ? Object.keys(field) : [],
+    ),
+  );
+  return [...dependencies]
+    .filter((name) => !listed.has(name) && isPluginPackage(name, projectRoot))
+    .map(
+      (name) =>
+        `${name} is a native plugin, but nativePlugins doesn't list it, so its native code isn't in the app. To build it in, add { "package": "${name}" } to nativePlugins in angular.json.`,
+    );
+};
+
+/**
+ * The version of the package installed for the project, if it is.
+ */
+const installedVersion = (
+  name: string,
+  projectRoot: string,
+): string | undefined => {
+  const dir = NPM_PACKAGE.test(name)
+    ? findPackage(name, projectRoot)
+    : undefined;
+  const version =
+    dir === undefined ? undefined : readPackageJson(dir)?.['version'];
+  return typeof version === 'string' ? version : undefined;
+};
+
+/**
+ * Whether the package installed for the project is a native plugin.
+ */
+const isPluginPackage = (name: string, projectRoot: string): boolean => {
+  const dir = findPackage(name, projectRoot);
+  const angularLynx =
+    dir === undefined ? undefined : readPackageJson(dir)?.['angularLynx'];
+  return isObject(angularLynx) && angularLynx['nativePlugin'] !== undefined;
+};
+
+/**
+ * The package.json in the project's folder or the nearest above it, which
+ * lists the app's dependencies: an Angular workspace's projects share the
+ * workspace's.
+ */
+const nearestPackageJson = (
+  projectRoot: string,
+): Record<string, unknown> | undefined => {
+  for (let dir = path.resolve(projectRoot); ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, 'package.json'))) return readPackageJson(dir);
+    if (path.dirname(dir) === dir) return undefined;
+  }
 };
 
 const readPlatform = (
@@ -477,20 +808,29 @@ const isShellPackage = (name: string): boolean =>
 
 /**
  * Every file and folder the plugins' generated code comes from, sorted:
- * everything under each plugin's folder. The folders too, empty ones
- * included, as the resource checks refuse a folder Android reads nothing
- * from. Call it once readNativePlugins has found each folder. What each entry
- * registers is in angular.json, which the caller hashes with these.
+ * everything under each plugin's folder, and for a plugin from npm, under
+ * its platforms' folders alone, so its JavaScript (`dist/`) isn't read, and
+ * an update to it, which changes its version, writes only the plugins
+ * again. The folders too, empty ones included, as the resource checks refuse
+ * a folder Android reads nothing from. What each plugin registers is in
+ * angular.json or the package's package.json, which the caller hashes with
+ * these.
  *
- * @param entries - `nativePlugins` from the builder options.
- * @param projectRoot - The Angular project's root folder.
+ * @param plugins - From readNativePlugins.
  */
 export const pluginInputFiles = (
-  entries: readonly NativePluginOptions[],
-  projectRoot: string,
+  plugins: readonly NativePlugin[],
 ): readonly ListedFile[] =>
-  entries.flatMap((entry) =>
-    listFiles(path.resolve(projectRoot, entry.path), { folders: true }),
+  plugins.flatMap(({ dir, ios, android, package: from }) =>
+    from === undefined
+      ? listFiles(dir, { folders: true })
+      : [
+          ...new Set(
+            [ios.sourceDir, android.sourceDir, android.resDir].filter(
+              (folder) => folder !== undefined,
+            ),
+          ),
+        ].flatMap((folder) => listFiles(folder, { folders: true })),
   );
 
 /**
@@ -1327,15 +1667,46 @@ const pascal = (name: string): string =>
 /**
  * The comment the registration files start with. In a generated project they
  * are written again on every build; eject writes them once, after which
- * they're the user's, as the rest of the ejected project is.
+ * they're the user's, as the rest of the ejected project is. It lists the
+ * plugins from npm by their versions, one {@link PACKAGE_LINE} each, which a
+ * build of an ejected project compares with those installed
+ * (ejectedPluginWarnings).
  */
-const generatedHeader = (comment: string): readonly string[] =>
-  [
+const generatedHeader = (
+  comment: string,
+  plugins: readonly NativePlugin[],
+): readonly string[] => {
+  const packages = plugins.flatMap(({ package: from }) => from ?? []);
+  return [
     "Written by @blotch/angular-lynx-native from the plugins angular.json's",
     '`nativePlugins` lists: a generated project gets a new copy on every',
     'build, so change the plugins rather than this file. In an ejected',
     'project it is yours, and `nativePlugins` no longer applies.',
-  ].map((line) => `${comment} ${line}`);
+    ...(packages.length === 0
+      ? []
+      : [
+          '',
+          'The plugins from npm packages, by the versions whose native code',
+          'this project has:',
+          ...packages.map(
+            ({ name, version }) => `${PACKAGE_LINE_PREFIX} ${name} ${version}`,
+          ),
+        ]),
+  ].map((line) => (line ? `${comment} ${line}` : comment));
+};
+
+/** How the registration files' header lists a plugin from npm. */
+const PACKAGE_LINE_PREFIX = 'Plugin package';
+
+/**
+ * A line of the header listing a plugin from npm, `// Plugin package
+ * @example/greeter 1.2.0`, which a package's name and version, having no
+ * spaces, end.
+ */
+const PACKAGE_LINE = new RegExp(
+  `^// ${PACKAGE_LINE_PREFIX} (\\S+) (\\S+)$`,
+  'gm',
+);
 
 /**
  * App/AngularLynxPlugins.swift: registers the plugins' modules and elements
@@ -1365,7 +1736,7 @@ export const iosPluginsSwift = (plugins: readonly NativePlugin[]): string => {
   const signature =
     '  static func register(in config: LynxConfig, host: UIViewController)';
   return [
-    ...generatedHeader('//'),
+    ...generatedHeader('//', plugins),
     'import Lynx',
     'import UIKit',
     '',
@@ -1428,7 +1799,7 @@ export const androidPluginsKotlin = (
     '    fun register(builder: LynxViewBuilder, activity: ComponentActivity)';
   const body = [...modules, ...elements];
   return [
-    ...generatedHeader('//'),
+    ...generatedHeader('//', plugins),
     'package dev.angularlynx.shell',
     '',
     'import androidx.activity.ComponentActivity',

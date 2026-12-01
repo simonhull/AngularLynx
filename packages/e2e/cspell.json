@@ -6,6 +6,7 @@
     "DCIM",
     "devicetypes",
     "htpasswd",
+    "jsbridge",
     "logcat",
     "noasan",
     "screencap",

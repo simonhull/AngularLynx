@@ -63,6 +63,61 @@ describe('renderEjectedProject', () => {
     }
   });
 
+  it("hands over a package plugin's files, with its version in the registration's header", () => {
+    const projectRoot = mkdtempSync(
+      path.join(os.tmpdir(), 'angular-lynx-eject-'),
+    );
+    try {
+      const dir = path.join(projectRoot, 'node_modules/@example/echo');
+      mkdirSync(path.join(dir, 'android/com/example/echo'), {
+        recursive: true,
+      });
+      writeFileSync(
+        path.join(dir, 'package.json'),
+        JSON.stringify({
+          name: '@example/echo',
+          version: '1.2.0',
+          angularLynx: {
+            core: '*',
+            nativePlugin: {
+              android: {
+                packageName: 'com.example.echo',
+                modules: { Echo: 'EchoModule' },
+              },
+            },
+          },
+        }),
+      );
+      writeFileSync(
+        path.join(dir, 'android/com/example/echo/EchoModule.kt'),
+        'package com.example.echo\nclass EchoModule',
+      );
+      const files = renderEjectedProject({
+        platform: 'android',
+        projectRoot,
+        projectName: 'my-app',
+        app: { nativePlugins: [{ package: '@example/echo' }] },
+        generatorVersion: '1.2.3',
+      });
+      expect(
+        files
+          .get(
+            'app/src/main/java/plugins/example-echo/com/example/echo/EchoModule.kt',
+          )
+          ?.toString(),
+      ).toBe('package com.example.echo\nclass EchoModule');
+      const registration = files
+        .get('app/src/main/java/dev/angularlynx/shell/AngularLynxPlugins.kt')
+        ?.toString();
+      expect(registration).toContain('// Plugin package @example/echo 1.2.0');
+      expect(registration).toContain(
+        'builder.registerModule("Echo", com.example.echo.EchoModule::class.java, activity)',
+      );
+    } finally {
+      rmSync(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('renders the configured iOS project with the eject marker', () => {
     const files = render('ios');
     expect(files.get('Config/App.xcconfig')?.toString()).toContain(

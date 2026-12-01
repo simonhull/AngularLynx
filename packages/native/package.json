@@ -44,12 +44,14 @@
     "publish:local": "yalc publish --push"
   },
   "dependencies": {
-    "pngjs": "^7.0.0"
+    "pngjs": "^7.0.0",
+    "semver": "^7.8.5"
   },
   "devDependencies": {
     "@bacons/xcode": "1.0.0-alpha.33",
     "@types/node": "^22.0.0",
     "@types/pngjs": "^6.0.5",
+    "@types/semver": "^7.8.0",
     "typescript": "~6.0.0"
   },
   "engines": {

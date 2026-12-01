@@ -1,0 +1,27 @@
+{
+  "name": "e2e-native-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A native plugin published as an npm package, which the E2E tests build into the shells",
+  "files": [
+    "native"
+  ],
+  "angularLynx": {
+    "core": ">=22.3.3",
+    "nativePlugin": {
+      "ios": {
+        "sourceDir": "native/ios",
+        "modules": {
+          "E2eEcho": "E2eEchoModule"
+        }
+      },
+      "android": {
+        "packageName": "dev.angularlynx.e2e.echo",
+        "sourceDir": "native/android",
+        "modules": {
+          "E2eEcho": "E2eEchoModule"
+        }
+      }
+    }
+  }
+}

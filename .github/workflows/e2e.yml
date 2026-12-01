@@ -610,6 +610,11 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/native"
           tar -xzf "$tarball" -C "$RUNNER_TEMP/native"
+          # With its dependencies, as an app's install has them: the
+          # variants compile-features.ts builds include a native plugin from
+          # a package, whose version range the builder checks with semver.
+          npm install --prefix "$RUNNER_TEMP/native/package" --omit=dev \
+            --ignore-scripts --no-audit --no-fund
       # The prebuilt Lynx XCFrameworks the shell links, which the native
       # builder downloads on first use. frameworks.ts pins them.
       - name: Cache Lynx iOS frameworks

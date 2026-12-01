@@ -43,13 +43,15 @@ describe('resolveAppOptions', () => {
     });
   });
 
-  it('keeps the native plugins as listed, and rejects anything but entries with a path', () => {
+  it('keeps the native plugins as listed, and rejects anything but entries with a path or a package', () => {
     const greeter = { path: 'native/greeter', ios: {} };
+    const echo = { package: '@example/echo' };
     // As listed: compact() would drop ios: {}, which takes ios/ as the
     // sources, where no ios adds nothing.
     expect(
-      resolveAppOptions({ nativePlugins: [greeter] }, defaults).nativePlugins,
-    ).toEqual([greeter]);
+      resolveAppOptions({ nativePlugins: [greeter, echo] }, defaults)
+        .nativePlugins,
+    ).toEqual([greeter, echo]);
     const list = (nativePlugins: unknown) => () =>
       resolveAppOptions(
         { nativePlugins: nativePlugins as NativePluginOptions[] },
@@ -68,9 +70,19 @@ describe('resolveAppOptions', () => {
     expect(list(['native/greeter'])).toThrow(
       'nativePlugins entry "native/greeter" is a folder alone. Give each plugin as an object with its folder as path',
     );
-    for (const entry of [null, [], {}, { path: '' }, { path: 1 }]) {
+    for (const entry of [
+      null,
+      [],
+      {},
+      { path: '' },
+      { path: 1 },
+      { package: '' },
+      { package: ['@example/echo'] },
+    ]) {
       expect(list([entry])).toThrow(
-        'nativePlugins must give each plugin as an object with its folder, relative to the project root, as path',
+        new NativeConfigError(
+          'nativePlugins must give each plugin as an object with its folder, relative to the project root, as path, e.g. { "path": "native/greeter", "ios": { "modules": { "Greeter": "GreeterModule" } } }, or with an installed npm package\'s name as package, e.g. { "package": "@example/angular-lynx-greeter" }.',
+        ),
       );
     }
   });

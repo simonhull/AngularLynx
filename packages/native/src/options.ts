@@ -145,7 +145,8 @@ export type NativeAppOptions = {
   /**
    * The app's native plugins: each a folder, relative to the project root, of
    * the Swift and Kotlin it adds to the generated projects, and the modules
-   * and elements to register from them (see plugins.ts).
+   * and elements to register from them, or an npm package that says those
+   * in its own package.json (see plugins.ts).
    */
   readonly nativePlugins?: readonly NativePluginOptions[];
   readonly ios?: IosOptions;
@@ -153,9 +154,16 @@ export type NativeAppOptions = {
 };
 
 /**
- * One of angular.json's `nativePlugins`: a folder of the app's own Swift and
- * Kotlin, and what each platform registers from it. In angular.json, beside
- * the app's other options, as Angular's `assets` and `fileReplacements` take
+ * One of angular.json's `nativePlugins`: a folder of the app's own native code
+ * ({@link NativePluginFolder}), or an npm package that describes its own
+ * ({@link NativePluginPackage}).
+ */
+export type NativePluginOptions = NativePluginFolder | NativePluginPackage;
+
+/**
+ * A `nativePlugins` entry for a folder of the app's own Swift and Kotlin,
+ * and what each platform registers from it. In angular.json, beside the
+ * app's other options, as Angular's `assets` and `fileReplacements` take
  * objects: the builder's schema checks it and editors complete it, and
  * `configurations` override it as they do any option.
  *
@@ -169,7 +177,7 @@ export type NativeAppOptions = {
  * `build.gradle` or podspec, which Lynx's Autolink tools require of a folder
  * with one.
  */
-export type NativePluginOptions = {
+export type NativePluginFolder = {
   /** The plugin's folder, relative to the project root: `native/greeter`. */
   readonly path: string;
   readonly ios?: NativePluginPlatform;
@@ -188,6 +196,20 @@ export type NativePluginOptions = {
      */
     readonly resDir?: string;
   };
+};
+
+/**
+ * A `nativePlugins` entry for a native plugin published as an npm package,
+ * installed in the app's node_modules. The package describes its native code
+ * in its own `package.json`, as Capacitor's plugins do, so angular.json names
+ * it and no more: under `angularLynx`, `core` is the range of
+ * `@blotch/angular-lynx-native` versions it supports, and `nativePlugin` its
+ * `ios` and `android`, as a {@link NativePluginFolder} gives them, relative
+ * to the package's folder.
+ */
+export type NativePluginPackage = {
+  /** The package's name: `@example/angular-lynx-greeter`. */
+  readonly package: string;
 };
 
 /** One platform's half of a native plugin. */
@@ -583,6 +605,12 @@ const PERMISSIONS: readonly Permission[] = [
 const PLUGIN_EXAMPLE =
   '{ "path": "native/greeter", "ios": { "modules": { "Greeter": "GreeterModule" } } }';
 
+/** A `nativePlugins` entry for a package, for messages. */
+const PACKAGE_PLUGIN_EXAMPLE = '{ "package": "@example/angular-lynx-greeter" }';
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '';
+
 /**
  * Applies defaults and validates the options, so the generators never see a
  * value that would produce a project Xcode or Gradle rejects later with a
@@ -782,7 +810,7 @@ export const resolveAppOptions = (
 
   // Only the list's shape here: each entry is read when the project is
   // generated (readNativePlugins), which has the project root to find its
-  // folder in. Read from the options as given: compact() drops an empty
+  // folder or its package in. Read from the options as given: compact() drops an empty
   // object, which would then pass as no plugins rather than be rejected, and
   // an empty platform, which isn't the same as none.
   const nativePlugins: unknown = rawOptions.nativePlugins ?? [];
@@ -804,11 +832,13 @@ export const resolveAppOptions = (
       typeof entry !== 'object' ||
       entry === null ||
       Array.isArray(entry) ||
-      typeof (entry as { path?: unknown }).path !== 'string' ||
-      !(entry as { path: string }).path
+      !(
+        isNonEmptyString((entry as { path?: unknown }).path) ||
+        isNonEmptyString((entry as { package?: unknown }).package)
+      )
     ) {
       throw new NativeConfigError(
-        `nativePlugins must give each plugin as an object with its folder, relative to the project root, as path, e.g. ${PLUGIN_EXAMPLE}.`,
+        `nativePlugins must give each plugin as an object with its folder, relative to the project root, as path, e.g. ${PLUGIN_EXAMPLE}, or with an installed npm package's name as package, e.g. ${PACKAGE_PLUGIN_EXAMPLE}.`,
       );
     }
   }

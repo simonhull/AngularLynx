@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { androidGenerator } from './android/project.ts';
@@ -27,6 +21,8 @@ import { resolveLynxFrameworks } from './ios/frameworks.ts';
 import { iosGenerator } from './ios/project.ts';
 import { startIosTarget } from './ios/run.ts';
 import { type NativeAppOptions, resolveAppOptions } from './options.ts';
+import { PACKAGE_VERSION } from './package-version.ts';
+import { ejectedPluginWarnings, unlistedPluginWarnings } from './plugins.ts';
 import { NativeBuildError } from './process.ts';
 import type { DevServerOptions, RunOptions } from './run.ts';
 import { splashWarnings } from './splash.ts';
@@ -64,9 +60,7 @@ const DEV_SERVER_SOURCE: Record<Platform, string> = {
   android: 'app/src/debug/java/dev/angularlynx/shell/DevServer.kt',
 };
 
-export const PACKAGE_VERSION: string = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-).version;
+export { PACKAGE_VERSION };
 
 export type BuildNativeAppOptions = {
   readonly platform: Platform;
@@ -168,9 +162,10 @@ export const buildNativeApp = async (
   }
 
   const bundleDir = devServer ? undefined : options.bundleDir;
+  const generator = platform === 'ios' ? iosGenerator : androidGenerator;
   const project = prepareProject({
     platform,
-    generator: platform === 'ios' ? iosGenerator : androidGenerator,
+    generator,
     projectRoot,
     workDir,
     app,
@@ -201,11 +196,18 @@ export const buildNativeApp = async (
           : `Reusing the generated ${platform} project (no config changes)`,
   );
   // An ejected project has the plugins' files and registration eject wrote,
-  // and builds as it is.
-  if (project.ejected && app.nativePlugins.length > 0) {
-    (options.warn ?? log)(
-      `nativePlugins doesn't apply to the ejected ${platform}/ project: it builds with the plugins' files and registration eject wrote into it. Change those in ${platform}/ itself.`,
-    );
+  // and builds as it is: the warnings say where nativePlugins no longer
+  // matches it. A generated project has every plugin listed, and the
+  // warnings name a plugin package installed but not listed.
+  for (const warning of project.ejected
+    ? ejectedPluginWarnings({
+        platform,
+        entries: app.nativePlugins,
+        registration: path.join(project.dir, generator.pluginsFile),
+        projectRoot,
+      })
+    : unlistedPluginWarnings(app.nativePlugins, projectRoot)) {
+    (options.warn ?? log)(warning);
   }
   // On every build, not only when the project is generated, so a warning
   // isn't lost once the project is reused. An ejected project draws its

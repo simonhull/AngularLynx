@@ -49,10 +49,12 @@ import {
  * MainActivity's lines for it out, and `canvas-2d` as one that does, which
  * keeps them.
  *
- * The first also has a native plugin, examples/native-plugin's, so the
- * registration the builder writes for one is compiled too: unit tests read
- * the Swift and Kotlin it writes, but only Xcode and Gradle check the Lynx
- * calls in it and the plugin's classes they name.
+ * The first also has two native plugins, examples/native-plugin's folder
+ * and a package installed in the app's node_modules
+ * (fixtures/native-plugin-package), so the registration the builder writes
+ * for each kind is compiled too: unit tests read the Swift and Kotlin it
+ * writes, but only Xcode and Gradle check the Lynx calls in it and the
+ * plugins' classes they name.
  *
  * The E2E app turns on both parts of angular.json's `wifi` (#923). `no-canvas`
  * is built without it, which leaves the Wi-Fi module out, and `canvas-2d`
@@ -108,30 +110,57 @@ const PLUGIN_ENTRY = (
 const PLUGIN_DIR = path.join(PLUGIN_EXAMPLE_DIR, PLUGIN_ENTRY.path);
 
 /**
- * A file of the plugin's in the generated project, and the calls in the
- * registration file that register its module and its element: whether
- * they're there shows the plugin was built in, rather than left out by a
- * builder that stopped reading `nativePlugins`.
+ * The native plugin published as a package, which the first variant installs
+ * in the app's node_modules and lists by its name.
+ */
+const PLUGIN_PACKAGE_DIR = path.join(
+  REPO_ROOT,
+  'packages/e2e/fixtures/native-plugin-package',
+);
+
+/** The plugin package's name, from its package.json. */
+const PLUGIN_PACKAGE: string = JSON.parse(
+  readFileSync(path.join(PLUGIN_PACKAGE_DIR, 'package.json'), 'utf8'),
+).name;
+
+/**
+ * A file of each plugin's in the generated project, and the calls in the
+ * registration file that register their modules and the folder's element:
+ * whether they're there shows the plugins were built in, rather than left
+ * out by a builder that stopped reading `nativePlugins`. The package's
+ * folder is named for the package.
  */
 const PLUGIN_PROBES: Record<
   Platform,
-  { file: string; registration: string; calls: readonly string[] }
+  {
+    files: readonly string[];
+    registration: string;
+    calls: readonly string[];
+  }
 > = {
   ios: {
-    file: 'App/Plugins/greeter/NativeSwitch.swift',
+    files: [
+      'App/Plugins/greeter/NativeSwitch.swift',
+      'App/Plugins/e2e-native-plugin/E2eEchoModule.swift',
+    ],
     registration: 'App/AngularLynxPlugins.swift',
     calls: [
       'config.register(GreeterModule.self, withName: "Greeter"',
       'config.registerUI(NativeSwitch.self, withName: "native-switch")',
+      'config.register(E2eEchoModule.self, withName: "E2eEcho"',
     ],
   },
   android: {
-    file: 'app/src/main/java/plugins/greeter/com/example/greeter/NativeSwitch.kt',
+    files: [
+      'app/src/main/java/plugins/greeter/com/example/greeter/NativeSwitch.kt',
+      'app/src/main/java/plugins/e2e-native-plugin/dev/angularlynx/e2e/echo/E2eEchoModule.kt',
+    ],
     registration:
       'app/src/main/java/dev/angularlynx/shell/AngularLynxPlugins.kt',
     calls: [
       'builder.registerModule("Greeter", com.example.greeter.GreeterModule::class.java',
       'builder.addBehavior(object : Behavior("native-switch")',
+      'builder.registerModule("E2eEcho", dev.angularlynx.e2e.echo.E2eEchoModule::class.java',
     ],
   },
 };
@@ -311,6 +340,8 @@ export const compileFeatureVariants = async ({
     path.join(tmpdir(), 'angular-lynx-e2e-native-features-'),
   );
   const failures: string[] = [];
+  // The plugin package's copy in the app, if this made one.
+  let copiedPackage: string | undefined;
   try {
     const project = Object.values(readAngularJson(appDir).projects)[0]!;
     const appPermissions =
@@ -320,6 +351,14 @@ export const compileFeatureVariants = async ({
     // The folder the builder resolves nativePlugins from, as buildFromBundle
     // gives it.
     const projectRoot = path.join(appDir, project.root ?? '');
+    // The plugin package, installed as npm would put it, unless the app has
+    // it already. An app copied without node_modules, as CI's is, gets a
+    // copy for the variants, deleted with them.
+    const packageDir = path.join(projectRoot, 'node_modules', PLUGIN_PACKAGE);
+    if (!existsSync(packageDir)) {
+      cpSync(PLUGIN_PACKAGE_DIR, packageDir, { recursive: true });
+      copiedPackage = packageDir;
+    }
     for (const {
       name,
       features,
@@ -398,16 +437,19 @@ export const compileFeatureVariants = async ({
                   ...PLUGIN_ENTRY,
                   path: path.relative(projectRoot, PLUGIN_DIR),
                 },
+                { package: PLUGIN_PACKAGE },
               ],
             }),
           },
         });
         if (plugin) {
-          const { file, registration, calls } = PLUGIN_PROBES[platform];
-          if (!existsSync(path.join(projectDir, file))) {
-            failures.push(
-              `${name}: the generated project lacks ${file}, so the plugin wasn't built in.`,
-            );
+          const { files, registration, calls } = PLUGIN_PROBES[platform];
+          for (const file of files) {
+            if (!existsSync(path.join(projectDir, file))) {
+              failures.push(
+                `${name}: the generated project lacks ${file}, so the plugin wasn't built in.`,
+              );
+            }
           }
           // The module's and the element's, each on a line of code: the
           // file's comments mention the plugins too.
@@ -541,6 +583,7 @@ export const compileFeatureVariants = async ({
       }
     }
   } finally {
+    if (copiedPackage) rmSync(copiedPackage, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
   check(

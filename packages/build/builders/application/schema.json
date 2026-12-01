@@ -408,75 +408,92 @@
     },
     "nativePlugins": {
       "type": "array",
-      "description": "The app's native plugins: folders of its own Swift and Kotlin, which the iOS and Android projects compile in, and the native modules and elements each registers from them, e.g. [{ \"path\": \"native/greeter\", \"ios\": { \"modules\": { \"Greeter\": \"GreeterModule\" } } }].",
+      "description": "The app's native plugins: folders of its own Swift and Kotlin, which the iOS and Android projects compile in, and the native modules and elements each registers from them, e.g. [{ \"path\": \"native/greeter\", \"ios\": { \"modules\": { \"Greeter\": \"GreeterModule\" } } }], or npm packages installed in the app that describe their own, e.g. { \"package\": \"@example/angular-lynx-greeter\" }.",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["path"],
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "The plugin's folder, relative to the project root, e.g. \"native/greeter\". Its name is the folder its sources go in, in the generated projects."
-          },
-          "ios": {
+        "oneOf": [
+          {
             "type": "object",
+            "description": "A folder of the app's own native code, and what each platform registers from it.",
             "additionalProperties": false,
-            "description": "What the plugin adds to the iOS app. Leave it out for a plugin with nothing for iOS.",
+            "required": ["path"],
             "properties": {
-              "sourceDir": {
+              "path": {
                 "type": "string",
-                "description": "The folder of Swift (and Objective-C) sources, relative to the plugin's path, copied into the iOS project. Defaults to \"ios\" when the plugin has that folder. The key Lynx Autolink's lynx.lib.json has."
+                "description": "The plugin's folder, relative to the project root, e.g. \"native/greeter\". Its name is the folder its sources go in, in the generated projects."
               },
-              "modules": {
+              "ios": {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Each native module to register, from the name the app's code calls it by, in getNativeModule(name), to the Swift class's name, e.g. \"GreeterModule\"."
+                "additionalProperties": false,
+                "description": "What the plugin adds to the iOS app. Leave it out for a plugin with nothing for iOS.",
+                "properties": {
+                  "sourceDir": {
+                    "type": "string",
+                    "description": "The folder of Swift (and Objective-C) sources, relative to the plugin's path, copied into the iOS project. Defaults to \"ios\" when the plugin has that folder. The key Lynx Autolink's lynx.lib.json has."
+                  },
+                  "modules": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Each native module to register, from the name the app's code calls it by, in getNativeModule(name), to the Swift class's name, e.g. \"GreeterModule\"."
+                  },
+                  "elements": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Each native element to register, from its tag, lowercase with a hyphen as a custom element's, e.g. \"native-switch\", to its LynxUI class's name, e.g. \"NativeSwitch\"."
+                  }
+                }
               },
-              "elements": {
+              "android": {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Each native element to register, from its tag, lowercase with a hyphen as a custom element's, e.g. \"native-switch\", to its LynxUI class's name, e.g. \"NativeSwitch\"."
+                "additionalProperties": false,
+                "description": "What the plugin adds to the Android app. Leave it out for a plugin with nothing for Android.",
+                "properties": {
+                  "sourceDir": {
+                    "type": "string",
+                    "description": "The folder of Kotlin and Java sources, relative to the plugin's path, copied into the Android project. Defaults to \"android\" when the plugin has that folder. The key Lynx Autolink's lynx.lib.json has."
+                  },
+                  "packageName": {
+                    "type": "string",
+                    "description": "The Java package the plugin's classes are in, e.g. \"com.example.greeter\": a class named without a package in modules or elements is in it. The key Lynx Autolink's lynx.lib.json has."
+                  },
+                  "resDir": {
+                    "type": "string",
+                    "description": "The plugin's Android resources (values/, drawable/, font/, …), relative to the plugin's path, which the app's R gets. Defaults to \"res\" in sourceDir when the plugin has that folder."
+                  },
+                  "modules": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Each native module to register, from the name the app's code calls it by, in getNativeModule(name), to its class, fully qualified or in packageName, e.g. \"GreeterModule\"."
+                  },
+                  "elements": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Each native element to register, from its tag, lowercase with a hyphen as a custom element's, e.g. \"native-switch\", to its LynxUI class, fully qualified or in packageName, e.g. \"NativeSwitch\"."
+                  }
+                }
               }
             }
           },
-          "android": {
+          {
             "type": "object",
+            "description": "A native plugin published as an npm package and installed in the app. The package says what it adds to each platform in its own package.json, under angularLynx.nativePlugin, with the range of @blotch/angular-lynx-native versions it supports as angularLynx.core.",
             "additionalProperties": false,
-            "description": "What the plugin adds to the Android app. Leave it out for a plugin with nothing for Android.",
+            "required": ["package"],
             "properties": {
-              "sourceDir": {
+              "package": {
                 "type": "string",
-                "description": "The folder of Kotlin and Java sources, relative to the plugin's path, copied into the Android project. Defaults to \"android\" when the plugin has that folder. The key Lynx Autolink's lynx.lib.json has."
-              },
-              "packageName": {
-                "type": "string",
-                "description": "The Java package the plugin's classes are in, e.g. \"com.example.greeter\": a class named without a package in modules or elements is in it. The key Lynx Autolink's lynx.lib.json has."
-              },
-              "resDir": {
-                "type": "string",
-                "description": "The plugin's Android resources (values/, drawable/, font/, …), relative to the plugin's path, which the app's R gets. Defaults to \"res\" in sourceDir when the plugin has that folder."
-              },
-              "modules": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Each native module to register, from the name the app's code calls it by, in getNativeModule(name), to its class, fully qualified or in packageName, e.g. \"GreeterModule\"."
-              },
-              "elements": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Each native element to register, from its tag, lowercase with a hyphen as a custom element's, e.g. \"native-switch\", to its LynxUI class, fully qualified or in packageName, e.g. \"NativeSwitch\"."
+                "description": "The package's name, e.g. \"@example/angular-lynx-greeter\". Its name, with the @ left out and the / made a -, is the folder its sources go in, in the generated projects."
               }
             }
           }
-        }
+        ]
       }
     },
     "shortcuts": {

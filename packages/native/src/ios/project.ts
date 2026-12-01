@@ -171,10 +171,11 @@ export const iosGenerator: PlatformGenerator = {
     checkIosResources(plugins, path.join(dir, 'App'));
     copyPluginSources(plugins, 'ios', path.join(dir, IOS_PLUGIN_SOURCES));
     writeFileSync(
-      path.join(dir, 'App/AngularLynxPlugins.swift'),
+      path.join(dir, iosGenerator.pluginsFile),
       iosPluginsSwift(plugins),
     );
   },
+  pluginsFile: 'App/AngularLynxPlugins.swift',
   leaveOut: (dir, features, app) => {
     // Face ID, Touch ID and the Keychain items behind them are only for an
     // app that says why it uses them: without NSFaceIDUsageDescription Face
