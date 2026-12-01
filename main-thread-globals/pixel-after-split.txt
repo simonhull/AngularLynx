@@ -1,0 +1,8 @@
+typeof structuredClone: function
+typeof EventTarget: function
+typeof crypto.getRandomValues: undefined
+clone: true 5 x+/gi true 1,2
+clone function: THROWS DataCloneError: function f could not be cloned.
+DataCloneError: 25
+EventTarget: instanceof=true once=1 signal=1
+window resize: 1

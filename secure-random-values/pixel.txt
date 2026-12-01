@@ -1,0 +1,10 @@
+typeof crypto.getRandomValues: function
+u8: 138,177,15,17,210,58,187,94
+u32: 1825311124,2321017304
+BigUint64: 12824460313966276216
+float: THROWS TypeMismatchError: The provided ArrayBufferView is of type 'Float32Array', which is not an integer array type.
+quota: THROWS QuotaExceededError: The ArrayBufferView's byte length (65537) exceeds the number of bytes of entropy available via this API (65536).
+64k mean: 127.54
+1000x16 ms: 6
+distinct of 200: 200
+module: function
