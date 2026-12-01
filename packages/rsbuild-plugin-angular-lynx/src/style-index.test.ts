@@ -524,3 +524,47 @@ describe('quotes (issue #821)', () => {
     expect(IMPORTANT_RANK).toBe(1e9);
   });
 });
+
+describe('animations (animate.enter and animate.leave)', () => {
+  const animations = (...stylesheets: string[]) =>
+    styleIndexOf(stylesheets).animations;
+
+  it('is left out where no rule sets an animation or transition', () => {
+    expect(animations('.a { color: red }')).toBeUndefined();
+  });
+
+  it("indexes each property a rule's subject sets, with its place in the cascade", () => {
+    expect(
+      animations(
+        '.a { color: red; animation: fade 300ms } .b.c, .d > .e { transition-duration: 200ms !important }',
+        '#x { animation-name: spin }',
+      ),
+    ).toEqual([
+      [['a'], [], 0, 'fade', 1000, 0, 0],
+      [['a'], [], 1, '300ms', 1000, 0, 1],
+      [['a'], [], 2, '0s', 1000, 0, 2],
+      [['a'], [], 3, '1', 1000, 0, 3],
+      [['b', 'c'], [], 5, '200ms', 2000 + IMPORTANT_RANK, 0, 4],
+      [['e'], [['>', ['d']]], 5, '200ms', 2000 + IMPORTANT_RANK, 0, 5],
+      [['#x'], [], 0, 'spin', 1000000, 1, 6],
+    ]);
+  });
+
+  it("indexes as unknown what the runtime can't place: @media, nesting, a selector it can't check", () => {
+    const values = (css: string) => animations(css)!.map((entry) => entry[3]);
+    expect(
+      values('@media (min-width: 1px) { .a { animation-duration: 1s } }'),
+    ).toEqual([null]);
+    expect(values('.p { .a { animation-duration: 1s } }')).toEqual([null]);
+    expect(values('.a:not(.b) { animation-duration: 1s }')).toEqual([null]);
+    expect(values('.a { animation-duration: var(--d) }')).toEqual([null]);
+  });
+
+  it('leaves out a state’s rule, a pseudo-element’s and a keyframe’s', () => {
+    expect(
+      animations(
+        '.a:active { animation-duration: 1s } .a::before { animation-duration: 1s } @keyframes k { from { transition-duration: 1s } }',
+      ),
+    ).toBeUndefined();
+  });
+});

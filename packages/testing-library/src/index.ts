@@ -88,6 +88,20 @@ export type {
   CalendarSheetFailure,
 } from './calendar.js';
 export {
+  addContact,
+  answerContactPicker,
+  contactPicker,
+  failContactPicker,
+  setContactsPermission,
+} from './contacts.js';
+export type {
+  AddContactOptions,
+  AnswerContactPickerOptions,
+  FakeContact,
+  FakeContactPickerInfo,
+  FakeContactsPermission,
+} from './contacts.js';
+export {
   audioRecording,
   emitAudioLevel,
   failAudioRecording,

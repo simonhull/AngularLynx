@@ -14,52 +14,53 @@ Exact signatures, attributes and options for every AngularLynx package and eleme
 
 ## Runtime
 
-| Page                                                       | What it covers                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Bootstrap](/api/angular-lynx/bootstrap)                   | `bootstrapApplication`, `provideRenderer`, `loadLazyBundle`                     |
-| [Routing](/api/angular-lynx/routing/)                      | `provideRouter` and the in-memory location classes                              |
-| [Elements](/api/angular-lynx/elements)                     | `LYNX_ELEMENTS`, every element directive, form value accessors                  |
-| [Animation](/api/angular-lynx/animation)                   | `animate()`, `<lynx-transition>`, `<lynx-transition-group>`                     |
-| [Accessibility](/api/angular-lynx/accessibility)           | `LynxAccessibility` and the `accessibility-*` attributes                        |
-| [Theme](/api/angular-lynx/theme)                           | `LynxTheme`: light or dark appearance                                           |
-| [Safe area](/api/angular-lynx/safe-area)                   | `LynxSafeArea` and the `SAFE_AREA_INSET_*` constants                            |
-| [Viewport](/api/angular-lynx/viewport)                     | `LynxViewport`: the page's and the window's size, following a fold              |
-| [Locale](/api/angular-lynx/locale)                         | `LynxLocale`, `provideLocale`, `getLynxAppLocale`                               |
-| [Fonts](/api/angular-lynx/fonts)                           | `LynxFont`: load fonts at runtime                                               |
-| [Portal](/api/angular-lynx/portal)                         | `LynxPortal`: open overlays from code                                           |
-| [Exposure](/api/angular-lynx/exposure)                     | `LynxExposure`, `LynxGlobalExposure` and the `exposure-*` attributes            |
-| [Host data](/api/angular-lynx/host-data)                   | `LynxInitData`, `LynxGlobalData`, `registerDataProcessors`                      |
-| [Session storage](/api/angular-lynx/session-storage)       | `LynxSessionStorage`: state shared between pages                                |
-| [Persistent storage](/api/angular-lynx/persistent-storage) | `LynxLocalStorage`, `LynxSecureStorage`: data kept after the app closes         |
-| [Text measure](/api/angular-lynx/text-measure)             | `LynxTextMeasure`: text width and line breaks                                   |
-| [System info](/api/angular-lynx/system-info)               | `LynxSystemInfo`: platform and screen size                                      |
-| [Bluetooth](/api/angular-lynx/bluetooth)                   | `LynxBluetooth`: find Bluetooth LE devices and talk to them                     |
-| [Geolocation](/api/angular-lynx/geolocation)               | `LynxGeolocation`: find where the phone is, once or as it moves                 |
-| [Clipboard](/api/angular-lynx/clipboard)                   | `LynxClipboard`: copy and paste text                                            |
-| [Haptics](/api/angular-lynx/haptics)                       | `LynxHaptics`: tap the phone, as native controls do                             |
-| [Motion](/api/angular-lynx/motion)                         | `LynxMotion`: read the motion sensors and compass, and hear a shake             |
-| [Biometrics](/api/angular-lynx/biometrics)                 | `LynxBiometrics`: confirm the person with Face ID or a fingerprint              |
-| [Resource prefetch](/api/angular-lynx/resource-prefetch)   | `LynxResourcePrefetch`: preload images and videos                               |
-| [Native module](/api/angular-lynx/native-module)           | `LynxNativeModule`: call the host app's native code                             |
-| [Web auth session](/api/angular-lynx/web-auth-session)     | `LynxWebAuthSession`: sign in through a web page                                |
-| [Linking](/api/angular-lynx/linking)                       | `LynxLinking`: open links in the browser, a browser sheet or another app        |
-| [Shortcuts](/api/angular-lynx/shortcuts)                   | `LynxShortcuts`: hear the shortcuts run from Siri or the app icon's menu        |
-| [Splash screen](/api/angular-lynx/splash-screen)           | `LynxSplashScreen`: keep the splash screen up until the app is ready            |
-| [File picker](/api/angular-lynx/file-picker)               | `LynxFilePicker`: let someone pick a document, or save a file                   |
-| [Image picker](/api/angular-lynx/image-picker)             | `LynxImagePicker`: let someone pick a photo                                     |
-| [Barcode scanner](/api/angular-lynx/barcode-scanner)       | `LynxBarcodeScanner`: read a QR code or a barcode with the camera               |
-| [Photo library](/api/angular-lynx/photo-library)           | `LynxPhotoLibrary`: save an image or a video to the photo library               |
-| [Share](/api/angular-lynx/share)                           | `LynxShare`: open the share sheet to send files and links, or save a photo      |
-| [Share target](/api/angular-lynx/share-target)             | `LynxShareTarget`: receive what other apps share to the app                     |
-| [Store review](/api/angular-lynx/store-review)             | `LynxStoreReview`: ask for an App Store or Google Play rating in the app        |
-| [Tracking](/api/angular-lynx/tracking)                     | `LynxTracking`: ask whether the app may track, for ads and attribution          |
-| [Calendar](/api/angular-lynx/calendar)                     | `LynxCalendar`: add an event to the person's calendar                           |
-| [Sign in with Apple](/api/angular-lynx/apple-sign-in)      | `LynxAppleSignIn`: sign in with Apple's own sheet on iOS                        |
-| [NFC](/api/angular-lynx/nfc)                               | `LynxNfc`: read and write NFC tags                                              |
-| [Audio recorder](/api/angular-lynx/audio-recorder)         | `LynxAudioRecorder`: record audio from the microphone                           |
-| [Wi-Fi](/api/angular-lynx/wifi)                            | `LynxWifi`: read the phone's Wi-Fi network and join another, to set up a device |
-| [Errors and logging](/api/angular-lynx/errors-and-logging) | `LynxErrorHandler`, `LynxLogger`                                                |
-| [DevTools](/api/angular-lynx/devtools)                     | `LynxDevTools`, `LynxPerformance`                                               |
+| Page                                                       | What it covers                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [Bootstrap](/api/angular-lynx/bootstrap)                   | `bootstrapApplication`, `provideRenderer`, `loadLazyBundle`                      |
+| [Routing](/api/angular-lynx/routing/)                      | `provideRouter` and the in-memory location classes                               |
+| [Elements](/api/angular-lynx/elements)                     | `LYNX_ELEMENTS`, every element directive, form value accessors                   |
+| [Animation](/api/angular-lynx/animation)                   | `animate()`, `<lynx-transition>`, `<lynx-transition-group>`                      |
+| [Accessibility](/api/angular-lynx/accessibility)           | `LynxAccessibility` and the `accessibility-*` attributes                         |
+| [Theme](/api/angular-lynx/theme)                           | `LynxTheme`: light or dark appearance                                            |
+| [Safe area](/api/angular-lynx/safe-area)                   | `LynxSafeArea` and the `SAFE_AREA_INSET_*` constants                             |
+| [Viewport](/api/angular-lynx/viewport)                     | `LynxViewport`: the page's and the window's size, following a fold               |
+| [Locale](/api/angular-lynx/locale)                         | `LynxLocale`, `provideLocale`, `getLynxAppLocale`                                |
+| [Fonts](/api/angular-lynx/fonts)                           | `LynxFont`: load fonts at runtime                                                |
+| [Portal](/api/angular-lynx/portal)                         | `LynxPortal`: open overlays from code                                            |
+| [Exposure](/api/angular-lynx/exposure)                     | `LynxExposure`, `LynxGlobalExposure` and the `exposure-*` attributes             |
+| [Host data](/api/angular-lynx/host-data)                   | `LynxInitData`, `LynxGlobalData`, `registerDataProcessors`                       |
+| [Session storage](/api/angular-lynx/session-storage)       | `LynxSessionStorage`: state shared between pages                                 |
+| [Persistent storage](/api/angular-lynx/persistent-storage) | `LynxLocalStorage`, `LynxSecureStorage`: data kept after the app closes          |
+| [Text measure](/api/angular-lynx/text-measure)             | `LynxTextMeasure`: text width and line breaks                                    |
+| [System info](/api/angular-lynx/system-info)               | `LynxSystemInfo`: platform and screen size                                       |
+| [Bluetooth](/api/angular-lynx/bluetooth)                   | `LynxBluetooth`: find Bluetooth LE devices and talk to them                      |
+| [Geolocation](/api/angular-lynx/geolocation)               | `LynxGeolocation`: find where the phone is, once or as it moves                  |
+| [Clipboard](/api/angular-lynx/clipboard)                   | `LynxClipboard`: copy and paste text                                             |
+| [Haptics](/api/angular-lynx/haptics)                       | `LynxHaptics`: tap the phone, as native controls do                              |
+| [Motion](/api/angular-lynx/motion)                         | `LynxMotion`: read the motion sensors and compass, and hear a shake              |
+| [Biometrics](/api/angular-lynx/biometrics)                 | `LynxBiometrics`: confirm the person with Face ID or a fingerprint               |
+| [Resource prefetch](/api/angular-lynx/resource-prefetch)   | `LynxResourcePrefetch`: preload images and videos                                |
+| [Native module](/api/angular-lynx/native-module)           | `LynxNativeModule`: call the host app's native code                              |
+| [Web auth session](/api/angular-lynx/web-auth-session)     | `LynxWebAuthSession`: sign in through a web page                                 |
+| [Linking](/api/angular-lynx/linking)                       | `LynxLinking`: open links in the browser, a browser sheet or another app         |
+| [Shortcuts](/api/angular-lynx/shortcuts)                   | `LynxShortcuts`: hear the shortcuts run from Siri or the app icon's menu         |
+| [Splash screen](/api/angular-lynx/splash-screen)           | `LynxSplashScreen`: keep the splash screen up until the app is ready             |
+| [File picker](/api/angular-lynx/file-picker)               | `LynxFilePicker`: let someone pick a document, or save a file                    |
+| [Image picker](/api/angular-lynx/image-picker)             | `LynxImagePicker`: let someone pick a photo                                      |
+| [Barcode scanner](/api/angular-lynx/barcode-scanner)       | `LynxBarcodeScanner`: read a QR code or a barcode with the camera                |
+| [Photo library](/api/angular-lynx/photo-library)           | `LynxPhotoLibrary`: save an image or a video to the photo library                |
+| [Share](/api/angular-lynx/share)                           | `LynxShare`: open the share sheet to send files and links, or save a photo       |
+| [Share target](/api/angular-lynx/share-target)             | `LynxShareTarget`: receive what other apps share to the app                      |
+| [Store review](/api/angular-lynx/store-review)             | `LynxStoreReview`: ask for an App Store or Google Play rating in the app         |
+| [Tracking](/api/angular-lynx/tracking)                     | `LynxTracking`: ask whether the app may track, for ads and attribution           |
+| [Calendar](/api/angular-lynx/calendar)                     | `LynxCalendar`: add an event to the person's calendar                            |
+| [Contacts](/api/angular-lynx/contacts)                     | `LynxContacts`: pick a contact, a number or an address, or read the address book |
+| [Sign in with Apple](/api/angular-lynx/apple-sign-in)      | `LynxAppleSignIn`: sign in with Apple's own sheet on iOS                         |
+| [NFC](/api/angular-lynx/nfc)                               | `LynxNfc`: read and write NFC tags                                               |
+| [Audio recorder](/api/angular-lynx/audio-recorder)         | `LynxAudioRecorder`: record audio from the microphone                            |
+| [Wi-Fi](/api/angular-lynx/wifi)                            | `LynxWifi`: read the phone's Wi-Fi network and join another, to set up a device  |
+| [Errors and logging](/api/angular-lynx/errors-and-logging) | `LynxErrorHandler`, `LynxLogger`                                                 |
+| [DevTools](/api/angular-lynx/devtools)                     | `LynxDevTools`, `LynxPerformance`                                                |
 
 ## Gestures
 

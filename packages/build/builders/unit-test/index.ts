@@ -152,9 +152,11 @@ const presentFromBuild = async (
  * Lynx renderer under the testing library's `render()`. Either way the test
  * compile checks templates strictly, as the Angular Language Service does:
  * a component that uses Lynx elements imports LYNX_ELEMENTS (as generated
- * ones do). The app build is laxer, because it leaves out Angular's
- * unknown-element and unknown-property errors, which Angular's test build has
- * no hook for.
+ * ones do). The app build is laxer, which Angular's test build has no hook
+ * for: it accepts Lynx's elements and the attributes LYNX_ELEMENTS declares
+ * in a component that doesn't import it, and reports Angular's other
+ * unknown-element and unknown-property errors at the `elementChecks` build
+ * option's level.
  */
 export const runUnitTest = async function* (
   options: UnitTestBuilderOptions,

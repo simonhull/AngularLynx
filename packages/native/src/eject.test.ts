@@ -272,6 +272,26 @@ describe('renderEjectedProject', () => {
     }
   });
 
+  it('has the contacts reading module only when the app sets permissions.contacts, and the picker always', () => {
+    for (const [platform, module, picker] of [
+      ['ios', 'App/ContactsModule.swift', 'App/ContactPickerModule.swift'],
+      [
+        'android',
+        `${ANDROID_SHELL_SOURCES}/ContactsModule.kt`,
+        `${ANDROID_SHELL_SOURCES}/ContactPickerModule.kt`,
+      ],
+    ] as const) {
+      const without = render(platform);
+      expect(without.has(module)).toBe(false);
+      expect(without.has(picker)).toBe(true);
+      expect(
+        render(platform, undefined, {
+          permissions: { contacts: 'Finds your friends' },
+        }).has(module),
+      ).toBe(true);
+    }
+  });
+
   // Sign in with Apple is iOS's alone: the Android shell has no module.
   it('has the Sign in with Apple module and its entitlement only when the app sets signInWithApple', () => {
     const ejected = render('ios');

@@ -36,6 +36,12 @@ export type ApplicationBuilderOptions = NativeAppOptions & {
    */
   readonly eagerImports?: boolean;
   /**
+   * How the build reports Angular's unknown-element and unknown-property
+   * errors (NG8001, NG8002), which @blotch/rsbuild-plugin-angular-lynx reads
+   * from the build options it's passed.
+   */
+  readonly elementChecks?: 'warning' | 'error' | 'off';
+  /**
    * The Angular compiler options `ng new` puts in the build target (browser,
    * tsConfig, polyfills, styles, optimization, ...).
    * @blotch/rsbuild-plugin-angular-lynx and `ng test` read them;

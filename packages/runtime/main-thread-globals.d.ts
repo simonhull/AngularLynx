@@ -122,7 +122,7 @@ declare var performance: Performance;
 // --- Cancellation --------------------------------------------------------
 
 interface AbortSignalEventMap {
-  abort: { readonly type: 'abort' };
+  abort: { readonly type: string };
 }
 
 /**

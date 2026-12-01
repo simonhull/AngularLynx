@@ -54,7 +54,8 @@ const ORIENTATIONS: Record<Orientation, readonly string[]> = {
  * tracking module only in one with `permissions.tracking`, the NFC module
  * only in one with `permissions.nfc`, the audio recorder's module only in one
  * with `permissions.microphone`, the geolocation module only in one with
- * `permissions.location`, the motion module only in one with `motion`,
+ * `permissions.location`, the contacts reading module only in one with
+ * `permissions.contacts`, the motion module only in one with `motion`,
  * the Share Extension, its target and
  * its module only in one with `shareTarget`, and the Wi-Fi module only in
  * one with `wifi`, with only the parts it turns on.
@@ -232,6 +233,15 @@ export const iosGenerator: PlatformGenerator = {
     if (!app.permissions.microphone) {
       removeTemplateFiles(dir, [IOS_AUDIO_RECORDER_SOURCE]);
     }
+    // App Store Connect flags an app whose code uses CNContactStore without
+    // NSContactsUsageDescription (ITMS-90683), which only
+    // `permissions.contacts` writes, so the module that reads the address
+    // book goes with it. The contact picker stays: it runs outside the app
+    // and needs no permission. LynxViewController registers the module by
+    // name.
+    if (!app.permissions.contacts) {
+      removeTemplateFiles(dir, [IOS_CONTACTS_SOURCE]);
+    }
     // Core Location goes with its usage description, which only
     // `permissions.location` writes: App Store Connect flags an app whose
     // code uses Core Location without NSLocationWhenInUseUsageDescription
@@ -315,6 +325,12 @@ export const IOS_APPLE_SIGN_IN_SOURCES = [
  * keeps.
  */
 export const IOS_AUDIO_RECORDER_SOURCE = 'App/AudioRecorderModule.swift';
+
+/**
+ * The module behind `LynxContacts.getAll()`, which only `permissions.contacts`
+ * keeps. `ContactPickerModule.swift`, behind `pick()`, is in every app.
+ */
+export const IOS_CONTACTS_SOURCE = 'App/ContactsModule.swift';
 
 /** The module behind `LynxNfc`, which only `permissions.nfc` keeps. */
 export const IOS_NFC_SOURCE = 'App/NfcModule.swift';

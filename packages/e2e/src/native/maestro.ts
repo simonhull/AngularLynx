@@ -762,6 +762,15 @@ export const FLOWS: readonly Flow[] = [
     deviceFault: stalledMetalCompiler,
   },
   {
+    file: 'contacts.yaml',
+    seconds: 55,
+    description:
+      "picks a contact, a number and an address with LynxContacts' picker, and reads the address book",
+    // Only the app's own builds: Lynx Explorer has no contacts modules. The
+    // harness adds a contact to the Android emulator's empty address book.
+    only: { host: 'shell' },
+  },
+  {
     file: 'calendar.yaml',
     seconds: 35,
     description: "opens LynxCalendar's event editor and cancels it",

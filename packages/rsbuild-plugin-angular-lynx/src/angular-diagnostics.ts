@@ -1,5 +1,3 @@
-import { isLynxUnknownElementMessage } from './is-lynx-unknown-element-message.js';
-
 /**
  * Where an Angular diagnostic points. Mirrors the esbuild `Location` shape that
  * `@angular/build` converts TypeScript and Angular compiler diagnostics into:
@@ -45,23 +43,6 @@ export type AngularDiagnosticError = Error & {
   file?: string;
   hideStack: boolean;
 };
-
-/**
- * Keeps only the diagnostics a user can act on. Angular's template checker
- * doesn't know Lynx's native elements and their attributes, so it reports
- * them as unknown even though the renderer supports them.
- */
-export const filterAngularDiagnostics = (diagnostics: {
-  errors?: readonly AngularDiagnosticMessage[];
-  warnings?: readonly AngularDiagnosticMessage[];
-}): AngularDiagnostics => ({
-  errors: (diagnostics.errors ?? []).filter(
-    (message) => !isLynxUnknownElementMessage(message.text),
-  ),
-  warnings: (diagnostics.warnings ?? []).filter(
-    (message) => !isLynxUnknownElementMessage(message.text),
-  ),
-});
 
 /**
  * Formats a location as `file:line:column`, the form rsbuild recognizes as a

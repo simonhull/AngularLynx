@@ -84,6 +84,7 @@
 | Tracking permission (ATT)     |             ✅ (`LynxTracking`)              |           ❌            |    ❌    |
 | Wi-Fi network read and join   |               ✅ (`LynxWifi`)                |           ❌            |    ❌    |
 | Geolocation                   |            ✅ (`LynxGeolocation`)            |           ❌            |    ❌    |
+| Contact picker and contacts   |             ✅ (`LynxContacts`)              |           ❌            |    ❌    |
 | Document picker and file save |            ✅ (`LynxFilePicker`)             |           ❌            |    ❌    |
 | Save to the photo library     |           ✅ (`LynxPhotoLibrary`)            |           ❌            |    ❌    |
 | Motion sensors and compass    |              ✅ (`LynxMotion`)               |           ❌            |    ❌    |
@@ -162,7 +163,7 @@
 
 - Custom route reuse strategy that manages Lynx's element pool
 - Build-time diagnostics catching invalid HTML elements and unsupported CSS
-- No schema needed for Lynx elements in `ng build` (Angular's unknown-element errors are left out)
+- No schema or import needed for Lynx elements in `ng build`, while a component left out of `imports` or a mistyped input is still reported (`elementChecks`)
 - Tailwind auto-detection
 - Typed a11y attributes on every Lynx element directive (React/Vue only passthrough)
 - Full testing library: `render()`, `fireEvent`, `screen` queries, Vitest integration

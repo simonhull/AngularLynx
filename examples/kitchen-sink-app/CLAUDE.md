@@ -6,7 +6,7 @@ routes, showcasing both `@blotch/angular-lynx` runtime features and
 
 ## Patterns
 
-- **Standalone components** importing `LYNX_ELEMENTS` from `@blotch/angular-lynx` for IDE support (the rsbuild plugin injects CUSTOM_ELEMENTS_SCHEMA automatically at build time)
+- **Standalone components** importing `LYNX_ELEMENTS` from `@blotch/angular-lynx`, which `ng test` and the editor need. `ng build` would accept Lynx elements without it, but it warns about a component left out of `imports` or a mistyped input (NG8001, NG8002), and this app builds with none of those warnings: keep it that way
 - **Zoneless change detection** via `provideZonelessChangeDetection()`
 - **Signals** for reactive state
 - **Lazy-loaded routes** — all route components use `loadComponent`

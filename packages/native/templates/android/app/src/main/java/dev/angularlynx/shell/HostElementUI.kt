@@ -2,16 +2,20 @@ package dev.angularlynx.shell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.PointF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.lynx.tasm.behavior.LynxContext
 import com.lynx.tasm.behavior.TouchEventDispatcher
+import com.lynx.tasm.behavior.event.EventTarget
 import com.lynx.tasm.behavior.ui.LynxBaseUI
 import com.lynx.tasm.behavior.ui.LynxUI
 import com.lynx.tasm.behavior.ui.UIGroup
 import com.lynx.tasm.behavior.ui.UIShadowProxy
+import com.lynx.tasm.behavior.ui.utils.ViewHelper
 import com.lynx.tasm.behavior.ui.view.UIView
 
 /**
@@ -37,6 +41,12 @@ import com.lynx.tasm.behavior.ui.view.UIView
  */
 open class HostElementUI(context: LynxContext) : UIView(context) {
     private var frame: HostedFrame? = null
+
+    /**
+     * From the page to the frame, while the frame dispatches a touch to Lynx, which then has the
+     * touch at its place on the page: see [HostedFrame.dispatchOnPage].
+     */
+    private var pageToFrame: Matrix? = null
 
     /** Whether the element's view is in a container of the element's, rather than the LynxView. */
     val isShowingChildrenElsewhere: Boolean
@@ -134,6 +144,21 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
         return false
     }
 
+    /**
+     * The frame's dispatcher hit-tests from this element, and gets the touch at its place on the
+     * page ([HostedFrame.dispatchOnPage]), where the element's children aren't: it hit-tests with
+     * the touch's place in the frame, where the element's view is at the top left, as it did before
+     * the touch was moved. Only while the frame dispatches,
+     * since otherwise the page's dispatcher hit-tests the element from its parent, with the touch
+     * already in the element's own coordinates.
+     */
+    override fun hitTest(x: Float, y: Float, ignoreUserInteraction: Boolean): EventTarget {
+        val toFrame = pageToFrame ?: return super.hitTest(x, y, ignoreUserInteraction)
+        val point = floatArrayOf(x, y)
+        toFrame.mapPoints(point)
+        return super.hitTest(point[0], point[1], ignoreUserInteraction)
+    }
+
     override fun handleLayout() {
         if (!isShowingChildrenElsewhere) {
             super.handleLayout()
@@ -200,9 +225,74 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
             return super.onInterceptTouchEvent(ev)
         }
 
+        /**
+         * Runs [block], a call to the dispatcher, with [ev] at the touch's place on the page, and
+         * the element hit-testing from the frame's top left ([hitTest]).
+         *
+         * The event's coordinates are the frame's, which are the element's own, since its view is
+         * at the frame's top left. Lynx takes them as the touch's place on the page: it sends them
+         * as `pageX` and `pageY`, and gets a touch's `x` and `y` by taking away the target's
+         * place on the page, which it measures through the views, from the target's in the frame's
+         * window to the LynxView's in its own (`ViewHelper.convertRectFromViewToAnother`). So the
+         * touch goes from the frame to the page the same way, and taking away a child's place
+         * then leaves the touch's place in the child. From the frame, not the element: Lynx sets
+         * an element's `transform` on its view, which moves the element inside the frame, and
+         * going from the element would count that twice. The whole way, not just by the frame's
+         * place: Lynx maps through each view's matrix, so in a container that scales the frame a
+         * moved touch would be in the frame's units and the child's place in the page's.
+         *
+         * In a window that fills the screen, as a `BottomSheetDialog`'s does, the touch is then
+         * where the finger is from the LynxView's top left, as on iOS, and moves with the finger
+         * rather than the sheet while a sheet is dragged. Lynx goes from one window's views to the
+         * other's without their places on the screen, so in a window that starts elsewhere (a
+         * `PopupWindow`, a dialog in the middle of the screen) `pageX` and `pageY` are off by the
+         * window's place. Moving the touch by that too would put `x` and `y` off instead, since
+         * Lynx measures the target the same way.
+         *
+         * Moved and moved back, as Lynx's `<overlay>` does, rather than copied and recycled: the
+         * touch Lynx sends keeps the event it was given (`LynxTouchEvent.setMotionEvent`), and a
+         * recycled one can come back as another touch's.
+         */
+        private inline fun <T> dispatchOnPage(ev: MotionEvent, block: () -> T): T {
+            val toPage = frameToPage()
+            val toFrame = Matrix()
+            // A frame scaled to nothing has no touches to move, and none land on it.
+            if (!toPage.invert(toFrame)) return block()
+            host.pageToFrame = toFrame
+            ev.transform(toPage)
+            try {
+                return block()
+            } finally {
+                ev.transform(toFrame)
+                host.pageToFrame = null
+            }
+        }
+
+        /**
+         * From the frame to the page, as Lynx measures it: through the views, from where Lynx's
+         * `ViewHelper` puts the frame's top left and a step right and down from it. Without a page
+         * there's nothing to measure from, and Lynx's own measuring gives back what it's given:
+         * the frame's coordinates, as before.
+         */
+        private fun frameToPage(): Matrix {
+            val toPage = Matrix()
+            val page = host.lynxContext.uiBody?.view ?: return toPage
+            val origin = ViewHelper.convertPointFromViewToAnother(this, page, PointF(0f, 0f))
+            val right = ViewHelper.convertPointFromViewToAnother(this, page, PointF(1f, 0f))
+            val down = ViewHelper.convertPointFromViewToAnother(this, page, PointF(0f, 1f))
+            toPage.setValues(
+                floatArrayOf(
+                    right.x - origin.x, down.x - origin.x, origin.x,
+                    right.y - origin.y, down.y - origin.y, origin.y,
+                    0f, 0f, 1f,
+                ),
+            )
+            return toPage
+        }
+
         // As LynxView's: Lynx first, then the views inside (a native control, an input) unless an
-        // element took the slide. The element's view is at the frame's top left, so the event's
-        // coordinates are the element's own, which Lynx hit-tests from.
+        // element took the slide. The views get the event in the frame's coordinates, and Lynx at
+        // the touch's place on the page.
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
             val action = ev.actionMasked
             if (action == MotionEvent.ACTION_DOWN) {
@@ -210,7 +300,7 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
                 dispatcher.beginTouch()
             }
             try {
-                val consumed = dispatcher.onTouchEvent(ev, host)
+                val consumed = dispatchOnPage(ev) { dispatcher.onTouchEvent(ev, host) }
                 if (!consumed) {
                     val handled = super.dispatchTouchEvent(ev)
                     // A DOWN nothing takes makes this frame no touch target, and the touch's UP
@@ -218,10 +308,14 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
                     if (!handled && action == MotionEvent.ACTION_DOWN) dispatcher.endTouch()
                     return handled
                 }
-                if (dispatcher.blockNativeEvent(ev)) {
+                if (dispatchOnPage(ev) { dispatcher.blockNativeEvent(ev) }) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
-                if (!slideConsumed) slideConsumed = dispatcher.consumeSlideEvent(ev)
+                // At the touch's place on the page too: it measures the slide from where the
+                // touch went down, which the dispatcher kept from the DOWN it was given.
+                if (!slideConsumed) {
+                    slideConsumed = dispatchOnPage(ev) { dispatcher.consumeSlideEvent(ev) }
+                }
                 if (!slideConsumed) super.dispatchTouchEvent(ev)
                 // Claimed either way, so the rest of the touch comes here too.
                 return true

@@ -34,6 +34,13 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const onAbort = () => {};
   controller.signal.addEventListener('abort', onAbort, { once: true });
   controller.signal.removeEventListener('abort', onAbort);
+  const events: string[] = [];
+  controller.signal.addEventListener('abort', (event) => {
+    // The DOM types an event's type as a string, so a listener may too.
+    let type = event.type;
+    type = type.toUpperCase();
+    events.push(type);
+  });
   controller.abort('reason');
   signal.throwIfAborted();
   const aborted: boolean = signal.aborted;
@@ -164,6 +171,7 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
     elapsed,
     aborted,
     reason,
+    events,
     parts,
     canParse,
     parsed,

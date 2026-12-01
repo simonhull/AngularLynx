@@ -73,6 +73,22 @@ export function itemCountInput(
 }
 
 /**
+ * Lets a number attribute also be written as a static attribute,
+ * `scroll-event-throttle="50"`, and hands Lynx a number either way. Angular
+ * type-checks a static attribute's string against the input, so a `number`
+ * input without this would reject it in a strict template. A string that
+ * isn't a number is dropped, which leaves Lynx's default.
+ */
+// oxlint-disable-next-line func-style, @blotch/no-function-declaration -- Angular's compiler takes a named input transform only as a function declaration (NG1010)
+export function numberInput(
+  value: number | string | undefined,
+): number | undefined {
+  if (typeof value !== 'string') return value;
+  const number = Number(value);
+  return value.trim() !== '' && Number.isFinite(number) ? number : undefined;
+}
+
+/**
  * Hands Lynx a `<list-item>`'s `item-key` as a string when a template binds
  * a number, as `[item-key]="contact.id"` does. Native reads the key from the
  * list's insert actions as a string (see LynxListElement's #insertAction),
@@ -112,6 +128,7 @@ const INPUT_TRANSFORMS: ReadonlyMap<string, (value: never) => unknown> =
     ['upper-threshold-item-count', itemCountInput],
     ['lower-threshold-item-count', itemCountInput],
     ['item-key', itemKeyInput],
+    ['scroll-event-throttle', numberInput],
   ]);
 
 /**

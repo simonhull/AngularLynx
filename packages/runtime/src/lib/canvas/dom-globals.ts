@@ -1,5 +1,6 @@
 import { writePendingClasses } from '../lynx-element/class-writes';
 import { type LayoutRect, toDOMRect } from '../lynx-element/layout';
+import { ANIMATION_TIMING_PROPERTIES } from '../lynx-element/text-flow';
 import { CANVAS_SOURCE } from './canvas-source';
 import { acceptPageInstances } from './web-instanceof';
 import {
@@ -18,7 +19,12 @@ type LayoutElement = {
   readonly element: unknown;
   readonly layoutRect: LayoutRect | null;
   observeLayout(observer: (rect: LayoutRect) => void): () => void;
+  animationTiming?(
+    property: AnimationTimingProperty,
+  ): string | null | undefined;
 };
+
+type AnimationTimingProperty = (typeof ANIMATION_TIMING_PROPERTIES)[number];
 
 const isLynxElement = (value: unknown): value is LayoutElement =>
   typeof value === 'object' &&
@@ -111,7 +117,11 @@ const createPerformance = (
  *   screen's resolution.
  * - `getComputedStyle()`: ngxtension's resize directive reads an element's
  *   overflow with it. Lynx has no computed styles on the main thread, so it
- *   answers with empty values.
+ *   answers with empty values, except for the animation and transition
+ *   timings Angular's `animate.enter` and `animate.leave` read, which come
+ *   from the build's index of the app's rules (see computedStyleOf). In the
+ *   web preview, an element without a DOM node's own styles answers the
+ *   same way.
  * - `ResizeObserver`: from each element's `layoutchange` (see layout.ts), as
  *   angular-three sizes its canvas by observing its host.
  * - In the web preview, a template's elements and the contexts its canvases
@@ -156,7 +166,7 @@ export const installCanvasGlobals = (target: Record<string, any>): void => {
   const nativeGetComputedStyle = target['getComputedStyle'];
   if (typeof nativeGetComputedStyle !== 'function') {
     target['getComputedStyle'] = Object.assign(
-      () => emptyComputedStyle(),
+      (element: unknown) => computedStyleOf(element),
       // Already takes a Lynx element, so it's never wrapped.
       { forLynxElements: true },
     );
@@ -171,7 +181,9 @@ export const installCanvasGlobals = (target: Record<string, any>): void => {
       writePendingClasses();
       const node = element.element as unknown as Element;
       const view = node.ownerDocument?.defaultView;
-      return view ? view.getComputedStyle(node, pseudo) : emptyComputedStyle();
+      return view
+        ? view.getComputedStyle(node, pseudo)
+        : computedStyleOf(element);
     };
     target['getComputedStyle'] = Object.assign(wrapped, {
       forLynxElements: true,
@@ -332,14 +344,50 @@ const webGLObjectGlobal = (name: WebGLObjectName) => {
   return Global;
 };
 
-const emptyComputedStyle = (): Record<string, unknown> =>
-  new Proxy(
-    { getPropertyValue: () => '' },
+/**
+ * What a property Angular's `animate.enter` and `animate.leave` read is when
+ * no rule sets it, as a browser computes it.
+ */
+const INITIAL_ANIMATION_TIMING: Record<AnimationTimingProperty, string> = {
+  'animation-name': 'none',
+  'animation-duration': '0s',
+  'animation-delay': '0s',
+  'animation-iteration-count': '1',
+  'transition-property': 'all',
+  'transition-duration': '0s',
+  'transition-delay': '0s',
+};
+
+const isAnimationTimingProperty = (
+  name: string,
+): name is AnimationTimingProperty =>
+  (ANIMATION_TIMING_PROPERTIES as readonly string[]).includes(name);
+
+/**
+ * The computed style of an element with no styles to read: empty values,
+ * except a Lynx element's animation and transition timings, which the
+ * build's index of the app's rules gives (see LynxElement's
+ * animationTiming). A timing the runtime can't tell is answered as no
+ * animation, and the build warns about the `animate.enter` and
+ * `animate.leave` classes it affects.
+ */
+const computedStyleOf = (element?: unknown): Record<string, unknown> => {
+  const timing =
+    isLynxElement(element) && element.animationTiming
+      ? element.animationTiming.bind(element)
+      : undefined;
+  const getPropertyValue = (name: string): string =>
+    timing && isAnimationTimingProperty(name)
+      ? (timing(name) ?? INITIAL_ANIMATION_TIMING[name])
+      : '';
+  return new Proxy(
+    { getPropertyValue },
     {
       get: (target, name) =>
         name in target ? target[name as 'getPropertyValue'] : '',
     },
   );
+};
 
 type ResizeCallback = (entries: unknown[], observer: unknown) => void;
 

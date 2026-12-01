@@ -151,11 +151,23 @@ if (typeof Node === 'undefined') {
 // Lynx runtime doesn't have browser globals. Mock them early (before Angular
 // platform initialization) so BrowserPlatformLocation's constructor doesn't
 // crash when accessing window.location / window.history.
+//
+// `documentElement.getAnimations` is for Angular's `animate.enter` and
+// `animate.leave`: @angular/core turns them on only if it's a function when
+// the module loads (`areAnimationSupported`), and reads it then and never
+// again, so it has to be here, before @angular/core evaluates. Without it they
+// did nothing on iOS and Android. The runtime supplies what they use later:
+// `nodeType`, `classList` and `getAnimations()` on its elements, the
+// `AnimationEvent` and `TransitionEvent` classes, and the timings
+// `getComputedStyle()` answers (see the runtime's
+// lynx-element/animation-events.ts). The runtime's own document replaces this
+// one before the app starts.
 try {
   if (typeof document === 'undefined') {
     globalThis.document = {
       defaultView: globalThis,
       querySelector: () => null,
+      documentElement: { getAnimations: () => [] },
     };
   }
 } catch {

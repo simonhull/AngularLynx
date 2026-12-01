@@ -557,6 +557,46 @@ expect(
 ).toBeInTheDocument();
 ```
 
+### `answerContactPicker()`
+
+```typescript
+function answerContactPicker(
+  contact: FakeContact | null,
+  options?: { value?: string; nameOnly?: boolean },
+): void;
+function failContactPicker(
+  code: 'unavailable' | 'failed',
+  message?: string,
+): void;
+function contactPicker(): { select: 'contact' | 'phone' | 'email' } | undefined;
+function addContact(
+  contact: FakeContact,
+  options?: { shared?: boolean },
+): Contact;
+function setContactsPermission(
+  permission: 'granted' | 'limited' | 'denied' | 'undetermined' | 'unsupported',
+): void;
+```
+
+Steer [`LynxContacts`](/api/angular-lynx/contacts), whose two native modules the setup fakes. Each test starts with an empty address book, no picker open, and a person who hasn't been asked: the first `getAll()` asks, and they allow it. A `FakeContact` is a `name`, with any of `id`, `phones`, `emails` and `postalAddresses`.
+
+- **`answerContactPicker()`** closes the open picker as the person would, or queues the answer for the next one; `null` closes it without picking. It picks as the phones do, for the `select` the app asked for:
+  - **`phone`** or **`email`**: one of the contact's numbers or addresses, its first or `value`. It throws for a contact without one, which the real picker won't let the person tap. A queued answer can't throw in the spec, so the picker it answers fails instead, with a `ContactsError` of code `failed` whose message says why.
+  - **`contact`**: the whole contact, as iOS hands it over (and Android, to an app that may read the address book). Pass `nameOnly: true` to answer as Android does for an app that can't: the id and name, with empty lists.
+- **`failContactPicker()`** ends the open picker, or the next one, with a `ContactsError` of that code.
+- **`contactPicker()`** says whether a picker is open, and what it asked the person to pick.
+- **`addContact()`** adds a contact to the address book `getAll()` reads, and returns it as the app gets it (with an id of its own unless it has one). `shared` marks one the person shared under iOS 18's limited access.
+- **`setContactsPermission()`** sets what the person answered. `limited` has `getAll()` read only the `shared` contacts, `denied` rejects it with `permission-denied`, and `unsupported` with `unavailable`, as in an app without `permissions.contacts`. The picker needs no permission, so this doesn't change it. Set it before rendering: `permission()` reads it at startup and each time the app comes back.
+
+```typescript
+await render(Invite);
+fireEvent.tap(screen.getByText('Invite a friend'));
+answerContactPicker({ name: 'Ada', phones: ['+1 555 0100'] });
+await waitForUpdate();
+
+expect(screen.getByText('Inviting Ada at +1 555 0100')).toBeInTheDocument();
+```
+
 ### `setMicrophonePermission()`
 
 ```typescript

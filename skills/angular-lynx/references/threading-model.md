@@ -129,6 +129,7 @@ These do not exist in Lynx and are shimmed by the runtime:
 | `<input type="file">`, downloads               | `LynxFilePicker.pick()` and `save()`                                                                                                                                                                         |
 | `BarcodeDetector`                              | `LynxBarcodeScanner.scan()`, with `permissions.camera`                                                                                                                                                       |
 | `MediaRecorder` / `getUserMedia()` (audio)     | `LynxAudioRecorder.start()`, with `permissions.microphone`                                                                                                                                                   |
+| `navigator.contacts` (Contact Picker API)      | `LynxContacts.pick()`, which needs no permission; `getAll()` with `permissions.contacts`                                                                                                                     |
 | `NDEFReader` (Web NFC)                         | `LynxNfc.read()`, `write()` and `scan()`, with `permissions.nfc`                                                                                                                                             |
 
 ## Code Shared with a Web App

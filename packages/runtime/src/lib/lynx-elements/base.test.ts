@@ -247,6 +247,20 @@ describe('templateAttributeValue', () => {
     }
   });
 
+  // A static attribute (`scroll-event-throttle="50"`) is a string, which a
+  // number input without a transform would reject in a strict template.
+  // scroll-event-throttle.test.ts renders both elements.
+  it('reads scroll-event-throttle as a number, a numeric string included', () => {
+    expect(templateAttributeValue('scroll-event-throttle', '50')).toBe(50);
+    expect(templateAttributeValue('scroll-event-throttle', 16)).toBe(16);
+    expect(
+      templateAttributeValue('scroll-event-throttle', 'x'),
+    ).toBeUndefined();
+    expect(
+      templateAttributeValue('scroll-event-throttle', undefined),
+    ).toBeUndefined();
+  });
+
   it("reads a list item's key as LynxListItem declares it, a number as a string", () => {
     const inputs = getDirectiveDef(LynxListItem)!.inputs as Record<
       string,

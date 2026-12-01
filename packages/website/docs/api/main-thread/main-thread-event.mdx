@@ -58,21 +58,22 @@ Each input takes a handle from [`mainThreadFn()`](/api/main-thread/main-thread-f
 
 `Bind` inputs let the event bubble to ancestors. `Catch` inputs stop it at this element.
 
-| Event            | Bubbles                        | Stops bubbling              | Handler's event type           |
-| ---------------- | ------------------------------ | --------------------------- | ------------------------------ |
-| `tap`            | `mainThreadBindtap`            | `mainThreadCatchtap`        | `MainThread.TouchEvent`        |
-| `longpress`      | `mainThreadBindlongpress`      | `mainThreadCatchlongpress`  | `MainThread.TouchEvent`        |
-| `touchstart`     | `mainThreadBindtouchstart`     | `mainThreadCatchtouchstart` | `MainThread.TouchEvent`        |
-| `touchmove`      | `mainThreadBindtouchmove`      | `mainThreadCatchtouchmove`  | `MainThread.TouchEvent`        |
-| `touchend`       | `mainThreadBindtouchend`       | `mainThreadCatchtouchend`   | `MainThread.TouchEvent`        |
-| `mousedown`      | `mainThreadBindmousedown`      | `mainThreadCatchmousedown`  | `MainThread.MouseEvent`        |
-| `mousemove`      | `mainThreadBindmousemove`      | `mainThreadCatchmousemove`  | `MainThread.MouseEvent`        |
-| `mouseup`        | `mainThreadBindmouseup`        | `mainThreadCatchmouseup`    | `MainThread.MouseEvent`        |
-| `scroll`         | `mainThreadBindscroll`         | `mainThreadCatchscroll`     | No `MainThread` type           |
-| `animationstart` | `mainThreadBindanimationstart` | —                           | `MainThread.AnimationEvent`    |
-| `animationend`   | `mainThreadBindanimationend`   | —                           | `MainThread.AnimationEvent`    |
-| `transitionend`  | `mainThreadBindtransitionend`  | —                           | `MainThread.TransitionEvent`   |
-| `layoutchange`   | `mainThreadBindlayoutchange`   | —                           | `MainThread.LayoutChangeEvent` |
+| Event            | Bubbles                        | Stops bubbling               | Handler's event type           |
+| ---------------- | ------------------------------ | ---------------------------- | ------------------------------ |
+| `tap`            | `mainThreadBindtap`            | `mainThreadCatchtap`         | `MainThread.TouchEvent`        |
+| `longpress`      | `mainThreadBindlongpress`      | `mainThreadCatchlongpress`   | `MainThread.TouchEvent`        |
+| `touchstart`     | `mainThreadBindtouchstart`     | `mainThreadCatchtouchstart`  | `MainThread.TouchEvent`        |
+| `touchmove`      | `mainThreadBindtouchmove`      | `mainThreadCatchtouchmove`   | `MainThread.TouchEvent`        |
+| `touchend`       | `mainThreadBindtouchend`       | `mainThreadCatchtouchend`    | `MainThread.TouchEvent`        |
+| `touchcancel`    | `mainThreadBindtouchcancel`    | `mainThreadCatchtouchcancel` | `MainThread.TouchEvent`        |
+| `mousedown`      | `mainThreadBindmousedown`      | `mainThreadCatchmousedown`   | `MainThread.MouseEvent`        |
+| `mousemove`      | `mainThreadBindmousemove`      | `mainThreadCatchmousemove`   | `MainThread.MouseEvent`        |
+| `mouseup`        | `mainThreadBindmouseup`        | `mainThreadCatchmouseup`     | `MainThread.MouseEvent`        |
+| `scroll`         | `mainThreadBindscroll`         | `mainThreadCatchscroll`      | No `MainThread` type           |
+| `animationstart` | `mainThreadBindanimationstart` | —                            | `MainThread.AnimationEvent`    |
+| `animationend`   | `mainThreadBindanimationend`   | —                            | `MainThread.AnimationEvent`    |
+| `transitionend`  | `mainThreadBindtransitionend`  | —                            | `MainThread.TransitionEvent`   |
+| `layoutchange`   | `mainThreadBindlayoutchange`   | —                            | `MainThread.LayoutChangeEvent` |
 
 In the handler, `event.target` and `event.currentTarget` are [`MainThread.Element`](#types) objects. When the element is destroyed, its handlers are removed.
 

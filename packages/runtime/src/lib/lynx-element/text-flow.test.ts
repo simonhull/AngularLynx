@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ALL_TEXT_PROPERTIES,
+  ANIMATION_TIMING_PROPERTIES,
   ancestorTextRulesRead,
   baselineShiftFor,
   FONT_SIZE_FLAG,
@@ -17,6 +19,7 @@ import {
   isBlockDisplay,
   isRowOrientation,
   LAYOUT_FLAG,
+  matchedAnimationTimingFor,
   matchedStyleFlagsFor,
   matchedQuotesFor,
   matchedVerticalAlignFor,
@@ -678,5 +681,104 @@ describe('isBlankText', () => {
     ['a', false],
   ])('takes %j for blank: %s', (text, blank) => {
     expect(isBlankText(text)).toBe(blank);
+  });
+});
+
+describe('matchedAnimationTimingFor', () => {
+  const none = (): undefined => undefined;
+
+  /**
+   * Sets an index of animation timing rules: [tokens, property, value,
+   * specificity, sheet].
+   */
+  const setAnimations = (
+    rules: [string[], number, string | null, number, number][],
+  ): void => {
+    (
+      globalThis as { __angularLynxStyleIndex?: unknown }
+    ).__angularLynxStyleIndex = {
+      rules: [],
+      animations: rules.map(([tokens, property, value, rank, sheet], order) => [
+        tokens,
+        [],
+        property,
+        value,
+        rank,
+        sheet,
+        order,
+      ]),
+    };
+    resetStyleIndex();
+  };
+
+  it('reads nothing without an index', () => {
+    expect(
+      matchedAnimationTimingFor('animation-name', new Set(['a']), none),
+    ).toBeUndefined();
+  });
+
+  it('reads nothing where no rule sets the property', () => {
+    setAnimations([[['a'], 0, 'fade', 1000, 0]]);
+    expect(
+      matchedAnimationTimingFor('animation-duration', new Set(['a']), none),
+    ).toBeUndefined();
+    expect(
+      matchedAnimationTimingFor('animation-name', new Set(['b']), none),
+    ).toBeUndefined();
+  });
+
+  it('reads the value of the rule that wins the cascade', () => {
+    setAnimations([
+      [['a'], 1, '300ms', 1000, 0],
+      [['a', 'b'], 1, '500ms', 2000, 0],
+      [['a'], 1, '400ms', 1000, 0],
+    ]);
+    expect(
+      matchedAnimationTimingFor('animation-duration', new Set(['a']), none),
+    ).toBe('400ms');
+    expect(
+      matchedAnimationTimingFor(
+        'animation-duration',
+        new Set(['a', 'b']),
+        none,
+      ),
+    ).toBe('500ms');
+  });
+
+  it("reads null where a winner's value is unknown", () => {
+    setAnimations([[['a'], 5, null, 1000, 0]]);
+    expect(
+      matchedAnimationTimingFor('transition-duration', new Set(['a']), none),
+    ).toBeNull();
+  });
+
+  it('reads null where stylesheets disagree, and the value where they agree', () => {
+    setAnimations([
+      [['a'], 1, '300ms', 1000, 0],
+      [['a'], 1, '400ms', 1000, 1],
+      [['b'], 1, '300ms', 1000, 0],
+      [['b'], 1, '300ms', 1000, 1],
+    ]);
+    expect(
+      matchedAnimationTimingFor('animation-duration', new Set(['a']), none),
+    ).toBeNull();
+    expect(
+      matchedAnimationTimingFor('animation-duration', new Set(['b']), none),
+    ).toBe('300ms');
+  });
+
+  // The build names each property by its place in its own copy of the list.
+  it('names the properties as the build plugin does', () => {
+    const plugin = readFileSync(
+      new URL(
+        '../../../../rsbuild-plugin-angular-lynx/src/animation-timing.ts',
+        import.meta.url,
+      ),
+      'utf-8',
+    );
+    const list = /ANIMATION_TIMING_PROPERTIES = \[([^\]]*)\]/.exec(plugin)![1]!;
+    expect(list.match(/'[^']+'/g)!.map((name) => name.slice(1, -1))).toEqual([
+      ...ANIMATION_TIMING_PROPERTIES,
+    ]);
   });
 });

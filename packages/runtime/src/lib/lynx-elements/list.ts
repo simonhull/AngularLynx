@@ -1,5 +1,10 @@
 import { Directive } from '@angular/core';
-import { LynxElementBase, itemCountInput, itemKeyInput } from './base';
+import {
+  LynxElementBase,
+  itemCountInput,
+  itemKeyInput,
+  numberInput,
+} from './base';
 
 /**
  * High-performance virtualized list, equivalent to RecyclerView / UITableView.
@@ -23,7 +28,7 @@ import { LynxElementBase, itemCountInput, itemKeyInput } from './base';
     'initial-scroll-index',
     { name: 'upper-threshold-item-count', transform: itemCountInput },
     { name: 'lower-threshold-item-count', transform: itemCountInput },
-    'scroll-event-throttle',
+    { name: 'scroll-event-throttle', transform: numberInput },
     'need-visible-item-info',
     'need-layout-complete-info',
     'preload-buffer-count',

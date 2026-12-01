@@ -29,7 +29,7 @@ export class ProfileCard {}
 
 - **There's no browser underneath.** iOS and Android each have their own UI toolkit, and Lynx turns each [element](/guide/glossary#element) into a piece of it. HTML tags have no meaning there, so Lynx defines its own small set.
 - **`<view>` is the box, like a `<div>`.** `<text>` holds text and `<image>` shows a picture. The [mapping table](#html-to-lynx-mapping) lists the rest.
-- **Import `LYNX_ELEMENTS`** in every component that uses Lynx elements. The template type checker and `ng test` need it. The build accepts the tags without it.
+- **Import `LYNX_ELEMENTS`** in every component that uses Lynx elements. The template type checker and `ng test` need it. The build accepts the tags and their attributes without it, and warns about a component you use but left out of `imports`, or a mistyped input (see [Elements](/api/angular-lynx/elements)).
 - **Common HTML tags render as Lynx elements.** A `<div>` renders as a `<view>`, and a `<p>` as a `<text>`. That gets ported web code on screen. See [HTML tags](#html-tags).
 
 Style elements with CSS classes or `style`, as on the web. Lynx CSS has some gaps, such as no `:hover` and no `::before`. See [CSS on Lynx](/guide/styling/).

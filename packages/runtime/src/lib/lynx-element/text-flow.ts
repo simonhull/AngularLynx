@@ -487,7 +487,38 @@ type StyleIndex = {
     sheet: number,
     order: number,
   ])[];
+  /**
+   * Each rule's value of a property Angular's `animate.enter` and
+   * `animate.leave` read with `getComputedStyle()`, by the property's place
+   * in ANIMATION_TIMING_PROPERTIES (null when the runtime can't tell it),
+   * and its place in the cascade, as in `quotes` (see the build plugin's
+   * AnimationTimingRule). Left out when there are none.
+   */
+  readonly animations?: readonly (readonly [
+    tokens: readonly string[],
+    ancestors: readonly AncestorStep[],
+    property: number,
+    value: string | null,
+    rank: number,
+    sheet: number,
+    order: number,
+  ])[];
 };
+
+/**
+ * The CSS properties Angular's `animate.enter` and `animate.leave` read with
+ * `getComputedStyle()`, in the order the style index names them by (see
+ * animation-timing.ts). The build plugin's list, kept the same by a test.
+ */
+export const ANIMATION_TIMING_PROPERTIES = [
+  'animation-name',
+  'animation-duration',
+  'animation-delay',
+  'animation-iteration-count',
+  'transition-property',
+  'transition-duration',
+  'transition-delay',
+] as const;
 
 /**
  * The rank the build gives an `!important` declaration of `quotes`, added
@@ -516,6 +547,9 @@ type IndexedVerticalAlign = CascadeRule & {
 
 /** A `quotes` rule, by the first token it requires. */
 type IndexedQuotes = CascadeRule & { readonly value: string | null };
+
+/** A rule's value of an animation timing property, by its first token. */
+type IndexedAnimationTiming = CascadeRule & { readonly value: string | null };
 
 /** Rules the cascade ranks, by the first token each requires. */
 type CascadeRules<R extends CascadeRule> = {
@@ -578,6 +612,11 @@ type IndexedRules = {
    * one.
    */
   readonly quotesTokens: ReadonlySet<string>;
+  /**
+   * The animation timing rules, by the property's place in
+   * ANIMATION_TIMING_PROPERTIES.
+   */
+  readonly animations: readonly CascadeRules<IndexedAnimationTiming>[];
 };
 
 let indexed: IndexedRules | null | undefined;
@@ -656,7 +695,28 @@ const readIndex = (): IndexedRules | null => {
       for (const token of required) quotesTokens.add(token);
     }
   }
+  const animations = ANIMATION_TIMING_PROPERTIES.map((_, property) =>
+    cascadeRulesOf(
+      (index.animations ?? [])
+        .filter((rule) => rule[2] === property)
+        .map(
+          ([tokens, ancestors, , value, specificity, sheet, order]) =>
+            [
+              tokens,
+              {
+                rest: tokens.slice(1),
+                ancestors,
+                value,
+                specificity,
+                sheet,
+                order,
+              },
+            ] as const,
+        ),
+    ),
+  );
   return (indexed = {
+    animations,
     any,
     anyRules,
     byToken,
@@ -897,6 +957,32 @@ export const matchedQuotesFor = (
     matched = { value: winner.value, important };
   }
   return matched;
+};
+
+/**
+ * The value the app's rules give an element with these tokens, whose
+ * ancestors are as `ancestorAt` gives (see cascadeWinners), of a property
+ * Angular's `animate.enter` and `animate.leave` read (see
+ * ANIMATION_TIMING_PROPERTIES): undefined where no rule sets it, null where
+ * the runtime can't tell it (a rule whose value, selector or condition it
+ * can't read, or stylesheets that disagree), and otherwise the value.
+ */
+export const matchedAnimationTimingFor = (
+  property: (typeof ANIMATION_TIMING_PROPERTIES)[number],
+  tokens: ReadonlySet<string>,
+  ancestorAt: (index: number) => ReadonlySet<string> | undefined,
+): string | null | undefined => {
+  const index = readIndex();
+  if (!index) return undefined;
+  const rules =
+    index.animations[ANIMATION_TIMING_PROPERTIES.indexOf(property)]!;
+  let value: string | null | undefined;
+  for (const winner of cascadeWinners(rules, tokens, ancestorAt)) {
+    if (winner.value === null) return null;
+    if (value !== undefined && value !== winner.value) return null;
+    value = winner.value;
+  }
+  return value;
 };
 
 /**

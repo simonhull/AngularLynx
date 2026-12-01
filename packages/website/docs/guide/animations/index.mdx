@@ -1,21 +1,21 @@
 # Animations
 
-Animate your UI with CSS transitions, CSS `@keyframes`, an element's `animate()` method, or the `LynxTransition` component for content that appears and disappears.
+Animate your UI with CSS transitions, CSS `@keyframes`, an element's `animate()` method, and, for content that appears and disappears, Angular's `animate.enter` and `animate.leave` or the `LynxTransition` component.
 
 <Go example="animations" defaultFile="src/app/app.ts" />
 
 ## Choose an approach
 
-| You want to                                                    | Use                                     | Details                                                      |
-| -------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ |
-| Change a color, size or position smoothly when state changes   | CSS `transition`                        | [Below](#css-transitions)                                    |
-| Loop an animation, or play a fixed sequence (spinner, pulse)   | CSS `@keyframes`                        | [Below](#css-keyframes)                                      |
-| Start an animation from code, with keyframes chosen at runtime | The element's `animate()` method        | [Animate from code](/guide/animations/programmatic)          |
-| Animate content as it appears and disappears                   | `LynxTransition`, `LynxTransitionGroup` | [Enter and leave transitions](/guide/animations/enter-leave) |
-| Move an element with a finger, frame by frame                  | A main-thread script                    | [Main-thread scripts](/guide/main-thread/)                   |
+| You want to                                                    | Use                                                      | Details                                                      |
+| -------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| Change a color, size or position smoothly when state changes   | CSS `transition`                                         | [Below](#css-transitions)                                    |
+| Loop an animation, or play a fixed sequence (spinner, pulse)   | CSS `@keyframes`                                         | [Below](#css-keyframes)                                      |
+| Start an animation from code, with keyframes chosen at runtime | The element's `animate()` method                         | [Animate from code](/guide/animations/programmatic)          |
+| Animate content as it appears and disappears                   | `animate.enter` and `animate.leave`, or `LynxTransition` | [Enter and leave transitions](/guide/animations/enter-leave) |
+| Move an element with a finger, frame by frame                  | A main-thread script                                     | [Main-thread scripts](/guide/main-thread/)                   |
 
 :::info Angular's animation APIs
-Angular's `@angular/animations` package (`trigger()`, `state()`, `transition()`) isn't supported. Use the approaches on this page instead.
+Angular's `animate.enter` and `animate.leave` work, with CSS classes or with a function of your own: see [Enter and leave transitions](/guide/animations/enter-leave). Its older `@angular/animations` package (`trigger()`, `state()`, `transition()`) isn't supported. Use the approaches on this page instead.
 
 [Lynx elements](/guide/glossary#element) do have an `animate()` method that looks like the browser's [Web Animations API](https://developer.mozilla.org/docs/Web/API/Element/animate). It's Lynx's own version: it returns a handle with only `play()`, `pause()` and `cancel()`. See [Animate from code](/guide/animations/programmatic).
 :::

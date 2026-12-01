@@ -13,6 +13,7 @@ export type {
 export { LynxAppState } from './lib/app-state';
 export type { LynxAppStateValue } from './lib/app-state';
 export { afterFrame } from './lib/animation/after-frame';
+export { provideAnimateEnterLeaveDisabled } from './lib/animation/animate-enter-leave';
 export { LynxAnimation } from './lib/animation/animation';
 export { AudioRecorderError, LynxAudioRecorder } from './lib/audio-recorder';
 export type {
@@ -345,6 +346,16 @@ export type {
   CalendarEvent,
   CalendarSheetResult,
 } from './lib/calendar';
+export { ContactsError, LynxContacts } from './lib/contacts';
+export type {
+  Contact,
+  ContactField,
+  ContactSelection,
+  ContactsErrorCode,
+  ContactsPermission,
+  GetContactsOptions,
+  PickContactOptions,
+} from './lib/contacts';
 export { AppleSignInError, LynxAppleSignIn } from './lib/apple-sign-in';
 export { LynxNfc, NfcError } from './lib/nfc';
 // The NDEF codec LynxNfc uses, for the testing library's fake NFC module,

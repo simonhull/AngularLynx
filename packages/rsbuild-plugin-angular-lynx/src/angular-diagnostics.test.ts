@@ -1,29 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  filterAngularDiagnostics,
-  toAngularDiagnosticError,
-} from './angular-diagnostics';
-
-describe('filterAngularDiagnostics', () => {
-  it('drops unknown-element noise for Lynx native elements and keeps real diagnostics', () => {
-    const typeError = { text: "TS2322: Type 'number' is not assignable" };
-    const unusedWarning = { text: 'NG8113: Hello is not used' };
-
-    expect(
-      filterAngularDiagnostics({
-        errors: [{ text: "NG8001: 'view' is not a known element" }, typeError],
-        warnings: [
-          { text: "NG8002: 'src' isn't a known property of 'image'" },
-          unusedWarning,
-        ],
-      }),
-    ).toEqual({ errors: [typeError], warnings: [unusedWarning] });
-  });
-
-  it('returns empty lists when Angular reports no errors or warnings', () => {
-    expect(filterAngularDiagnostics({})).toEqual({ errors: [], warnings: [] });
-  });
-});
+import { toAngularDiagnosticError } from './angular-diagnostics';
 
 describe('toAngularDiagnosticError', () => {
   it('points the error at the file, line and 1-based column, with a code frame', () => {

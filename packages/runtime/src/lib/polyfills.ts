@@ -27,6 +27,7 @@ import {
   installGlobalDocument,
   installGlobalWindow,
 } from './global-events';
+import { installAnimationEventClasses } from './lynx-element/animation-events';
 import { installElementGlobal } from './lynx-element/element-global';
 import { installBase64Globals } from './network';
 import { installObjectURLs } from './network/blob-urls';
@@ -238,4 +239,7 @@ if (typeof __MAIN_THREAD__ !== 'undefined' && __MAIN_THREAD__) {
   // triggers check before listening to one (issue #459).
   installElementGlobal(globalThis as unknown as Record<string, any>);
   installCanvasGlobals(globalThis as unknown as Record<string, any>);
+  // Angular's `animate.enter` tells an animation's start from a
+  // transition's with `instanceof AnimationEvent` (see animation-events.ts).
+  installAnimationEventClasses(globalThis as unknown as Record<string, any>);
 }

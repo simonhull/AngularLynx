@@ -76,7 +76,7 @@ One option is AngularLynx's own: **`strictGlobals`** (off by default). On, a las
 
 Two things work as in any Angular app, and differ from a plain Vitest setup:
 
-- **Templates are checked strictly.** A component that uses Lynx elements imports `LYNX_ELEMENTS`, as the Angular Language Service already requires (generated components do). The app build is laxer: it leaves out Angular's unknown-element and unknown-property errors (NG8001, NG8002), which Angular's test build has no hook for.
+- **Templates are checked strictly.** A component that uses Lynx elements imports `LYNX_ELEMENTS`, as the Angular Language Service already requires (generated components do). The app build is laxer, which Angular's test build has no hook for: in a component that doesn't import `LYNX_ELEMENTS`, it accepts Lynx's elements and the attributes `LYNX_ELEMENTS` declares, untyped, and the Lynx attributes of the HTML tags the runtime renders as Lynx elements (`<div [accessibility-label]>`). It reports Angular's other unknown-element and unknown-property errors (NG8001, NG8002), such as a component left out of `imports` or a mistyped input, as warnings by default (the `elementChecks` build option).
 - **Test code is type-checked**, and test files share one module graph (Angular's runner isn't isolated by default). `vi.mock` of a relative import isn't supported, and mocking `@angular/core` would leak into other test files.
 
 ## ng extract-i18n

@@ -82,6 +82,9 @@ final class LynxViewController: UIViewController, LynxViewLifecycle {
     config.register(ImagePickerModule.self)
     // The share sheet behind LynxShare (ShareModule).
     config.register(ShareModule.self)
+    // The contact picker behind LynxContacts.pick() (ContactPickerModule),
+    // which needs no permission, so every app has it.
+    config.register(ContactPickerModule.self)
     // Face ID and Touch ID behind LynxBiometrics (BiometricsModule), which
     // only an app with permissions.biometrics keeps: by name, so the shell
     // builds without it.
@@ -191,6 +194,13 @@ final class LynxViewController: UIViewController, LynxViewLifecycle {
     // Location code without NSLocationWhenInUseUsageDescription.
     if let geolocation = NSClassFromString("AngularLynxGeolocationModule") as? LynxModule.Type {
       config.register(geolocation)
+    }
+    // The address book behind LynxContacts.getAll() (ContactsModule), by
+    // name too: the generator leaves its source out of an app whose
+    // angular.json doesn't set permissions.contacts, since App Store Connect
+    // flags CNContactStore code without NSContactsUsageDescription.
+    if let contacts = NSClassFromString("AngularLynxContactsModule") as? LynxModule.Type {
+      config.register(contacts)
     }
     // Bundled files for the main thread's fetch and Image (AssetsModule).
     config.register(AssetsModule.self)

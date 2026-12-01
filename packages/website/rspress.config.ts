@@ -441,6 +441,7 @@ export default defineConfig({
             },
             { text: 'LynxTracking', link: '/api/angular-lynx/tracking' },
             { text: 'LynxCalendar', link: '/api/angular-lynx/calendar' },
+            { text: 'LynxContacts', link: '/api/angular-lynx/contacts' },
             {
               text: 'LynxAppleSignIn',
               link: '/api/angular-lynx/apple-sign-in',

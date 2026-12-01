@@ -49,6 +49,7 @@ import { dataURLForObjectURL } from '../network/blob-urls';
 import { sanitizeSvgContent } from './svg-content';
 import {
   ALL_TEXT_PROPERTIES,
+  type ANIMATION_TIMING_PROPERTIES,
   ANONYMOUS_TEXT_CLASS,
   FONT_SIZE_FLAG,
   INHERITANCE_CLASS,
@@ -74,6 +75,7 @@ import {
   isRowOrientation,
   ancestorTextRulesRead,
   matchedStyleFlagsFor,
+  matchedAnimationTimingFor,
   matchedQuotesFor,
   matchedVerticalAlignFor,
   parseVerticalAlign,
@@ -123,6 +125,11 @@ import {
   stoppedBefore,
 } from './propagation';
 import { webVideoDetail } from './web-video';
+import {
+  ANIMATION_EVENT_NAMES,
+  animationEventOf,
+  TRANSITION_EVENT_NAMES,
+} from './animation-events';
 import {
   type StaticBlock,
   buildStaticBlock,
@@ -667,6 +674,21 @@ const classNameIndex = (classes: string, name: string): number => {
  */
 const hasClassName = (classes: string, name: string): boolean =>
   classNameIndex(classes, name) !== -1;
+
+/** The DOM's node types a Lynx element can be (see LynxElement's nodeType). */
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+
+/**
+ * A Lynx element's `classList` (see LynxElement's classList): the methods
+ * of the DOM's that code reaches for.
+ */
+export type LynxClassList = {
+  contains(name: string): boolean;
+  add(...names: string[]): void;
+  remove(...names: string[]): void;
+  toggle(name: string, force?: boolean): boolean;
+};
 
 /**
  * `classes`, a class string whose names are joined by single spaces and are
@@ -2279,6 +2301,96 @@ export class LynxElement implements BaseLynxElement {
    */
   get ownerDocument(): LynxGlobalDocument {
     return globalEvents().document;
+  }
+
+  /**
+   * The DOM's node type: a text node for raw text, an element otherwise.
+   * Angular's `animate.enter` and `animate.leave` check, in development
+   * builds, that they're on an element node, and threw for every Lynx
+   * element without it.
+   */
+  get nodeType(): number {
+    return this.tagName === 'raw-text' ? TEXT_NODE : ELEMENT_NODE;
+  }
+
+  /**
+   * The element's classes as a DOM element's `classList` has them, as far as
+   * code outside the renderer uses it: Angular's `animate.leave` asks
+   * whether an element still has the classes its `animate.enter` added
+   * before it takes them off.
+   */
+  get classList(): LynxClassList {
+    return {
+      // Native's list while the element doesn't know all of it (see
+      // #nativeClasses), as for an element a server render's snapshot made;
+      // nothing waits to reach native then.
+      contains: (name) =>
+        this.#nativeClasses === false
+          ? __GetClasses(this.element).includes(name)
+          : this.#classesListed
+            ? hasClassName(this.#classes, name)
+            : splitClasses(this.#classes).includes(name),
+      add: (...names) => {
+        for (const name of names) this.addClass(name);
+      },
+      remove: (...names) => {
+        for (const name of names) this.removeClass(name);
+      },
+      toggle: (name, force) => {
+        const on = force ?? !this.classList.contains(name);
+        if (on) this.addClass(name);
+        else this.removeClass(name);
+        return on;
+      },
+    };
+  }
+
+  /**
+   * @internal What the app's rules set a property Angular's `animate.enter`
+   * and `animate.leave` read to: undefined where none sets it, null where
+   * the runtime can't tell (see matchedAnimationTimingFor). The runtime's
+   * `getComputedStyle()` answers with it (see canvas/dom-globals.ts).
+   */
+  animationTiming(
+    property: (typeof ANIMATION_TIMING_PROPERTIES)[number],
+  ): string | null | undefined {
+    return matchedAnimationTimingFor(
+      property,
+      this.#ruleTokens(),
+      this.#animationAncestorTokens(),
+    );
+  }
+
+  /**
+   * The tokens of this element's ancestors, nearest first, as Lynx matches
+   * the rules that animate it: by the tree its CSS sees, anonymous `<text>`s
+   * included, which the build's selectors match through (see the build
+   * plugin's type-selectors.ts). An element a server render's snapshot made
+   * has no runtime parent, so its ancestors are read up the native tree, as
+   * a `<q>`'s are (see #quoteParent).
+   */
+  #animationAncestorTokens(): (index: number) => Set<string> | undefined {
+    const ancestors: Set<string>[] = [];
+    let next = this.#quoteParent();
+    return (index) => {
+      while (ancestors.length <= index && next) {
+        ancestors.push(next.#styleTokens());
+        next = next.#quoteParent();
+      }
+      return ancestors[index];
+    };
+  }
+
+  /**
+   * The Web Animations API's animations running on the element, which Lynx
+   * doesn't tell the main thread about: always none. Angular's
+   * `animate.enter` and `animate.leave` then read how long the element's
+   * CSS animations and transitions run from `getComputedStyle()` (see
+   * canvas/dom-globals.ts). An `animate()` handle isn't one of the Web
+   * Animations API's, which Angular would read as lasting no time.
+   */
+  getAnimations(): never[] {
+    return [];
   }
 
   setProperty(name: string, value: any): void {
@@ -7028,6 +7140,20 @@ export class LynxElement implements BaseLynxElement {
     if (event && typeof event === 'object') {
       addEventMethods(event);
       fillTargetValue(event);
+      // The DOM's fields of an animation's or transition's event, which
+      // Angular's `animate.enter` and `animate.leave` read (see
+      // animation-events.ts), on the element it ran on: on iOS and Android,
+      // the one whose uid the event's target has.
+      if (
+        ANIMATION_EVENT_NAMES.has(entry.eventName) ||
+        TRANSITION_EVENT_NAMES.has(entry.eventName)
+      ) {
+        const uid = (event.target as { uid?: unknown } | undefined)?.uid;
+        const origin =
+          (typeof uid === 'number' ? LynxElement.byUniqueId(uid) : undefined) ??
+          this;
+        animationEventOf(entry.eventName, event, origin);
+      }
     }
     // A listener of an element it went through first stopped it: on Lynx for
     // Web, which hands the next element on the path the same event and

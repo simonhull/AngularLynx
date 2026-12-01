@@ -1,6 +1,6 @@
 # Animations
 
-Three animation approaches are available in AngularLynx, each with different tradeoffs.
+Four animation approaches are available in AngularLynx, each with different tradeoffs.
 
 ## 1. CSS Transitions
 
@@ -134,6 +134,39 @@ animation.pause(); // pause
 animation.cancel(); // cancel and cleanup
 ```
 
+## 4. Angular's `animate.enter` and `animate.leave`
+
+For an element in an `@if`, `@for` or `@switch` that should animate as it appears and disappears. Written as on the web:
+
+```html
+@if (shown()) {
+<view class="card" animate.enter="card-enter" animate.leave="card-leave"></view>
+}
+```
+
+```css
+@keyframes card-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.card-enter {
+  animation: card-enter 300ms ease-out;
+}
+.card-leave {
+  opacity: 0;
+} /* with `transition: opacity 200ms` on .card */
+```
+
+- **The class form needs the timing in a plain rule.** Angular reads the element's `animation-*`/`transition-*` from `getComputedStyle()`, which Lynx's main thread lacks; the build indexes each rule's values and the runtime matches them to the element's classes. A timing from `var()`, inside `@media`/`@supports`, in a nested rule, behind `:not()`/an attribute/a sibling selector, or in an inline `style` reads as no animation: the enter class comes off a frame later and a leaving element goes at once. The build warns about each class written in a static `animate.enter="…"`/`animate.leave="…"` that hits this (or that two stylesheets time differently); it can't see a bound `[animate.enter]` or a library's templates, so a clean build doesn't vouch for those.
+- **The function form** `(animate.enter)="fn($event)"` / `(animate.leave)="fn($event)"` gets the element as `$event.target` (a Lynx element: use its `animate()`); a leaving element stays until `$event.animationComplete()` (or 4 s). On iOS and Android the leave function runs **twice** per removal (Angular runs leave animations on detach and again on destroy for a renderer with `destroyNode()`): call `animationComplete()` in each and keep it free of one-time side effects.
+- **`LynxTransition`/`LynxTransitionGroup`** still work and suit a timing set in the template (`[duration]`) or `(afterEnter)`/`(afterLeave)` per item.
+- **`provideAnimateEnterLeaveDisabled()`** turns them off for the app, as they were before (nothing added, nothing called, leaving elements removed at once). `TestBed` turns them off in unit tests unless `animationsEnabled: true`.
+- `@angular/animations` (`trigger()`, `state()`) is still not supported.
+
 ## Animatable Properties
 
 Both `transition` and `@keyframes` are restricted to this whitelist:
@@ -143,6 +176,8 @@ Both `transition` and `@keyframes` are restricted to this whitelist:
 Properties like `border-radius`, `font-size`, `letter-spacing` **cannot be animated**.
 
 ## Animation Events
+
+An unprefixed `(animationend)` or `(transitionend)` gets the same event with the DOM's `animationName`/`propertyName` too (from `params.animation_name`), and is `instanceof AnimationEvent`/`TransitionEvent` at runtime.
 
 ```html
 <view

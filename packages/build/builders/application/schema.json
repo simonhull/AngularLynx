@@ -69,6 +69,12 @@
       "default": false,
       "description": "Whether the main thread's script compiles the app's import()s, such as a lazy route's loadComponent: () => import('./x'), as static imports. The script is then smaller, because rspack can concatenate the modules a lazy route shares with the rest of the app (24 kB of the benchmark app's 625 kB). But each module an import() loads then runs when the app starts, as a static import does: its top-level code runs at launch even when the route is never shown, and an import cycle through the routes file, which the import() broke, can make a top-level read of an export a used-before-defined error. @defer blocks' imports stay lazy. Has no effect with experimental_isLazyBundle."
     },
+    "elementChecks": {
+      "type": "string",
+      "enum": ["warning", "error", "off"],
+      "default": "warning",
+      "description": "How the build reports Angular's unknown-element and unknown-property errors (NG8001, NG8002), such as a component used in a template but left out of the component's imports, or a mistyped input. warning prints them with their code frames and the build passes; error fails the build, as ng test does; off leaves them out. Lynx's elements, and the attributes LYNX_ELEMENTS declares for them, are never reported, so a component needn't import LYNX_ELEMENTS."
+    },
     "browser": {
       "type": "string",
       "description": "Angular: the app's entry point. Read by @blotch/rsbuild-plugin-angular-lynx and `ng test`, and rspeedy's `source.entry` unless lynx.config.ts sets one."
@@ -274,7 +280,8 @@
           "description": "Why the app adds images and videos to the photo library: iOS shows it the first time LynxPhotoLibrary saves, or someone taps Save Image in LynxShare's share sheet. Without it, the app has no photo library module, and Save Image's reason is \"Saves the images you choose to your photo library.\" Android 10 and later need no permission; Android 7 to 9 get the storage permissions, which LynxPhotoLibrary asks for on its first save."
         },
         "contacts": {
-          "type": "string"
+          "type": "string",
+          "description": "Why the app reads the address book with LynxContacts.getAll(): iOS shows it the first time the app asks (NSContactsUsageDescription), and Android declares READ_CONTACTS, which it asks for with its own message. LynxContacts.pick() needs no permission. Without it, the app has no module that reads the address book."
         },
         "localNetwork": {
           "type": "string",

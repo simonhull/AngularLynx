@@ -34,7 +34,7 @@ export default defineConfig({
 - Splits each entry into **main-thread** and **background-thread** bundles for Lynx's dual-thread model
 - Bundles component stylesheets and processes CSS
 - Runs Tailwind CSS 3 from a `tailwind.config.*`, and rewrites the CSS Tailwind CSS 4 writes (layers, `@property`, nesting, `oklch()` and `color-mix()`, logical properties, `translate`/`rotate`/`scale`) into CSS Lynx reads, for the device and the web preview alike. See [Tailwind CSS](https://angularlynx.js.org/guide/tailwindcss)
-- Leaves out Angular's unknown-element and unknown-property errors (NG8001, NG8002), so a component that uses Lynx elements (`<view>`, `<text>`, etc.) builds without importing `LYNX_ELEMENTS`
+- Builds a component that uses Lynx elements (`<view>`, `<text>`, etc.) without importing `LYNX_ELEMENTS`: Angular's unknown-element and unknown-property errors (NG8001, NG8002) for Lynx's elements, and the attributes `LYNX_ELEMENTS` declares for them, are left out. The rest, such as a component left out of `imports` or a mistyped input, are reported as warnings, or as errors or not at all with the `elementChecks` option (`'warning'`, `'error'` or `'off'`)
 - Enforces the build target's `budgets` with `ng build`'s units and messages: a warning is printed, an error fails the build
 - Applies the build target's `fileReplacements`, as Angular's builders do: both threads' bundles are built from each `with` file instead of its `replace` file, and a watch build rebuilds when it changes
 - Reloads the web preview (`/__web_preview`) when a rebuild finishes, as Angular's dev server reloads the browser. The `web` environment's `dev.liveReload: false` turns it off

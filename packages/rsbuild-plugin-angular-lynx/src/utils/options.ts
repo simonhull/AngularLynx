@@ -1,4 +1,5 @@
 import type { BackgroundTreeShaking } from '../background-tree-shaking.js';
+import type { ElementChecks } from '../element-checks.js';
 import type { IntlApi } from '../intl/apis.js';
 
 /** The frame rates Lynx's `preferredFps` page config takes. */
@@ -40,6 +41,18 @@ export type PluginAngularLynxOptions = {
    * in angular.json, which this replaces when set.
    */
   eagerImports?: boolean | undefined;
+  /**
+   * How the build reports Angular's unknown-element and unknown-property
+   * errors (NG8001, NG8002), such as a component used in a template but left
+   * out of the component's `imports`, or a mistyped input: `'warning'`, the
+   * default, prints them and the build passes; `'error'` fails the build, as
+   * `ng test` does; `'off'` leaves them out, as the build did before. A
+   * component needn't import LYNX_ELEMENTS: Lynx's elements, and the
+   * attributes their directives declare, are never reported. The same as
+   * the `elementChecks` build option in angular.json, which this replaces
+   * when set.
+   */
+  elementChecks?: ElementChecks | undefined;
   /**
    * Make `overflow: visible` the default for every element, as on the web.
    * With `false`, elements clip their children unless they set `overflow`,
@@ -223,6 +236,10 @@ export const normalizeOptions = (
     // eager-imports.ts); off unless one of them turns it on.
     //@ts-expect-error
     eagerImports: undefined,
+    // Undefined so angular.json's `elementChecks` build option decides (see
+    // element-checks.ts); 'warning' unless one of them says otherwise.
+    //@ts-expect-error
+    elementChecks: undefined,
     // True like React Lynx: on Android, Lynx uses real Views for accessibility
     // while TalkBack is on. The cost is that while it's off, Lynx draws the
     // page flat and UiAutomator-based test tools (Maestro, Appium) see no

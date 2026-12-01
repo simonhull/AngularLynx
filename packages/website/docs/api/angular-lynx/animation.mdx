@@ -1,6 +1,6 @@
 # Animation
 
-Animate an element from code with `animate()`, or animate content in and out with `<lynx-transition>` and `<lynx-transition-group>`. `import { LynxAnimation, LynxTransition, LynxTransitionGroup, afterFrame, type LynxAnimationOptions, type BaseLynxAnimation } from '@blotch/angular-lynx';`
+Animate an element from code with `animate()`, or animate content in and out with `<lynx-transition>` and `<lynx-transition-group>`. `import { LynxAnimation, LynxTransition, LynxTransitionGroup, afterFrame, provideAnimateEnterLeaveDisabled, type LynxAnimationOptions, type BaseLynxAnimation } from '@blotch/angular-lynx';`
 
 ## Usage
 
@@ -240,6 +240,14 @@ Start a transition that Core Animation runs (an element with `enable-new-animato
 ```typescript
 afterFrame(() => this.open.set(true));
 ```
+
+### `provideAnimateEnterLeaveDisabled()`
+
+```typescript
+function provideAnimateEnterLeaveDisabled(): EnvironmentProviders;
+```
+
+Turns Angular's `animate.enter` and `animate.leave` off for the app, as they were on iOS and Android before AngularLynx supported them: no class is added, no `(animate.enter)` or `(animate.leave)` function is called, and a leaving element is removed without waiting. Add it to the app's providers. See [Enter and leave transitions](/guide/animations/enter-leave#turn-them-off).
 
 ### `BaseLynxAnimation`
 

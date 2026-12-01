@@ -131,6 +131,10 @@ describe('declared inputs', () => {
     expect(inputsOf(Cls)).not.toContain('accessibility-trait');
   });
 
+  it("takes a scroll-view's scroll-event-throttle, which iOS and Android read", () => {
+    expect(inputsOf(LynxScrollView)).toContain('scroll-event-throttle');
+  });
+
   it('leaves list gaps to style, where Lynx reads them', () => {
     expect(inputsOf(LynxList)).not.toContain('list-main-axis-gap');
     expect(inputsOf(LynxList)).not.toContain('list-cross-axis-gap');

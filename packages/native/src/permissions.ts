@@ -88,6 +88,12 @@ export const PERMISSION_MAP: Record<
       { name: 'android.permission.WRITE_EXTERNAL_STORAGE', maxSdkVersion: 28 },
     ],
   },
+  // Reading the address book, for LynxContacts.getAll(). iOS asks with this
+  // reason the first time the app asks; Android asks at runtime. Picking a
+  // contact needs neither: the system's picker runs outside the app, and
+  // every app has it. The shells' module that reads is only in apps that
+  // ask for this: App Store Connect flags an app whose code uses
+  // CNContactStore without the reason.
   contacts: {
     ios: ['NSContactsUsageDescription'],
     android: ['android.permission.READ_CONTACTS'],

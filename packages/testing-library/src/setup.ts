@@ -31,6 +31,7 @@ import { installAudioRecorderModule } from './audio-recorder.js';
 import { installBarcodeScannerModule } from './barcode-scanner.js';
 import { installBluetoothModule } from './bluetooth.js';
 import { installCalendarModule } from './calendar.js';
+import { installContactsModule } from './contacts.js';
 import { installNfcModule } from './nfc.js';
 import { installPhotoLibraryModule } from './photo-library.js';
 import { installLinkingModule } from './linking.js';
@@ -159,6 +160,10 @@ const frameOnInstalledTimers = (threadGlobals: any): void => {
   // setRecordedAudio() steer and emitAudioLevel() meters (see
   // audio-recorder.ts).
   installAudioRecorderModule(threadGlobals);
+  // LynxContacts' picker and address book, which answerContactPicker()
+  // closes and addContact() and setContactsPermission() fill (see
+  // contacts.ts).
+  installContactsModule(threadGlobals);
   // LynxWifi's network and joins, which setWifiNetwork() and
   // queueWifiJoinResult() steer and wifiJoins() lists (see wifi.ts).
   installWifiModule(threadGlobals);

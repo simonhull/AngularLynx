@@ -1,5 +1,5 @@
 import { Directive } from '@angular/core';
-import { LynxElementBase } from './base';
+import { LynxElementBase, numberInput } from './base';
 
 /**
  * Scrollable single-child container.
@@ -17,6 +17,7 @@ import { LynxElementBase } from './base';
     'initial-scroll-to-index',
     'enable-nested-scroll',
     'experimental-android-enable-new-overflow',
+    { name: 'scroll-event-throttle', transform: numberInput },
   ],
 })
 export class LynxScrollView extends LynxElementBase {
@@ -60,4 +61,8 @@ export class LynxScrollView extends LynxElementBase {
    * Use the new overflow clipping implementation (Android, Lynx 4.2+, experimental). @default true
    */
   declare 'experimental-android-enable-new-overflow'?: boolean;
+  /**
+   * The least time between two `bindscroll` events, in ms (iOS, Android).
+   */
+  declare 'scroll-event-throttle'?: number;
 }

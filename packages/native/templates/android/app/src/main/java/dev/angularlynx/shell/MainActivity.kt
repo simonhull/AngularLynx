@@ -1,5 +1,6 @@
 package dev.angularlynx.shell
 
+import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -239,6 +240,27 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         // /angular-lynx:image-picker-camera
     }
 
+    // The contacts app's picker (see ContactPickerModule), and who to tell
+    // what was picked. Registered as the activity is created, as the Photo
+    // Picker's launcher is, and for the same reason. Every app keeps it:
+    // picking needs no permission.
+    private var contactPicked: ((Uri?) -> Unit)? = null
+    private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val done = contactPicked ?: return@registerForActivityResult
+        contactPicked = null
+        done(if (result.resultCode == Activity.RESULT_OK) result.data?.data else null)
+    }
+    private val contactPickerHost = object : ContactPickerModule.Host {
+        override fun pickContact(intent: Intent, done: (Uri?) -> Unit): Boolean {
+            if (contactPicked != null) return false
+            // Throws ActivityNotFoundException before anything is kept, so a
+            // phone without a contacts app can try again.
+            contactPicker.launch(intent)
+            contactPicked = done
+            return true
+        }
+    }
+
     // Android's permission prompt, which the modules that need a runtime
     // permission show through PermissionHost (PermissionRequests.kt), and who
     // to tell what the person chose. Registered as the activity is created,
@@ -432,6 +454,10 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
             // The photo picker behind LynxImagePicker (ImagePickerModule.kt), which
             // this activity launches.
             registerModule(ImagePickerModule.NAME, ImagePickerModule::class.java, imagePickerHost)
+            // The contacts app's picker behind LynxContacts.pick()
+            // (ContactPickerModule.kt), which this activity opens. It needs no
+            // permission, so every app has it.
+            registerModule(ContactPickerModule.NAME, ContactPickerModule::class.java, contactPickerHost)
             // The document picker behind LynxFilePicker (FilePickerModule.kt),
             // which this activity launches. Only an app with filePicker keeps
             // these lines and the module.
@@ -551,6 +577,13 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
             // and these lines.
             registerModule(GeolocationModule.NAME, GeolocationModule::class.java, permissionHost)
             // /angular-lynx:geolocation
+            // angular-lynx:contacts
+            // The address book behind LynxContacts.getAll() (ContactsModule.kt),
+            // which asks for READ_CONTACTS through this activity's prompt. An
+            // app whose angular.json doesn't set permissions.contacts is built
+            // without the module and these lines.
+            registerModule(ContactsModule.NAME, ContactsModule::class.java, permissionHost)
+            // /angular-lynx:contacts
             // <canvas>'s WebGL (WebGLModule.kt), which the runtime calls from
             // the main thread, where Angular runs: main-thread modules let
             // it get its answers synchronously, with lynx.module(name). Lynx

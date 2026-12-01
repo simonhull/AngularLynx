@@ -10,9 +10,11 @@
  *   })
  *   export class My {}
  *
- * The rsbuild plugin leaves out Angular's unknown-element and unknown-property
- * errors, so the build succeeds even without importing LYNX_ELEMENTS. These
- * stubs are purely for IDE ergonomics.
+ * The build accepts Lynx's elements and the attributes these directives
+ * declare in a component that doesn't import LYNX_ELEMENTS: the rsbuild plugin
+ * reads them from this package's type declarations and leaves out the
+ * unknown-element and unknown-property errors Angular reports for them (its
+ * element-checks.ts). `ng test` and the editor need the import.
  *
  * Implementation notes:
  * - These are @Directive, NOT @Component. Using @Component causes Angular to treat

@@ -226,6 +226,22 @@ describe('polyfills.js', () => {
       const document = {};
       expect(runInContext('document', realm({ document }))).toBe(document);
     });
+
+    // @angular/core turns animate.enter and animate.leave on only when this
+    // is a function as it loads (areAnimationSupported), and the runtime
+    // supplies the rest (see the runtime's animate-enter-leave.test.ts).
+    it("has the documentElement.getAnimations() Angular's animations look for", () => {
+      expect(
+        runInContext(
+          `({
+            type: typeof document.documentElement.getAnimations,
+            animations: document.documentElement.getAnimations(),
+            nodeType: document.nodeType,
+          })`,
+          realm(),
+        ),
+      ).toEqual({ type: 'function', animations: [], nodeType: undefined });
+    });
   });
 
   describe('window', () => {

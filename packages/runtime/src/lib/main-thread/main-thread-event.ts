@@ -38,6 +38,10 @@ const INPUTS = [
   'mainThreadCatchtouchmove',
   'mainThreadBindtouchend',
   'mainThreadCatchtouchend',
+  // The system takes a finger away (a scroll it starts, a notification): a
+  // script that tracks a drag ends it here as at touchend.
+  'mainThreadBindtouchcancel',
+  'mainThreadCatchtouchcancel',
   // A desktop browser never fires touch events, so on Lynx for Web a mouse
   // drag needs these. Native Lynx on a phone never fires them, and a mobile
   // browser only fires them after a tap, so binding both is safe.
@@ -115,6 +119,7 @@ const isMainThreadHandle = (h: MaybeHandle): h is MainThreadFnHandle =>
     '[mainThreadBindtouchstart],[mainThreadCatchtouchstart],' +
     '[mainThreadBindtouchmove],[mainThreadCatchtouchmove],' +
     '[mainThreadBindtouchend],[mainThreadCatchtouchend],' +
+    '[mainThreadBindtouchcancel],[mainThreadCatchtouchcancel],' +
     '[mainThreadBindmousedown],[mainThreadCatchmousedown],' +
     '[mainThreadBindmousemove],[mainThreadCatchmousemove],' +
     '[mainThreadBindmouseup],[mainThreadCatchmouseup],' +
@@ -131,6 +136,8 @@ const isMainThreadHandle = (h: MaybeHandle): h is MainThreadFnHandle =>
     'mainThreadCatchtouchmove',
     'mainThreadBindtouchend',
     'mainThreadCatchtouchend',
+    'mainThreadBindtouchcancel',
+    'mainThreadCatchtouchcancel',
     'mainThreadBindmousedown',
     'mainThreadCatchmousedown',
     'mainThreadBindmousemove',
@@ -160,6 +167,8 @@ export class LynxMainThreadEvent implements OnChanges, OnDestroy {
   mainThreadCatchtouchmove?: MaybeHandle;
   mainThreadBindtouchend?: MaybeHandle;
   mainThreadCatchtouchend?: MaybeHandle;
+  mainThreadBindtouchcancel?: MaybeHandle;
+  mainThreadCatchtouchcancel?: MaybeHandle;
   mainThreadBindmousedown?: MaybeHandle;
   mainThreadCatchmousedown?: MaybeHandle;
   mainThreadBindmousemove?: MaybeHandle;

@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementRef } from '../types/lynx';
 import { LynxElement } from './lynx-element';
+import { resetStyleIndex } from './text-flow';
 
 type FakeEl = {
   id: number;
@@ -261,5 +262,88 @@ describe('LynxElement classes', () => {
         ' ',
       ),
     );
+  });
+
+  // Angular's animate.leave asks it of an element (see animate-enter-leave.test.ts).
+  describe('classList', () => {
+    it('tells which classes the element has', () => {
+      const el = view();
+      el.addScopeClass('_ngcontent-x');
+      el.addClass('a');
+      expect(el.classList.contains('a')).toBe(true);
+      expect(el.classList.contains('_ngcontent-x')).toBe(true);
+      expect(el.classList.contains('b')).toBe(false);
+      expect(el.classList.contains('_ngcontent')).toBe(false);
+    });
+
+    it('reads a class string that is not a plain list of names', () => {
+      const el = view();
+      el.setAttribute('class', 'a  b');
+      expect(el.classList.contains('b')).toBe(true);
+      expect(el.classList.contains('c')).toBe(false);
+    });
+
+    it("reads native's classes while the element doesn't know them", () => {
+      // A wrapper for a native element the element tree made, as for a
+      // server render's snapshot: native has classes the wrapper never set.
+      const native = makeEl();
+      native.classes = ['fade', 'card'];
+      const el = new LynxElement(native as unknown as ElementRef);
+      el.tagName = 'view';
+      expect(el.classList.contains('fade')).toBe(true);
+      expect(el.classList.toggle('fade')).toBe(false);
+      expect(native.classes).toEqual(['card']);
+    });
+
+    it('adds, removes and toggles classes as addClass and removeClass do', () => {
+      const el = view();
+      const native = el.element as unknown as FakeEl;
+      el.classList.add('a', 'b');
+      el.classList.remove('a');
+      expect(native.classes).toEqual(['b']);
+      expect(el.classList.toggle('c')).toBe(true);
+      expect(el.classList.toggle('b')).toBe(false);
+      expect(el.classList.toggle('c', true)).toBe(true);
+      expect(el.classList.toggle('d', false)).toBe(false);
+      expect(native.classes).toEqual(['c']);
+    });
+  });
+
+  it('is an element node, and raw text a text node', () => {
+    const el = view();
+    expect(el.nodeType).toBe(1);
+    el.tagName = 'raw-text';
+    expect(el.nodeType).toBe(3);
+  });
+
+  it('has no Web Animations API animations', () => {
+    expect(view().getAnimations()).toEqual([]);
+  });
+
+  // A server render's snapshot gives its elements native parents but no
+  // runtime ones (see LynxHydrateDocument), and Lynx matches `.card > .fade`
+  // by the native tree.
+  it('reads an animation timing that requires an ancestor from the native tree', () => {
+    (globalThis as Record<string, unknown>)['__angularLynxStyleIndex'] = {
+      rules: [],
+      animations: [[['fade'], [['>', ['card']]], 1, '300ms', 2000, 0, 0]],
+    };
+    resetStyleIndex();
+    try {
+      const card = view();
+      card.addClass('card');
+      const fade = view();
+      fade.addClass('fade');
+      const g = globalThis as Record<string, (...args: unknown[]) => void>;
+      g['__AppendElement']!(card.element, fade.element);
+      expect(fade.animationTiming('animation-duration')).toBe('300ms');
+      // And once the runtime knows the parent, from it.
+      const other = view();
+      other.appendChild(fade);
+      expect(fade.animationTiming('animation-duration')).toBeUndefined();
+    } finally {
+      delete (globalThis as Record<string, unknown>)['__angularLynxStyleIndex'];
+      resetStyleIndex();
+    }
   });
 });

@@ -85,6 +85,8 @@ describe('LynxMainThreadEvent', () => {
     ['mainThreadCatchtouchmove', 'catchtouchmove'],
     ['mainThreadBindtouchend', 'bindtouchend'],
     ['mainThreadCatchtouchend', 'catchtouchend'],
+    ['mainThreadBindtouchcancel', 'bindtouchcancel'],
+    ['mainThreadCatchtouchcancel', 'catchtouchcancel'],
     ['mainThreadBindmousedown', 'bindmousedown'],
     ['mainThreadCatchmousedown', 'catchmousedown'],
     ['mainThreadBindmousemove', 'bindmousemove'],

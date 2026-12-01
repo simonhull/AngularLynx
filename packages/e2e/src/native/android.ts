@@ -1,9 +1,17 @@
-// cspell:words keyevent libserval
+// cspell:words Hillsborough keyevent libserval sourceid syncadapter
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { run, runAllowFailure, start, step, stop } from '../process.ts';
+import {
+  check,
+  run,
+  runAllowFailure,
+  type RunResult,
+  start,
+  step,
+  stop,
+} from '../process.ts';
 import { HTTP_DATA } from '../static-server.ts';
 import { watchAnrDialogs } from './anr-dialogs.ts';
 import { EXPLORER, getExplorer } from './explorer.ts';
@@ -55,14 +63,19 @@ export const runOnAndroidEmulator = async ({
   // shows the location prompt the Wi-Fi and geolocation modules share. The
   // app's own build declares both (the harness asks for
   // permissions.location); revoking one that isn't granted does nothing.
+  // The contacts permission is revoked for the same reason: contacts.yaml
+  // picks a whole contact before getAll() asks for it, and checks that the
+  // picker alone gives only the name.
   if (host.kind === 'shell') {
     for (const permission of [
       'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.READ_CONTACTS',
     ]) {
       await adb(['shell', 'pm', 'revoke', appId, permission]);
     }
   }
+  await addSampleContact(adb);
   // The emulator's library is empty. MediaProvider indexes a file pushed to
   // shared storage when it's written; the broadcast covers older Androids.
   const photo = '/sdcard/Pictures/angular-lynx-e2e.jpg';
@@ -168,6 +181,105 @@ export const runOnAndroidEmulator = async ({
     failures.push(`The app logged JavaScript errors:\n${jsErrors.join('\n')}`);
   }
   return failures;
+};
+
+/**
+ * Marks the contact {@link addSampleContact} adds, so a local run on the same
+ * emulator replaces it rather than adding a second Kate Bell.
+ */
+const SAMPLE_CONTACT_SOURCE = 'angular-lynx-e2e';
+
+/**
+ * Adds the iOS Simulator's sample contact Kate Bell, with her two numbers, an
+ * email and an address, to the emulator's address book, which starts empty,
+ * for contacts.yaml to pick. A local contact (no account), as one added on
+ * the phone is. The shell user may write contacts through the provider once
+ * the emulator's user is unlocked, as CI's always is.
+ */
+const addSampleContact = async (
+  adb: (args: string[]) => Promise<RunResult>,
+) => {
+  const rawContacts = 'content://com.android.contacts/raw_contacts';
+  const findId = async () =>
+    /_id=(\d+)/.exec(
+      (
+        await adb([
+          'shell',
+          'content',
+          'query',
+          '--uri',
+          rawContacts,
+          '--projection',
+          '_id',
+          '--where',
+          `"sourceid='${SAMPLE_CONTACT_SOURCE}'"`,
+        ])
+      ).output,
+    )?.[1];
+  // An earlier run's contact is replaced rather than kept, since a run
+  // stopped between the inserts below leaves one without all its rows. As
+  // a sync adapter, the delete removes the rows rather than marking them
+  // deleted, so the replacement is the only Kate Bell.
+  await adb([
+    'shell',
+    'content',
+    'delete',
+    '--uri',
+    `"${rawContacts}?caller_is_syncadapter=true"`,
+    '--where',
+    `"sourceid='${SAMPLE_CONTACT_SOURCE}'"`,
+  ]);
+  await adb([
+    'shell',
+    'content',
+    'insert',
+    '--uri',
+    rawContacts,
+    '--bind',
+    'account_type:n:',
+    '--bind',
+    'account_name:n:',
+    '--bind',
+    `sourceid:s:${SAMPLE_CONTACT_SOURCE}`,
+  ]);
+  const id = await findId();
+  check(id !== undefined, "The emulator didn't keep the sample contact.");
+  // Each row is the contact's name, a number, an email or an address, as
+  // `mimetype` says; `data2` is its type (2 is mobile, 3 work, 2 home).
+  // The quotes keep the spaces for the emulator's shell, which adb hands
+  // the command to as one line.
+  const rows = [
+    [
+      'vnd.android.cursor.item/name',
+      "'Kate Bell'",
+      'data2:s:Kate',
+      'data3:s:Bell',
+    ],
+    ['vnd.android.cursor.item/phone_v2', "'(555) 564-8583'", 'data2:i:2'],
+    ['vnd.android.cursor.item/phone_v2', "'(415) 555-3695'", 'data2:i:3'],
+    ['vnd.android.cursor.item/email_v2', 'kate-bell@mac.com', 'data2:i:2'],
+    [
+      'vnd.android.cursor.item/postal-address_v2',
+      "'165 Davis Street, Hillsborough, CA 94010'",
+      'data2:i:2',
+    ],
+  ];
+  for (const [mimetype, value, ...more] of rows) {
+    await adb([
+      'shell',
+      'content',
+      'insert',
+      '--uri',
+      'content://com.android.contacts/data',
+      '--bind',
+      `raw_contact_id:i:${id}`,
+      '--bind',
+      `mimetype:s:${mimetype}`,
+      '--bind',
+      `data1:s:${value}`,
+      ...more.flatMap((bind) => ['--bind', bind]),
+    ]);
+  }
 };
 
 /**

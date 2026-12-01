@@ -27,6 +27,7 @@ import {
   ANDROID_NFC_SOURCE,
   ANDROID_IMAGE_PICKER_CAMERA_MARKED,
   ANDROID_AUDIO_RECORDER_SOURCE,
+  ANDROID_CONTACTS_SOURCE,
   ANDROID_WIFI_SOURCE,
   ANDROID_GEOLOCATION_SOURCE,
   ANDROID_MOTION_SOURCE,
@@ -994,6 +995,47 @@ describe('androidGenerator', () => {
     expect(kept).toContain('// angular-lynx:canvas');
   });
 
+  it('keeps the contacts reading module and its registration only in an app with permissions.contacts, and the picker in every app', () => {
+    const module = path.join(dir, ANDROID_CONTACTS_SOURCE);
+    const picker = path.join(
+      dir,
+      'app/src/main/java/dev/angularlynx/shell/ContactPickerModule.kt',
+    );
+    const activity = path.join(
+      dir,
+      'app/src/main/java/dev/angularlynx/shell/MainActivity.kt',
+    );
+    const generate = (options: object) => {
+      rmSync(dir, { recursive: true, force: true });
+      cpSync(path.join(TEMPLATES_DIR, 'android'), dir, { recursive: true });
+      const resolved = app(options);
+      androidGenerator.configure(dir, resolved, dir);
+      androidGenerator.leaveOut(dir, { canvas: true, webgl: true }, resolved);
+    };
+
+    generate({ permissions: { contacts: 'Finds your friends' } });
+    expect(existsSync(module)).toBe(true);
+    expect(readFileSync(activity, 'utf8')).toContain(
+      'registerModule(ContactsModule.NAME, ContactsModule::class.java, permissionHost)',
+    );
+    expect(
+      readFileSync(path.join(dir, 'app/src/main/AndroidManifest.xml'), 'utf8'),
+    ).toContain('android.permission.READ_CONTACTS');
+
+    generate({});
+    expect(existsSync(module)).toBe(false);
+    expect(existsSync(picker)).toBe(true);
+    const kept = readFileSync(activity, 'utf8');
+    expect(kept).not.toContain('ContactsModule');
+    expect(kept).not.toContain('angular-lynx:contacts');
+    expect(kept).toContain(
+      'registerModule(ContactPickerModule.NAME, ContactPickerModule::class.java, contactPickerHost)',
+    );
+    expect(
+      readFileSync(path.join(dir, 'app/src/main/AndroidManifest.xml'), 'utf8'),
+    ).not.toContain('READ_CONTACTS');
+  });
+
   it("writes the shortcuts' resources, which the launcher activity points Android to", () => {
     const xml = path.join(dir, 'app/src/main/res/xml/shortcuts.xml');
     const strings = path.join(dir, 'app/src/main/res/values/shortcuts.xml');
@@ -1042,7 +1084,9 @@ describe('androidGenerator', () => {
     expect(kotlin).toContain('fun showChildren(container: ViewGroup)');
     expect(kotlin).toContain('fun returnChildren()');
     expect(kotlin).toContain('HostedTouchEventDispatcher(host.lynxContext)');
-    expect(kotlin).toContain('dispatcher.onTouchEvent(ev, host)');
+    expect(kotlin).toContain(
+      'dispatchOnPage(ev) { dispatcher.onTouchEvent(ev, host) }',
+    );
     expect(kotlin).toContain('host.layoutChildren()');
     expect(kotlin).toContain('override fun handleLayout()');
     const back = kotlin.slice(kotlin.indexOf('fun returnChildren()'));
@@ -1173,6 +1217,70 @@ describe('androidGenerator', () => {
     expect(frame).toContain(
       'if (!handled && action == MotionEvent.ACTION_DOWN) dispatcher.endTouch()',
     );
+  });
+
+  it("gives a hosted child's touches their places on the page and in the child", () => {
+    androidGenerator.configure(dir, app(), dir);
+    // The frame's coordinates are the element's own, but Lynx sends the
+    // event's as pageX and pageY, and takes the target's place on the page
+    // away from them for x and y: pageX was measured from the element, and x
+    // was off by the element's place. The frame maps the event onto the page
+    // as Lynx measures it, and the element hit-tests with the touch mapped
+    // back to the frame meanwhile, so the touch still reaches the right child.
+    const kotlin = readFileSync(
+      path.join(
+        dir,
+        'app/src/main/java/dev/angularlynx/shell/HostElementUI.kt',
+      ),
+      'utf8',
+    );
+    const onPage = kotlin.slice(
+      kotlin.indexOf('private inline fun <T> dispatchOnPage('),
+    );
+    const body = onPage.slice(0, onPage.indexOf('\n        }\n'));
+    expect(body).toContain('if (!toPage.invert(toFrame)) return block()');
+    expect(body).toContain('host.pageToFrame = toFrame');
+    expect(body).toContain('ev.transform(toPage)');
+    // Mapped back, even if the dispatch throws: the views in the frame get
+    // the event next, in the frame's coordinates.
+    expect(body).toMatch(
+      /\} finally \{\s*ev\.transform\(toFrame\)\s*host\.pageToFrame = null/,
+    );
+    // Measured through the views, as Lynx measures a target's place for x
+    // and y, so taking a child's away leaves the touch's place in the child.
+    // From the frame, not the element: Lynx puts an element's transform on
+    // its view, which moves it inside the frame, and the element's place
+    // counted that twice. The whole matrix, not just the frame's place: in a
+    // container that scales the frame, the child's place is in the page's
+    // units.
+    const toPage = kotlin.slice(kotlin.indexOf('private fun frameToPage()'));
+    for (const point of [
+      'PointF(0f, 0f)',
+      'PointF(1f, 0f)',
+      'PointF(0f, 1f)',
+    ]) {
+      expect(toPage).toContain(
+        `ViewHelper.convertPointFromViewToAnother(this, page, ${point})`,
+      );
+    }
+    expect(kotlin).not.toContain('convertRectFromUIToRootUI');
+    expect(kotlin).not.toContain('ev.offsetLocation(');
+    expect(kotlin).toContain(
+      'dispatchOnPage(ev) { dispatcher.blockNativeEvent(ev) }',
+    );
+    // It measures the slide from where the DOWN it was given went down.
+    expect(kotlin).toContain(
+      'dispatchOnPage(ev) { dispatcher.consumeSlideEvent(ev) }',
+    );
+    // Only while the frame dispatches: the page's dispatcher hit-tests the
+    // element from its parent, in the element's own coordinates.
+    expect(kotlin).toContain(
+      'override fun hitTest(x: Float, y: Float, ignoreUserInteraction: Boolean): EventTarget',
+    );
+    expect(kotlin).toContain(
+      'val toFrame = pageToFrame ?: return super.hitTest(x, y, ignoreUserInteraction)',
+    );
+    expect(kotlin).toContain('toFrame.mapPoints(point)');
   });
 
   it("leaves Lynx's INFO lines out of a release build's Android log", () => {
@@ -1355,6 +1463,7 @@ describe('androidGenerator.leaveOut', () => {
       nfc: 'Reads cards',
       savePhotos: 'Save',
       microphone: 'Records voice notes',
+      contacts: 'Finds your friends',
       location: 'Shows shops near you',
     },
     filePicker: true,
