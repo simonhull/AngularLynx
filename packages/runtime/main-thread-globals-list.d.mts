@@ -6,6 +6,8 @@ export declare const WEB_GLOBAL_MEMBERS: Readonly<
 >;
 /** The main thread's stand-ins for the browser. */
 export declare const STAND_IN_GLOBALS: readonly string[];
+/** The DOM's and the canvas's classes the main thread has as stand-ins. */
+export declare const STAND_IN_CLASSES: readonly string[];
 /** What each object stand-in has. */
 export declare const STAND_IN_MEMBERS: Readonly<
   Record<'document' | 'navigator' | 'location' | 'history', readonly string[]>

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { REPO_ROOT } from '../../../release/src/packages.ts';
+import { STAND_IN_GLOBALS } from '../../../runtime/main-thread-globals-list.mjs';
 
 /**
  * The declaration file a library extending `tsconfig.shared.json` is typed
@@ -20,29 +21,13 @@ export const MAIN_THREAD_GLOBALS_FILE = path.join(
  * `getComputedStyle()` answers with empty values), so shared code shouldn't
  * count on them. The canvas's classes come into an app whose code names
  * them, as the globals page does.
+ *
+ * The runtime's list, which `ng test`'s `strictGlobals` mode reads too, so
+ * what the phone is checked against and what the tests allow are one list.
+ * Its STAND_IN_CLASSES (`Node`, `Element`, the canvas's element and WebGL
+ * classes) aren't on the globals page.
  */
-export const STAND_IN_GLOBALS: readonly string[] = [
-  'window',
-  'self',
-  'document',
-  'navigator',
-  'location',
-  'history',
-  'addEventListener',
-  'removeEventListener',
-  'dispatchEvent',
-  'innerWidth',
-  'innerHeight',
-  'devicePixelRatio',
-  'getComputedStyle',
-  'ResizeObserver',
-  'IntersectionObserver',
-  'XMLHttpRequest',
-  'Image',
-  'ImageData',
-  'createImageBitmap',
-  'OffscreenCanvas',
-];
+export { STAND_IN_GLOBALS };
 
 /**
  * A top-level `declare var`, `declare function` (once per overload) or

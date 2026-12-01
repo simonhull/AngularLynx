@@ -4,6 +4,7 @@ import {
   ANGULAR_GLOBALS,
   ECMASCRIPT_GLOBALS,
   LYNX_GLOBALS,
+  STAND_IN_CLASSES,
   STAND_IN_GLOBALS,
   STAND_IN_MEMBERS,
   WEB_GLOBALS,
@@ -44,7 +45,7 @@ describe('main-thread-globals-list', () => {
   });
 
   it("lists every WebGL class the runtime's canvas installs", () => {
-    expect(STAND_IN_GLOBALS).toEqual(
+    expect(STAND_IN_CLASSES).toEqual(
       expect.arrayContaining([...WEBGL_OBJECT_NAMES]),
     );
   });
@@ -53,6 +54,7 @@ describe('main-thread-globals-list', () => {
     const names = [
       ...WEB_GLOBALS,
       ...STAND_IN_GLOBALS,
+      ...STAND_IN_CLASSES,
       ...ECMASCRIPT_GLOBALS,
       ...LYNX_GLOBALS,
       ...ANGULAR_GLOBALS,

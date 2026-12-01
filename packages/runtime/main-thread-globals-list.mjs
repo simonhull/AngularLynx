@@ -83,8 +83,12 @@ export const WEB_GLOBAL_MEMBERS = Object.freeze({
  * three.js need. They exist, but they aren't the browser's: `document` and
  * the others are small objects (see STAND_IN_MEMBERS), `window` and `self`
  * are `globalThis`, `getComputedStyle()` answers with empty values. The
- * canvas's classes (`HTMLCanvasElement`, `Image`, the WebGL classes) come into
- * an app's bundle when a file names them or a template has a `<canvas>`.
+ * canvas's (`Image` to `OffscreenCanvas`) come into an app's bundle when a
+ * file names them or a template has a `<canvas>`.
+ *
+ * The E2E harness's globals page checks each of these with `typeof` on iOS
+ * and Android, and fails when the phone's list differs from this one and
+ * WEB_GLOBALS (packages/e2e/native/globals.yaml).
  */
 export const STAND_IN_GLOBALS = Object.freeze([
   // The build plugin's polyfills.js, the first module of the main thread's
@@ -95,30 +99,43 @@ export const STAND_IN_GLOBALS = Object.freeze([
   'navigator',
   'location',
   'history',
-  'Node',
-  'Element',
   'addEventListener',
   'removeEventListener',
   'dispatchEvent',
   'innerWidth',
   'innerHeight',
+  'devicePixelRatio',
   'getComputedStyle',
   'ResizeObserver',
   'IntersectionObserver',
   'XMLHttpRequest',
   // canvas/dom-globals.ts and canvas/enable-canvas.ts.
-  'devicePixelRatio',
+  'Image',
+  'ImageData',
+  'createImageBitmap',
+  'OffscreenCanvas',
+]);
+
+/**
+ * The DOM's and the canvas's classes the main thread has as stand-ins, which
+ * main-thread-globals.d.ts leaves out too: `Node`, whose constants Angular's
+ * i18n reads, `Element`, which Angular's `@defer` checks with `instanceof`,
+ * and the element, image and WebGL classes the canvas installs for three.js.
+ * The canvas's come into an app's bundle as STAND_IN_GLOBALS' do.
+ *
+ * Read from the build plugin's polyfills.js and the runtime's polyfills.ts
+ * and canvas, not from a phone: the globals page doesn't check these.
+ */
+export const STAND_IN_CLASSES = Object.freeze([
+  'Node',
+  'Element',
   'ProgressEvent',
   'HTMLElement',
   'HTMLCanvasElement',
   'HTMLVideoElement',
   'HTMLImageElement',
-  'Image',
-  'ImageData',
   'ImageBitmap',
   'ImageBitmapRenderingContext',
-  'createImageBitmap',
-  'OffscreenCanvas',
   'WebGL2RenderingContext',
   'WebGLRenderingContext',
   'WebGLBuffer',
@@ -292,6 +309,7 @@ export const ANGULAR_GLOBALS = Object.freeze([
 const ALL = new Set([
   ...WEB_GLOBALS,
   ...STAND_IN_GLOBALS,
+  ...STAND_IN_CLASSES,
   ...ECMASCRIPT_GLOBALS,
   ...LYNX_GLOBALS,
   ...ANGULAR_GLOBALS,

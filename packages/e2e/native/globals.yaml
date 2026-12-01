@@ -1,7 +1,8 @@
 # Layer 6: the main thread has exactly the globals
 # @blotch/angular-lynx/main-thread-globals.d.ts declares, and the stand-ins
 # for the browser it leaves out on purpose (STAND_IN_GLOBALS in
-# src/native/main-thread-globals.ts). The globals page (fixtures/globals.ts)
+# packages/runtime/main-thread-globals-list.mjs, which `ng test`'s
+# strictGlobals mode reads too). The globals page (fixtures/globals.ts)
 # runs `typeof` on each global a library might name and lists those the
 # phone has. The harness reads the declaration file with TypeScript's parser
 # and passes the list the page must show as MAIN_THREAD_GLOBALS, so the flow
