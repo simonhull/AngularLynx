@@ -322,6 +322,16 @@ export const androidGenerator: PlatformGenerator = {
         replaceMarker(readFileSync(paths, 'utf8'), 'image-picker-camera', ''),
       );
     }
+    // As on iOS, an app whose code never calls crypto.getRandomValues()
+    // leaves its module out, with the lines in MainActivity that register it
+    // (`// angular-lynx:secure-random`).
+    if (!features.secureRandom) {
+      removeTemplateFiles(dir, [ANDROID_CRYPTO_SOURCE]);
+      removeMarkedLines(
+        path.join(dir, SHELL_SOURCES, 'MainActivity.kt'),
+        'secure-random',
+      );
+    }
     leaveOutCanvas(dir, features);
   },
   bundleDir: (dir) => path.join(dir, 'app/src/main/assets'),
@@ -425,6 +435,12 @@ const ANDROID_STORE_REVIEW_MARKED = [
 
 /** The module behind `LynxMotion`, which only `motion` keeps. */
 export const ANDROID_MOTION_SOURCE = `${SHELL_SOURCES}/MotionModule.kt`;
+
+/**
+ * The module behind `crypto.getRandomValues()`, which only an app that calls
+ * it keeps (NativeFeatures' `secureRandom`).
+ */
+export const ANDROID_CRYPTO_SOURCE = `${SHELL_SOURCES}/CryptoModule.kt`;
 
 /**
  * The shell's biometrics module, `AngularLynxBiometrics` (LynxBiometrics, and

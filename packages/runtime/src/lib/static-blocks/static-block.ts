@@ -1,3 +1,7 @@
+import {
+  attributeSelectorClasses,
+  attributeSelectorsOf,
+} from '../lynx-element/attribute-selectors';
 import { templateAttributeValue } from '../lynx-elements/base';
 import { getPageId } from '../lynx-document/page-ref';
 import type { ElementRef } from '../types/lynx';
@@ -96,17 +100,30 @@ const prepare = (
     }
     const [tag, classes, style, names, children] = node;
     const attributes: unknown[] = [];
+    // The classes that stand for the attribute selectors its attributes
+    // match, which LynxElement.setAttribute would give it (see
+    // attribute-selectors.ts).
+    let selected = '';
     for (let i = 0; i < names.length; i += 2) {
       // `flatten="false"` is false, as Angular's static attribute is when the
       // renderer sets it (see LynxRenderer.setAttribute).
-      attributes.push(
-        names[i],
-        templateAttributeValue(names[i]!, names[i + 1]),
-      );
+      const value = templateAttributeValue(names[i]!, names[i + 1]);
+      attributes.push(names[i], value);
+      const entries = attributeSelectorsOf(names[i]!);
+      if (entries !== undefined) {
+        for (const name of attributeSelectorClasses(entries, value)) {
+          selected = selected ? `${selected} ${name}` : name;
+        }
+      }
     }
+    const own = selected
+      ? classes
+        ? `${classes} ${selected}`
+        : selected
+      : classes;
     // An Emulated component's elements all have its `_ngcontent-` class (see
     // EmulatedLynxRenderer.createElement), so its scoped CSS matches them.
-    const all = scope ? (classes ? `${classes} ${scope}` : scope) : classes;
+    const all = scope ? (own ? `${own} ${scope}` : scope) : own;
     const inText =
       parent === 0 ? rootIsText : steps[parent - 1]!.tag === 'text';
     if (tag === 'text' && foldsText(children, inText)) {

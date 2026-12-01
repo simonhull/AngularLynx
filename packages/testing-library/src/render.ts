@@ -20,6 +20,7 @@ import {
   type ComponentMirror,
   type ComponentRef,
   type EnvironmentProviders,
+  importProvidersFrom,
   type InputSignalWithTransform,
   type Provider,
   inputBinding,
@@ -28,7 +29,9 @@ import {
   signal,
   type Type,
 } from '@angular/core';
-import { createApplication } from '@angular/platform-browser';
+import { getTestBed } from '@angular/core/testing';
+import { BrowserModule, createApplication } from '@angular/platform-browser';
+import { BrowserTestingModule } from '@angular/platform-browser/testing';
 import {
   type BoundFunctions,
   type Queries,
@@ -39,9 +42,12 @@ import {
   ɵenableBlob,
   ɵenableCanvas,
   ɵenableCanvas2D,
+  ɵenableEventTarget,
   ɵenableFetch,
+  ɵenableGetRandomValues,
   ɵenableIntersectionObserver,
   ɵenableReadableStream,
+  ɵenableStructuredClone,
   ɵenableTextDecoder,
   ɵenableTextEncoder,
   ɵenableXMLHttpRequest,
@@ -51,13 +57,14 @@ import { type BoundLynxQueries, type LynxQueries, queries } from './queries.js';
 
 // An app's build gives its main thread fetch, XMLHttpRequest,
 // IntersectionObserver, TextEncoder, TextDecoder, ReadableStream, Blob, the
-// canvas and its 2D context only where a module names them (the build
-// plugin's on-demand.ts). Tests
+// canvas and its 2D context, crypto.getRandomValues, structuredClone and
+// EventTarget only where a module names them (the build plugin's
+// on-demand.ts). Tests
 // aren't built by the plugin, so they get them all, as the runtime gave every
 // app before: a component that observes its elements, or one with
 // `@defer (on viewport)`, renders as it does in the app. Each keeps the
-// environment's own where it has one (jsdom's XMLHttpRequest, Node's fetch
-// and Blob).
+// environment's own where it has one (jsdom's XMLHttpRequest, Node's fetch,
+// Blob, crypto, structuredClone and EventTarget).
 ɵenableFetch();
 ɵenableXMLHttpRequest();
 ɵenableIntersectionObserver();
@@ -67,6 +74,9 @@ import { type BoundLynxQueries, type LynxQueries, queries } from './queries.js';
 ɵenableBlob();
 ɵenableCanvas();
 ɵenableCanvas2D();
+ɵenableGetRandomValues();
+ɵenableStructuredClone();
+ɵenableEventTarget();
 
 /**
  * The value an input takes from a test: what a signal input or model accepts
@@ -94,6 +104,11 @@ export type RenderInputs<C = unknown> = {
 } & Record<string, unknown>;
 
 export type RenderOptions<Q extends Queries = LynxQueries, C = unknown> = {
+  /**
+   * Providers for this render's app, after the ones every render() has: the
+   * test environment's (under `ng test`, angular.json's `providersFile`). A
+   * provider here overrides one of those for the same token.
+   */
   providers?: (Provider | EnvironmentProviders)[];
   /**
    * Custom query helpers to merge with the library's queries (see queries.ts).
@@ -211,6 +226,65 @@ export type RenderResult<Q extends Queries = LynxQueries, C = unknown> = {
   componentRef: ComponentRef<C>;
 } & BoundLynxQueries &
   BoundFunctions<Q>;
+
+type EnvironmentProvider = Provider | EnvironmentProviders;
+
+/**
+ * The providers importProvidersFrom() collects from `sources`, in its order.
+ * It keeps each provider a module declares as the same object, and returns
+ * them in `ɵproviders`, the list Angular's own injector reads.
+ */
+const collectProviders = (sources: unknown[]): EnvironmentProvider[] =>
+  (
+    importProvidersFrom(sources as Type<unknown>[]) as unknown as {
+      ɵproviders: EnvironmentProvider[];
+    }
+  ).ɵproviders;
+
+let browserProviders: Set<EnvironmentProvider> | undefined;
+
+/**
+ * The providers BrowserTestingModule and the BrowserModule it imports
+ * declare, which render() leaves out of the environment's: BrowserModule's
+ * DOM renderer and ErrorHandler would replace Lynx's. Collected once, since
+ * they're the same objects each time.
+ */
+const browserModuleProviders = (): Set<EnvironmentProvider> =>
+  (browserProviders ??= new Set(
+    collectProviders([BrowserTestingModule, BrowserModule]),
+  ));
+
+/**
+ * The providers of TestBed's test environment, other than the browser's, as
+ * TestBed gives every TestBed test.
+ *
+ * `ng test` puts angular.json's `providersFile` there: Angular's unit-test
+ * builder declares the file's providers in an NgModule and passes it to
+ * `initTestEnvironment()` next to BrowserTestingModule. render() bootstraps an
+ * app of its own rather than TestBed's, so without this a spec rendered with
+ * none of them, and had to repeat the app's `provideIcons()` (#1055).
+ *
+ * Angular collects the environment's modules in one pass, as for TestBed, so
+ * the order, `forRoot()` providers, `forwardRef()`s and modules imported
+ * twice come out as there. Then the browser modules' providers come out,
+ * wherever they were imported: directly, as the builder passes it, or
+ * through another module, as the older BrowserDynamicTestingModule does.
+ * Their module classes stay registered, which is harmless: constructing them
+ * does nothing without their providers.
+ *
+ * Read at each render(), since a spec can reset the environment or set up
+ * another.
+ */
+const testEnvironmentProviders = (): EnvironmentProvider[] => {
+  // null until initTestEnvironment(), as under plain Vitest without a setup
+  // that calls it.
+  const ngModule = getTestBed().ngModule as unknown;
+  if (!ngModule) return [];
+  const browser = browserModuleProviders();
+  return collectProviders([ngModule]).filter(
+    (provider) => !browser.has(provider),
+  );
+};
 
 let currentAppRef: ApplicationRef | null = null;
 
@@ -351,6 +425,9 @@ export const render = async <Q extends Queries = LynxQueries, C = unknown>(
     providers: [
       provideZonelessChangeDetection(),
       provideRenderer(),
+      // After render()'s own, as an app's config follows them, and ahead of
+      // the spec's, so a spec can override one.
+      ...testEnvironmentProviders(),
       ...(options.providers ?? []),
     ],
   });

@@ -60,7 +60,11 @@ Other DOM names, such as `(mousedown)`, `(keydown)` or `(submit)`, never run, an
 </view>
 ```
 
-An element can have as many handlers for an event as you like, as on the web: here `routerLink` navigates and `track()` runs too, in the order Angular added them. Lynx itself keeps one handler per event on an element, so AngularLynx registers one that runs them all, [main-thread scripts](/guide/main-thread/) included. If any of them uses `catch`, the event stops at the element once they've all run. That one handler has one phase: a `capture-` listener beside a bubbling one, or beside a main-thread script, runs as the event bubbles, after the element's children have handled it.
+An element can have as many handlers for an event as you like, as on the web. Here `routerLink` navigates and `track()` runs too, in the order Angular added them.
+
+- **Lynx keeps one handler per event on an element.** So AngularLynx registers one that runs them all, [main-thread scripts](/guide/main-thread/) included.
+- **One `catch` stops the event for all of them.** If any of them uses `catch`, the event stops at the element once they've all run.
+- **That one handler has one phase.** A `capture-` listener beside a bubbling one, or beside a main-thread script, runs as the event bubbles. That's after the element's children have handled it.
 
 ## Stop an event from bubbling
 
@@ -74,9 +78,21 @@ An element can have as many handlers for an event as you like, as on the web: he
 </view>
 ```
 
-**`$event.stopPropagation()` works as on the web for a tap, a touch event and the other events Lynx sends.** The element's other handlers all run, and the event propagates no further: no ancestor's handler runs after it, and a bubbling `document:` or `window:` listener doesn't hear it. Listeners that ran before it, an ancestor's `capture-` handler or a capturing `document:` one, have heard it already, and a capturing `document:` listener that calls it keeps the event from the elements. `$event.stopImmediatePropagation()` also skips the element's handlers that come after it. Call them while the handler runs, not after an `await`. On these events `preventDefault()` does nothing, since Lynx has no default action to prevent.
+**`$event.stopPropagation()` works as on the web** for a tap, a touch event and the other events Lynx sends.
 
-**Pointer events are the exception on iOS and Android.** Lynx has no pointer events, so each element with a `(pointerdown)` or another pointer listener makes its own from its own touches, and so do `document:` and `window:`. Their `stopPropagation()` therefore reaches no other listener's pointer event: a child's doesn't keep its parent's pointer listener, or a `document:` or `window:` one, from hearing the pointer, and a capturing `document:` pointer listener's doesn't keep it from the elements. To stop a touch from reaching other elements, stop its touch event or tap instead. `stopImmediatePropagation()` still skips the element's own later pointer listeners, and `preventDefault()` sets `defaultPrevented`, with nothing to prevent. In the web preview, pointer listeners get the browser's own pointer events, whose `stopPropagation()` and `preventDefault()` work as in a browser.
+- **The element's other handlers all run,** and the event propagates no further. No ancestor's handler runs after it, and a bubbling `document:` or `window:` listener doesn't hear it.
+- **Listeners that ran before it have heard it already.** Those are an ancestor's `capture-` handler or a capturing `document:` one. A capturing `document:` listener that calls it keeps the event from the elements.
+- **`$event.stopImmediatePropagation()`** also skips the element's handlers that come after it.
+- **Call them while the handler runs,** not after an `await`.
+- **`preventDefault()` does nothing** on these events, since Lynx has no default action to prevent.
+
+**Pointer events are the exception on iOS and Android.** Lynx has no pointer events. So each element with a `(pointerdown)` or another pointer listener makes its own from its own touches, and so do `document:` and `window:`.
+
+- **Their `stopPropagation()` reaches no other listener's pointer event.** A child's doesn't keep its parent's pointer listener, or a `document:` or `window:` one, from hearing the pointer. A capturing `document:` pointer listener's doesn't keep it from the elements.
+- **To stop a touch from reaching other elements,** stop its touch event or tap instead.
+- **`stopImmediatePropagation()` still skips** the element's own later pointer listeners.
+- **`preventDefault()` sets `defaultPrevented`,** with nothing to prevent.
+- **In the web preview,** pointer listeners get the browser's own pointer events. Their `stopPropagation()` and `preventDefault()` work as in a browser.
 
 Lynx also has its own way, in the event's name. The prefix decides how the event travels:
 
@@ -98,7 +114,7 @@ Lynx also has its own way, in the event's name. The prefix decides how the event
 
 - **`catch` stops every time, without code.** The prefix alone stops the event, so `(catchtap)="noop()"` with an empty method is a common pattern for a panel over a backdrop. `stopPropagation()` decides as the handler runs, so it can stop some taps and not others.
 - **`catch` leaves `document:` and `window:` listeners hearing it,** on the next timer, so a click-outside listener still sees a tap inside a panel. `stopPropagation()` hides the event from their bubbling listeners, as a browser does.
-- **Both stop it natively,** so a handler Lynx runs for an ancestor, such as a [main-thread script](/guide/main-thread/), doesn't run either. On iOS and Android, Lynx skips the other elements' handlers when one returns its stop result, which AngularLynx returns for a handler that called `stopPropagation()`. In the [web preview](/guide/glossary#web-preview), AngularLynx skips them itself.
+- **Both stop it natively,** so a handler Lynx runs for an ancestor, such as a [main-thread script](/guide/main-thread/), doesn't run either. On iOS and Android, Lynx skips the other elements' handlers when one returns its stop result. AngularLynx returns that result for a handler that called `stopPropagation()`. In the [web preview](/guide/glossary#web-preview), AngularLynx skips them itself.
 
 ## Read the event object
 

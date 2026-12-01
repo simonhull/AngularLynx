@@ -390,6 +390,13 @@ test('a tap opens a link in a new tab', async ({ page, context }) => {
   await tab.close();
   await expect(page.getByText('Sheet: closed')).toBeVisible();
 
+  // A browser has no Settings page for the app, so openAppSettings() rejects
+  // with unavailable, and opens no tab either (issue #1054).
+  const tabs = context.pages().length;
+  await page.getByText('Settings: tap', { exact: true }).click();
+  await expect(page.getByText('Settings: unavailable')).toBeVisible();
+  expect(context.pages()).toHaveLength(tabs);
+
   expect(errors, 'the app logged errors while running').toEqual([]);
 });
 

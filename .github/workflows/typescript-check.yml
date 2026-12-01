@@ -1,0 +1,80 @@
+name: TypeScript check
+
+# Runs packages/runtime/src/tsconfig-shared.test.ts with the newest
+# TypeScript compilers, typescript@latest and typescript@next, under both
+# resolutions the sharing-code guide supports. tsconfig.shared.json names
+# TypeScript's sub-libraries one by one, and a library that extends it
+# breaks as soon as a TypeScript release renames or merges one, so this
+# finds that the day the release is published, not when someone reports it.
+#
+# The repository's own TypeScript reads the test's files and runs vitest:
+# SHARED_TSC points only the type checks at the compiler under test, which
+# they run as `tsc -p`. A scheduled run that fails opens an issue, or
+# comments on the one already open, as e2e.yml's report-nightly does.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/typescript-check.yml
+      - packages/runtime/tsconfig.shared.json
+      - packages/runtime/main-thread-globals.d.ts
+      - packages/runtime/src/tsconfig-shared.test.ts
+      - packages/runtime/test-fixtures/shared-library/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preset:
+    name: typescript@${{ matrix.typescript }}, ${{ matrix.resolution }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        typescript: [latest, next]
+        resolution: [bundler, node16]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # Outside the workspace, so the repository's own TypeScript stays.
+      - run: npm install --prefix "$RUNNER_TEMP/typescript" --no-save --no-audit --no-fund "typescript@${{ matrix.typescript }}"
+      - run: node "$RUNNER_TEMP/typescript/node_modules/typescript/bin/tsc" --version
+      - working-directory: packages/runtime
+        env:
+          SHARED_TSC: ${{ runner.temp }}/typescript/node_modules/typescript/bin/tsc
+          SHARED_MODULE_RESOLUTION: ${{ matrix.resolution }}
+        run: npx vitest run src/tsconfig-shared.test.ts
+
+  report:
+    needs: [preset]
+    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="TypeScript check failed"
+          gh label create typescript-check --color B60205 --description "Daily TypeScript check failures" 2>/dev/null || true
+          existing=$(gh issue list --label typescript-check --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          body="The daily check of tsconfig.shared.json against typescript@latest and typescript@next failed: $RUN_URL
+
+          A new TypeScript release may have renamed or merged one of the sub-libraries the preset's lib names, or changed a type main-thread-globals.d.ts mirrors."
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --title "$title" --label typescript-check --body "$body"
+          fi

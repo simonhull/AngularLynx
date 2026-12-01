@@ -54,7 +54,11 @@ class LynxMainThreadEvent {
 }
 ```
 
-Each input takes a handle from [`mainThreadFn()`](/api/main-thread/main-thread-fn), or a function with the `'main thread'` directive. Any other function works too, such as a class method: the directive registers it on the main thread, and releases it when the input changes or the element is destroyed. A method passed this way has no `this`, so use an arrow function property if the handler needs one. Set an input to `null` or `undefined` to remove its handler.
+Each input takes a handle from [`mainThreadFn()`](/api/main-thread/main-thread-fn), or a function with the `'main thread'` directive.
+
+- **Any other function works too,** such as a class method. The directive registers it on the main thread, and releases it when the input changes or the element is destroyed.
+- **A method passed this way has no `this`.** Use an arrow function property if the handler needs one.
+- **Set an input to `null` or `undefined`** to remove its handler.
 
 `Bind` inputs let the event bubble to ancestors. `Catch` inputs stop it at this element.
 
@@ -82,7 +86,8 @@ In the handler, `event.target` and `event.currentTarget` are [`MainThread.Elemen
 - **The web preview fires mouse events, not touch events.** A desktop browser never fires touch events, so bind the `mouse*` inputs too for a drag that works there. Phones fire touch events, plus a `mousedown` and `mouseup` after a tap.
 - **A handler doesn't run change detection.** Change the element directly, through `event.currentTarget`.
 - **Each input takes one handler.** Binding a new one replaces the old one, and `null` removes it.
-- **A script runs beside the element's other listeners for its event.** A `(bindtap)` next to a `[mainThreadBindtap]` runs too, in the order Angular added them, and so does a listener added later, such as an `IntersectionObserver`'s. A `Catch` input stops the event at the element after all of them have run.
+- **A script runs beside the element's other listeners for its event.** A `(bindtap)` next to a `[mainThreadBindtap]` runs too, in the order Angular added them. So does a listener added later, such as an `IntersectionObserver`'s.
+- **A `Catch` input stops the event at the element** after all of them have run.
 
 ## Types
 

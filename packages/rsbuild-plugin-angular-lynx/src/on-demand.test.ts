@@ -253,6 +253,34 @@ export const m = 'Not a Blob';`;
     expect(enableOnDemand(prose, '/app/src/m.ts')).toBe(prose);
   });
 
+  it('gives structuredClone and EventTarget to a module that names each', () => {
+    for (const [code, enable] of [
+      [
+        `export const copy = (v) => structuredClone(v);`,
+        'ɵenableStructuredClone',
+      ],
+      [`export class Store extends EventTarget {}`, 'ɵenableEventTarget'],
+      [`export const t = new EventTarget();`, 'ɵenableEventTarget'],
+    ] as const) {
+      expect(enableOnDemand(code, '/app/src/x.ts')).toBe(calls(enable) + code);
+    }
+  });
+
+  it('gives getRandomValues to a module that names it', () => {
+    for (const code of [
+      `export const id = () => crypto.getRandomValues(new Uint8Array(16));`,
+      // A library's own reference, as nanoid and uuid keep one.
+      `export const random = globalThis.crypto && crypto.getRandomValues.bind(crypto);`,
+    ]) {
+      expect(enableOnDemand(code, '/app/src/x.ts')).toBe(
+        calls('ɵenableGetRandomValues') + code,
+      );
+    }
+    // crypto alone, or randomUUID, isn't getRandomValues.
+    const uuid = `export const id = () => crypto.randomUUID();`;
+    expect(enableOnDemand(uuid, '/app/src/id.ts')).toBe(uuid);
+  });
+
   it('gives the 2D context to a module that asks for it by its quoted name', () => {
     for (const code of [
       `export const draw = (c) => c.getContext('2d');`,
@@ -583,6 +611,8 @@ describe('the globals Angular’s packages name', () => {
         'ɵɵdeferPrefetchOnViewport',
       ],
       '@angular/localize/_localize-chunk.mjs': ['TextEncoder'],
+      // TestBed, which only tests load, and they run where there's one.
+      '@angular/core/testing.mjs': ['EventTarget'],
     });
   });
 

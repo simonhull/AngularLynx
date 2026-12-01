@@ -1,4 +1,12 @@
-import { Injectable, type Signal, signal } from '@angular/core';
+import {
+  effect,
+  inject,
+  Injectable,
+  type Signal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { LynxAppState } from '../app-state/app-state';
 import { callOnBackground } from '../background-call';
 import { bytesToBase64 } from '../network/base64';
 import { download, pageWindow } from '../share/share';
@@ -214,6 +222,9 @@ const UNAVAILABLE =
  *
  * ```typescript
  * const photos = inject(LynxPhotoLibrary);
+ * // Shows an "Open Settings" button (LynxLinking.openAppSettings()). Computed
+ * // from addPermission, so it goes once the person allows the library there.
+ * const askForSettings = computed(() => photos.addPermission() === 'denied');
  *
  * canvas.toBlob(async (blob) => {
  *   if (!blob) return;
@@ -222,8 +233,7 @@ const UNAVAILABLE =
  *     this.saved.set(true);
  *   } catch (error) {
  *     if (error instanceof PhotoLibraryError && error.code === 'permission-denied') {
- *       // Only Settings can change a 'denied'; an 'undetermined' asks again.
- *       if (photos.addPermission() === 'denied') this.askForSettings.set(true);
+ *       // A 'denied' shows askForSettings' button; an 'undetermined' asks again.
  *       return;
  *     }
  *     throw error;
@@ -237,13 +247,25 @@ export class LynxPhotoLibrary {
 
   /**
    * Whether the app may add to the photo library, read from the phone when
-   * the service is first injected and again after each {@link save}. Use it
-   * to show a "Turn on in Settings" hint once the person has said no, rather
-   * than a button that can only fail. Saving never needs it checked first:
-   * `save()` asks when the answer is `undetermined`.
+   * the service is first injected, after each {@link save}, and each time
+   * the app comes back to the front, since the person can change it in
+   * Settings meanwhile. Use it to show a "Turn on in Settings" hint once the
+   * person has said no, rather than a button that can only fail. Saving
+   * never needs it checked first: `save()` asks when the answer is
+   * `undetermined`.
    */
   readonly addPermission: Signal<PhotoLibraryPermission> =
     this.#permission.asReadonly();
+  /**
+   * Counts the answers a save brought, so a read that started before one
+   * can't put an older permission back.
+   */
+  #saves = 0;
+  /**
+   * Counts the reads started, so of two reads that overlap, such as the
+   * first one and one as the app comes back, only the newer one lands.
+   */
+  #reads = 0;
 
   constructor() {
     if (pageWindow()) {
@@ -251,11 +273,39 @@ export class LynxPhotoLibrary {
       this.#permission.set('granted');
       return;
     }
-    // A failed read leaves the signal as it was; save() reports it.
-    void this.#call('permission', []).then(
-      (result) => this.#update(result),
-      () => this.#permission.set('unsupported'),
-    );
+    void this.#read(true);
+    // The person can allow the library in Settings, where an app sends them
+    // with LynxLinking.openAppSettings(), and the phone doesn't say so, so
+    // it's read again when the app comes back.
+    const appState = inject(LynxAppState);
+    let wasActive = untracked(appState.active);
+    effect(() => {
+      const active = appState.active();
+      if (active && !wasActive) untracked(() => void this.#read());
+      wasActive = active;
+    });
+  }
+
+  /**
+   * Reads the permission from the phone, without asking.
+   */
+  async #read(first = false): Promise<void> {
+    const saves = this.#saves;
+    const read = ++this.#reads;
+    let result: NativeResult | undefined;
+    let missing = false;
+    try {
+      result = await this.#call('permission', []);
+    } catch {
+      missing = true;
+    }
+    if (read !== this.#reads || saves !== this.#saves) return;
+    // No module is `unsupported`, which only the first read can find: one
+    // that fails as the app comes back leaves what the app knows. An answer
+    // without a permission it knows leaves the signal as it was, and save()
+    // reports what's wrong.
+    if (!missing) this.#update(result);
+    else if (first) this.#permission.set('unsupported');
   }
 
   /**
@@ -299,6 +349,10 @@ export class LynxPhotoLibrary {
     } catch {
       this.#permission.set('unsupported');
       throw new PhotoLibraryError('unavailable', UNAVAILABLE);
+    }
+    // Only an answer that says the permission outdates a read still going.
+    if (PERMISSIONS.includes(result?.permission as PhotoLibraryPermission)) {
+      this.#saves++;
     }
     this.#update(result);
     if (typeof result?.id === 'string' && result.error === undefined) {

@@ -1,6 +1,21 @@
+// @vitest-environment jsdom
 import '@angular/compiler';
-import { Injector } from '@angular/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import {
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from '@angular/platform-browser/testing';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { LynxAppState } from '../app-state/app-state';
 import { base64ToBytes } from '../network/base64';
 import {
   LynxPhotoLibrary,
@@ -12,8 +27,37 @@ type NativeResult = Record<string, unknown>;
 type Done = (result: NativeResult) => void;
 type NativeRequest = { base64: string; name: string; type: string };
 
-const createLibrary = () =>
-  Injector.create({ providers: [LynxPhotoLibrary] }).get(LynxPhotoLibrary);
+/** Whether the app is in front, as LynxAppState says. */
+const active = signal(true);
+
+/**
+ * The service from TestBed, since it reads LynxAppState in an effect. The
+ * effects run once, so it's listening for the app's returns before a test
+ * moves it.
+ */
+const createLibrary = () => {
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      { provide: LynxAppState, useValue: { active } },
+    ],
+  });
+  const library = TestBed.inject(LynxPhotoLibrary);
+  TestBed.tick();
+  return library;
+};
+
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+beforeEach(() => {
+  active.set(true);
+});
+
+afterEach(() => {
+  TestBed.resetTestingModule();
+});
 
 /**
  * Stands in for the shells' AngularLynxPhotoLibrary module, as the
@@ -71,6 +115,119 @@ describe('LynxPhotoLibrary', () => {
       expect(permission).toHaveBeenCalledTimes(1);
     });
 
+    it('reads the permission again when the app comes back to the front, as a grant in Settings sends nothing', async () => {
+      const { permission } = stubModule('denied');
+      const library = createLibrary();
+      await vi.waitFor(() => expect(library.addPermission()).toBe('denied'));
+
+      permission.mockImplementation((callback: Done) =>
+        callback({ permission: 'granted' }),
+      );
+      active.set(false);
+      TestBed.tick();
+      // Not while the app is away.
+      expect(permission).toHaveBeenCalledTimes(1);
+
+      active.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(library.addPermission()).toBe('granted'));
+      expect(permission).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps a save's answer that came while a read on return was waiting", async () => {
+      const { permission, save, finish } = stubModule('undetermined');
+      const library = createLibrary();
+      await vi.waitFor(() => expect(permission).toHaveBeenCalledTimes(1));
+      let answer: Done | undefined;
+      permission.mockImplementation((callback: Done) => {
+        answer = callback;
+      });
+
+      active.set(false);
+      TestBed.tick();
+      active.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      const saved = library.save({ blob: jpeg() });
+      await vi.waitFor(() => expect(save).toHaveBeenCalled());
+      finish({ id: 'photo-1', permission: 'granted' });
+      await saved;
+      answer!({ permission: 'undetermined' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(library.addPermission()).toBe('granted');
+    });
+
+    it.each([
+      ['the older', [0, 1]],
+      ['the newer', [1, 0]],
+    ])(
+      'keeps the newer of two reads that overlap, when %s answers first',
+      async (_first, order) => {
+        const { permission } = stubModule();
+        const answers: Done[] = [];
+        permission.mockImplementation((callback: Done) => {
+          answers.push(callback);
+        });
+        // The first read is still waiting as the app comes back.
+        const library = createLibrary();
+        active.set(false);
+        TestBed.tick();
+        active.set(true);
+        TestBed.tick();
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+
+        const permissions = ['denied', 'granted'];
+        for (const read of order)
+          answers[read]!({ permission: permissions[read] });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(library.addPermission()).toBe('granted');
+      },
+    );
+
+    it("lets a read land past a save whose answer doesn't say the permission", async () => {
+      const { permission, save, finish } = stubModule('denied');
+      const library = createLibrary();
+      await vi.waitFor(() => expect(library.addPermission()).toBe('denied'));
+      let answer: Done | undefined;
+      permission.mockImplementation((callback: Done) => {
+        answer = callback;
+      });
+
+      active.set(false);
+      TestBed.tick();
+      active.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      const saved = library.save({ blob: jpeg() });
+      await vi.waitFor(() => expect(save).toHaveBeenCalled());
+      finish({ error: 'failed' });
+      await rejection(saved);
+      answer!({ permission: 'granted' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(library.addPermission()).toBe('granted');
+    });
+
+    it('keeps the permission it knows when a read on return fails', async () => {
+      const { permission } = stubModule('denied');
+      const library = createLibrary();
+      await vi.waitFor(() => expect(library.addPermission()).toBe('denied'));
+      permission.mockImplementation(() => {
+        throw new Error('the call did not go through');
+      });
+
+      active.set(false);
+      TestBed.tick();
+      active.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(permission).toHaveBeenCalledTimes(2));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(library.addPermission()).toBe('denied');
+    });
+
     it('sends the file as base64 with its name and type, and resolves its ID', async () => {
       const { save, request, finish } = stubModule();
       const library = createLibrary();
@@ -105,6 +262,7 @@ describe('LynxPhotoLibrary', () => {
       expect(request().name).toMatch(/^Photo-\d+\.jpg$/);
 
       vi.unstubAllGlobals();
+      TestBed.resetTestingModule();
       const video = stubModule();
       void createLibrary().save({ blob: jpeg('video/mp4') });
       await vi.waitFor(() => expect(video.save).toHaveBeenCalled());

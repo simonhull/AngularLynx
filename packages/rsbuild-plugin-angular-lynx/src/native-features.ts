@@ -34,14 +34,23 @@ export const NATIVE_FEATURES_FILE = '.angular-lynx-native.json';
  * that needs ANGLE: an app that draws only in 2D (a chart, a signature pad,
  * an image editor) leaves the context and ANGLE out and keeps the rest
  * (issue #847). It's true only with `canvas`.
+ *
+ * `secureRandom` is whether the app calls `crypto.getRandomValues()`, which
+ * the shells' `AngularLynxCrypto` module answers: an app that doesn't is
+ * built without the module.
  */
 export type NativeFeatures = {
   readonly canvas: boolean;
   readonly webgl: boolean;
+  readonly secureRandom: boolean;
 };
 
-/** What every module that can draw in 3D asks for, and a build can't tell. */
-const EVERYTHING: NativeFeatures = { canvas: true, webgl: true };
+/** What a build that can't tell what the app uses asks for. */
+const EVERYTHING: NativeFeatures = {
+  canvas: true,
+  webgl: true,
+  secureRandom: true,
+};
 
 /**
  * The names that make a module a canvas's user, as an identifier or as a
@@ -216,6 +225,44 @@ export const webglNamed = (code: string, filename: string): boolean => {
   return namesAny(parse(code, filename), WEBGL_NAMES);
 };
 
+/**
+ * The names that make a module a user of `crypto.getRandomValues()`, as an
+ * identifier or a string of only the name: the method, as on-demand.ts
+ * reads it (`crypto.getRandomValues(…)`, a library's
+ * `crypto.getRandomValues.bind(crypto)`), and the runtime's enable function,
+ * which an app calls where it builds the name at run time.
+ */
+const SECURE_RANDOM_NAMES: ReadonlySet<string> = new Set([
+  'getRandomValues',
+  'ɵenableGetRandomValues',
+]);
+
+const QUOTED_SECURE_RANDOM_NAMES: readonly RegExp[] = [
+  ...SECURE_RANDOM_NAMES,
+].map(quotedName);
+
+/**
+ * Whether a main-thread module can call `crypto.getRandomValues()`: it names
+ * one of SECURE_RANDOM_NAMES as an identifier or a string, as the runtime's
+ * method comes where it does (on-demand.ts). AngularLynx's own packages
+ * don't count.
+ *
+ * @param code - The module's code.
+ * @param filename - The module's path.
+ */
+export const secureRandomNamed = (code: string, filename: string): boolean => {
+  if (isAngularLynxPackageModule(filename)) return false;
+  // As in canvasNamed(): only a module whose text can spell a name is parsed.
+  if (
+    ![...SECURE_RANDOM_NAMES].some((name) => code.includes(name)) &&
+    !QUOTED_SECURE_RANDOM_NAMES.some((pattern) => pattern.test(code)) &&
+    !ESCAPE.test(code)
+  ) {
+    return false;
+  }
+  return namesAny(parse(code, filename), SECURE_RANDOM_NAMES);
+};
+
 /** A JavaScript or TypeScript module, which the main thread's transform sees. */
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 
@@ -246,16 +293,20 @@ export const createNativeFeaturesCollector = (): NativeFeaturesCollector => {
       drawing.set(path.normalize(file), {
         canvas: webgl || canvasNamed(code, file),
         webgl,
+        secureRandom: secureRandomNamed(code, file),
       });
     },
     featuresOf(files) {
       let canvas = false;
+      let webgl = false;
+      let secureRandom = false;
       for (const file of files) {
         const features = drawing.get(path.normalize(file));
-        if (features?.webgl) return EVERYTHING;
         canvas ||= features?.canvas ?? false;
+        webgl ||= features?.webgl ?? false;
+        secureRandom ||= features?.secureRandom ?? false;
       }
-      return { canvas, webgl: false };
+      return { canvas, webgl, secureRandom };
     },
   };
 };

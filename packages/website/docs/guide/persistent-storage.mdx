@@ -80,16 +80,18 @@ export class SessionStore {
 | **Web**     | The page's `localStorage` | The page's `localStorage`: browsers have no store for secrets                   |
 
 - **iOS keeps Keychain items when the app is deleted.** Someone who deletes the app and installs it again is still signed in. To start them signed out, keep a flag in `LynxLocalStorage`, which deleting the app empties, and call `LynxSecureStorage.clear()` when it's missing.
-- **Secure values stay on the phone.** They're readable once the phone has been unlocked after it starts, and don't move to a new one: iOS restores them from a backup only to the same phone, and Android leaves them out of its backups.
-- **On the web,** keys start with `angular-lynx:` or `angular-lynx-secure:`, so `clear()` leaves the page's own keys alone. Secure values aren't encrypted there: like web sign-in libraries, which keep their tokens in `localStorage` or IndexedDB too, it relies on the browser keeping each site's storage to itself.
+- **Secure values stay on the phone.** They're readable once the phone has been unlocked after it starts. They don't move to a new phone: iOS restores them from a backup only to the same phone, and Android leaves them out of its backups.
+- **On the web,** keys start with `angular-lynx:` or `angular-lynx-secure:`, so `clear()` leaves the page's own keys alone. Secure values aren't encrypted there. It relies on the browser keeping each site's storage to itself, like web sign-in libraries, which keep their tokens in `localStorage` or IndexedDB too.
 
 :::info Lynx Explorer and tests
-Lynx Explorer has no storage for your app, so there both services keep values in memory: every method works, but the values are gone when the app closes. Unit tests do the same. Try storage that lasts on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps#develop-in-the-real-app-with-ng-serve). To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#keep-data-after-the-app-closes).
+Lynx Explorer has no storage for your app, so there both services keep values in memory. Every method works, but the values are gone when the app closes. Unit tests do the same.
+
+Try storage that lasts on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps/devices). To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#keep-data-after-the-app-closes).
 :::
 
 ## Keep a Firebase sign-in
 
-Firebase Auth keeps who's signed in through a persistence. A browser's are `localStorage` and IndexedDB, which Lynx doesn't have, so without one of your own Firebase can only keep the session in memory, and people sign in again every time they open the app.
+Firebase Auth keeps who's signed in through a **persistence**. A browser's are `localStorage` and IndexedDB, which Lynx doesn't have. Without one of your own, Firebase can only keep the session in memory, and people sign in again every time they open the app.
 
 Firebase's React Native persistence, `getReactNativePersistence()`, is only exported to React Native builds, so a Lynx build can't import it. This class does what it does, over `LynxSecureStorage`:
 

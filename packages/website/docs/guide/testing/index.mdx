@@ -69,6 +69,23 @@ const { getByText } = await render(Greeting, {
 
 [Testing patterns](./patterns#fake-native-apis) uses this to fake native APIs.
 
+Providers every spec needs, such as the app's `provideIcons()`, go in the file the test target names as `providersFile`. `ng test` gives them to every `render()`, as to every `TestBed` test, and a spec's own `providers` override them:
+
+```json title="angular.json"
+"test": {
+  "builder": "@blotch/angular-lynx-build:unit-test",
+  "options": {
+    "providersFile": "src/test-providers.ts"
+  }
+}
+```
+
+```typescript title="src/test-providers.ts"
+import { provideAppIcons } from './app/icons';
+
+export default [provideAppIcons()];
+```
+
 ## Query what rendered
 
 Use `getBy*` when the element must exist, and `queryBy*` when it may be absent:
@@ -114,7 +131,7 @@ it('favorites the item', async () => {
 });
 ```
 
-- **`getByRole`** reads `accessibility-traits`: `button`, `link`, `image` as `img`, `header` as `heading`. The [API reference](/api/testing-library/#byrole) has the full list.
+- **`getByRole`** reads `accessibility-traits`: `button`, `link`, `image` as `img`, `header` as `heading`. The [API reference](/api/testing-library/queries#byrole) has the full list.
 - **`name`** is the `accessibility-label`, or a `<text>`'s own text.
 - **Screen readers must reach the element.** A `<view>` needs `accessibility-element="true"`, so the test fails when people using a screen reader couldn't find the button.
 - **`getByAccessibilityLabel`** finds any element by its `accessibility-label`.
@@ -132,7 +149,7 @@ The [API reference](/api/testing-library/) lists every option and type.
 
 ## Strict globals
 
-jsdom runs in Node, where every browser and Node global exists. Code that calls `structuredClone()`, reads `localStorage` or `navigator.language`, or makes a `FormData` passes its tests and then fails on a phone, because Lynx's main thread, where your app's code runs, has none of them. Turn on `strictGlobals` and those tests fail too:
+jsdom runs in Node, where every browser and Node global exists. Code that reads `localStorage` or `navigator.language`, calls `console.assert()`, or makes a `FormData` passes its tests and then fails on a phone, because Lynx's main thread, where your app's code runs, has none of them. Turn on `strictGlobals` and those tests fail too:
 
 ```json title="angular.json"
 "test": {
@@ -146,18 +163,18 @@ jsdom runs in Node, where every browser and Node global exists. Code that calls 
 Or for one run: `ng test --strict-globals`. A test whose code reads a global the main thread lacks fails, and its error says which and where:
 
 ```text
-FAIL  src/app/todo-copy.test.ts > copies a todo
-TypeError: structuredClone is not a function
+FAIL  src/app/todo-form.test.ts > makes a form of a todo
+TypeError: FormData is not a constructor
 
 strictGlobals: this test's code read globals that Lynx's main thread doesn't have:
-  - structuredClone, read at src/app/todo-copy.ts:7:51
+  - FormData, read at src/app/todo-form.ts:8:16
 Each reads as `undefined` here. On the phone, code that needs one fails.
 See https://angularlynx.js.org/guide/testing/#strict-globals
 ```
 
 - **What's held to it.** Your app's own code, the libraries in your workspace, and the packages your `package.json` lists in `dependencies`, which ship to the phone with it.
-- **What isn't.** Angular, AngularLynx, Vitest, jsdom and Testing Library, which use jsdom to render your tests, and the tests themselves: `*.spec.ts` and `*.test.ts` files, and files in a `testing`, `test`, `tests`, `test-utils`, `__tests__` or `__mocks__` folder. A spec can still use `document` or `structuredClone()`.
-- **A global the main thread lacks reads as `undefined`,** as `globalThis.structuredClone` does on the phone, so a feature check such as `typeof structuredClone === 'function'` keeps working.
+- **What isn't.** Angular, AngularLynx, Vitest, jsdom and Testing Library, which use jsdom to render your tests, and the tests themselves: `*.spec.ts` and `*.test.ts` files, and files in a `testing`, `test`, `tests`, `test-utils`, `__tests__` or `__mocks__` folder. A spec can still use `document` or `FormData`.
+- **A global the main thread lacks reads as `undefined`,** as `globalThis.FormData` does on the phone, so a feature check such as `typeof FormData === 'function'` keeps working.
 - **The stand-ins have only their members.** `document`, `navigator`, `location` and `history` exist on the main thread, but as small objects: `document.createElement('div')` and `navigator.language` read as `undefined`. `window` and `self` are `globalThis` there, so `window.localStorage` reads as `undefined` too.
 - **`Intl`** counts as there when the build's [`intl` option](/guide/i18n/intl) lists any of its APIs. strictGlobals doesn't check which.
 - **The list** is the one [Share code with an Angular web app](/guide/sharing-code#what-the-library-can-use) gives, checked on iOS and Android.

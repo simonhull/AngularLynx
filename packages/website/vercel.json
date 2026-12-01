@@ -157,6 +157,41 @@
       "source": "/guide/host-data/data-processors",
       "destination": "/guide/embedding/host-data#reshape-initdata-with-data-processors",
       "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(theme|safe-area|viewport|locale|system-info|app-state|network|clipboard|haptics)",
+      "destination": "/api/angular-lynx/device/:page",
+      "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(bluetooth|nfc|geolocation|motion|biometrics|barcode-scanner|audio-recorder|wifi)",
+      "destination": "/api/angular-lynx/hardware/:page",
+      "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(image-picker|photo-library|file-picker|contacts|calendar)",
+      "destination": "/api/angular-lynx/media/:page",
+      "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(share|share-target|linking|shortcuts)",
+      "destination": "/api/angular-lynx/sharing/:page",
+      "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(web-auth-session|apple-sign-in|store-review|tracking)",
+      "destination": "/api/angular-lynx/accounts/:page",
+      "permanent": true
+    },
+    {
+      "source": "/api/angular-lynx/:page(host-data|native-module|back-button|splash-screen|fully-drawn)",
+      "destination": "/api/angular-lynx/host/:page",
+      "permanent": true
+    },
+    {
+      "source": "/guide/native-plugins-hosted-children",
+      "destination": "/guide/native-plugins/hosted-children",
+      "permanent": true
     }
   ]
 }

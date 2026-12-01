@@ -21,6 +21,7 @@ const stubModule = (result: Result = {}) => {
       done(result),
     ),
     canOpenURL: vi.fn((_url: string, done: Done) => done(result)),
+    openAppSettings: vi.fn((done: Done) => done(result)),
   };
   vi.stubGlobal('NativeModules', { AngularLynxLinking: module });
   return module;
@@ -138,6 +139,21 @@ describe('LynxLinking', () => {
       ).resolves.toEqual({ code: 'failed', message: 'Not a URL' });
     });
 
+    it("opens the app's own page in the phone's Settings", async () => {
+      const module = stubModule();
+
+      await expect(createLinking().openAppSettings()).resolves.toBeUndefined();
+      expect(module.openAppSettings).toHaveBeenCalledWith(expect.any(Function));
+    });
+
+    it("rejects with failed when the Settings page doesn't open", async () => {
+      stubModule({ error: 'failed', message: 'Settings did not open.' });
+
+      await expect(
+        rejection(createLinking().openAppSettings()),
+      ).resolves.toEqual({ code: 'failed', message: 'Settings did not open.' });
+    });
+
     it('treats a module that answers nothing as done', async () => {
       vi.stubGlobal('NativeModules', {
         AngularLynxLinking: {
@@ -163,6 +179,15 @@ describe('LynxLinking', () => {
         expect(code).toBe('unavailable');
         expect(message).toContain('ng build --platform');
       }
+    });
+
+    it('rejects openAppSettings with unavailable, saying there is no Settings page', async () => {
+      const { code, message } = await rejection(
+        createLinking().openAppSettings(),
+      );
+      expect(code).toBe('unavailable');
+      expect(message).toContain('Settings');
+      expect(message).toContain('ng build --platform');
     });
 
     it('resolves canOpenURL false', async () => {
@@ -334,6 +359,18 @@ describe('LynxLinking', () => {
 
       await createLinking().openURL('https://example.com');
       expect(open).toHaveBeenCalled();
+    });
+
+    it('rejects openAppSettings with unavailable, since a browser has no Settings page', async () => {
+      const { open } = stubBrowser({ opener: null, closed: false });
+      // Even a page with the module, which the web never has, keeps it.
+      const module = stubModule();
+
+      await expect(
+        rejection(createLinking().openAppSettings()),
+      ).resolves.toMatchObject({ code: 'unavailable' });
+      expect(open).not.toHaveBeenCalled();
+      expect(module.openAppSettings).not.toHaveBeenCalled();
     });
 
     it('uses the native module where the page has no window.open', async () => {

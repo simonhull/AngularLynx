@@ -62,11 +62,12 @@ type BrowserTab = { opener: unknown; readonly closed: boolean };
 
 /**
  * Why a link didn't open:
- * - `unavailable`: the host can't open links. Only the apps
- *   `ng build --platform` makes can; Lynx Explorer can't.
+ * - `unavailable`: the host can't open links, or has no Settings page for
+ *   the app. Only the apps `ng build --platform` makes can; Lynx Explorer
+ *   and the web preview can't.
  * - `failed`: nothing on the device could open the URL, or the platform
- *   wouldn't: a browser sheet was already open, or the browser blocked the
- *   new tab.
+ *   wouldn't: a browser sheet was already open, the browser blocked the new
+ *   tab, or Settings didn't open.
  */
 export type LinkingErrorCode = 'unavailable' | 'failed';
 
@@ -265,6 +266,9 @@ const untilBack = (window: BrowserWindow, tab: BrowserTab): Promise<void> =>
  *   Tab for {@link openInApp}.
  * - **Web:** a new tab for both.
  *
+ * {@link openAppSettings} opens the app's own page in the phone's Settings,
+ * where the person can allow a permission they refused.
+ *
  * Only the apps `ng build --platform` makes have the native module behind
  * it, `AngularLynxLinking`. In Lynx Explorer, {@link openURL} and
  * {@link openInApp} reject with `unavailable` and {@link canOpenURL}
@@ -284,6 +288,7 @@ const untilBack = (window: BrowserWindow, tab: BrowserTab): Promise<void> =>
  *
  * await linking.openInApp('https://example.com/help');
  * await linking.openURL('mailto:support@example.com');
+ * await linking.openAppSettings();
  *
  * linking.onURL((url) => console.log('Opened with', url));
  * ```
@@ -499,11 +504,47 @@ export class LynxLinking {
   }
 
   /**
+   * Opens the app's own page in the phone's Settings, where the person can
+   * allow what they refused: Bluetooth, the camera, the photo library,
+   * notifications, their location. Once the system stops asking for a
+   * permission (iOS after one refusal, Android 11 and later after two), only
+   * Settings can change it, and a button that opens the page is the usual
+   * answer, as React Native's `Linking.openSettings()` is.
+   *
+   * - **iOS:** `UIApplication.openSettingsURLString`.
+   * - **Android:** an `ACTION_APPLICATION_DETAILS_SETTINGS` intent for the
+   *   app's package, its App info page.
+   *
+   * Resolves once Settings is opening, not when the person comes back: the
+   * services that read a permission (`LynxBluetooth.state()`,
+   * `LynxGeolocation.state()`…) read it again as the app returns to the
+   * front, so the screen moves on by itself. Rejects with a
+   * {@link LinkingError}: `unavailable` in the web preview and Lynx Explorer,
+   * which have no such page, and `failed` when Settings doesn't open. Under
+   * the testing library it resolves, and `openedAppSettings()` counts the
+   * calls.
+   */
+  openAppSettings(): Promise<void> {
+    const noPage = new LinkingError(
+      'unavailable',
+      'This host has no Settings page for the app. Only the apps `ng build --platform` makes have one.',
+    );
+    // A browser has no such page, and leaves nothing to call.
+    if (browserWindow()) return Promise.reject(noPage);
+    return this.#call('openAppSettings', [], noPage).then(() => undefined);
+  }
+
+  /**
    * Calls the shell's module, which answers through a callback on the
    * background thread, where `NativeModules` lives (see
-   * callNativeModuleAsync in background-call.ts).
+   * callNativeModuleAsync in background-call.ts). Without the module, it
+   * rejects with `unavailable`: `missing` when the caller says why better.
    */
-  async #call(method: string, args: unknown[]): Promise<NativeResult> {
+  async #call(
+    method: string,
+    args: unknown[],
+    missing?: LinkingError,
+  ): Promise<NativeResult> {
     let result: NativeResult | undefined;
     try {
       result = (await callOnBackground(
@@ -513,9 +554,12 @@ export class LynxLinking {
         args,
       )) as NativeResult | undefined;
     } catch {
-      throw new LinkingError(
-        'unavailable',
-        "This host can't open links. Only the apps `ng build --platform` makes can.",
+      throw (
+        missing ??
+        new LinkingError(
+          'unavailable',
+          "This host can't open links. Only the apps `ng build --platform` makes can.",
+        )
       );
     }
     if (result?.error !== undefined) {

@@ -57,7 +57,7 @@ The event's `state` field is usually absent. The callback that fires tells you t
 
 A successful tap runs `onStart`, then `onEnd`. A long press runs `onStart` once the hold is long enough, and `onEnd` when the finger lifts. A fling runs `onBegin`, `onUpdate` on every frame and `onEnd`, but never `onStart` (see [FlingGesture](/api/gestures/gesture-types#flinggesture)).
 
-You don't need to register `onBegin` for the others to fire. Lynx skips a fling's `onStart` and `onEnd` when no `onBegin` is registered, and did the same for a pan before Lynx 3.9, so AngularLynx registers an empty one on every pan, fling, pinch and rotation that has none.
+You don't need to register `onBegin` for the others to fire. Lynx skips a fling's `onStart` and `onEnd` when no `onBegin` is registered, and did the same for a pan before Lynx 3.9. So AngularLynx registers an empty one on every pan, fling, pinch and rotation that has none.
 
 ### Failed and canceled gestures
 

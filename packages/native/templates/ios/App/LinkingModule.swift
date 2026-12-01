@@ -63,10 +63,11 @@ final class LinkCenter {
 /// Lynx has no window.open or `<a href>`, so a link can't leave the app on
 /// its own. `openURL` hands it to iOS, which opens it in Safari, Mail or the
 /// app that claims it, and `openInApp` shows it in SFSafariViewController over
-/// the app. Each method calls back once: with `{}` when it's done, `{ value }`
-/// for `canOpenURL`, or `{ error: "failed", message }`. `takeURLs` calls back
-/// with `{ urls }`: the links to the app that arrived since the last call
-/// (see LinkCenter).
+/// the app. `openAppSettings` opens the app's own page in Settings, where the
+/// person can allow a permission they refused. Each method calls back once:
+/// with `{}` when it's done, `{ value }` for `canOpenURL`, or
+/// `{ error: "failed", message }`. `takeURLs` calls back with `{ urls }`: the
+/// links to the app that arrived since the last call (see LinkCenter).
 final class LinkingModule: NSObject, LynxModule, SFSafariViewControllerDelegate {
   static var name: String { "AngularLynxLinking" }
 
@@ -76,6 +77,7 @@ final class LinkingModule: NSObject, LynxModule, SFSafariViewControllerDelegate 
       "openInApp": NSStringFromSelector(#selector(openInApp(_:options:callback:))),
       "canOpenURL": NSStringFromSelector(#selector(canOpenURL(_:callback:))),
       "takeURLs": NSStringFromSelector(#selector(takeURLs(_:))),
+      "openAppSettings": NSStringFromSelector(#selector(openAppSettings(_:))),
     ]
   }
 
@@ -121,6 +123,21 @@ final class LinkingModule: NSObject, LynxModule, SFSafariViewControllerDelegate 
         return
       }
       callback(["value": UIApplication.shared.canOpenURL(url)])
+    }
+  }
+
+  /// Opens the app's own page in Settings, and calls back once iOS has
+  /// handed it over. Its permissions are listed there, and the app reads
+  /// them again as it comes back to the front.
+  @objc func openAppSettings(_ callback: @escaping LynxCallbackBlock) {
+    DispatchQueue.main.async {
+      guard let url = URL(string: UIApplication.openSettingsURLString) else {
+        callback(Self.failed("iOS gave no Settings URL for the app."))
+        return
+      }
+      UIApplication.shared.open(url) { opened in
+        callback(opened ? [:] : Self.failed("Settings didn't open."))
+      }
     }
   }
 

@@ -27,9 +27,9 @@ Create a gesture with `new`, chain its options and callbacks, then bind it with 
 | `onTouchesDown` | Yes            | Yes                         |
 | `onTouchesUp`   | Yes            | Yes                         |
 
-When each one fires is on [Lifecycle](/api/gestures/lifecycle#callbacks). A `—` default below means AngularLynx doesn't send the option, so Lynx uses its own default.
-
-You never need an empty `onBegin`. Lynx's fling handler, and its pan handler before Lynx 3.9, skip `onStart` and `onEnd` unless an `onBegin` is registered, so AngularLynx registers one on every pan, fling, pinch and rotation that has none.
+- **When each one fires** is on [Lifecycle](/api/gestures/lifecycle#callbacks).
+- **A `—` default below** means AngularLynx doesn't send the option, so Lynx uses its own default.
+- **You never need an empty `onBegin`.** Lynx's fling handler, and its pan handler before Lynx 3.9, skip `onStart` and `onEnd` unless an `onBegin` is registered. So AngularLynx registers one on every pan, fling, pinch and rotation that has none.
 
 ### Positions: `x` and `absoluteX`
 
@@ -51,7 +51,7 @@ readonly tap = new TapGesture().maxDistance(20).onEnd((event) => this.select(eve
 | `maxDistance(px)` | `number` | `10`    | How far the finger can move. Moving further fails the tap  |
 | `numberOfTaps(n)` | `number` | `1`     | How many taps in a row it takes: `2` is a double tap       |
 
-**Callbacks:** `onBegin`, `onStart`, `onEnd`, `onTouchesDown`, `onTouchesUp`. `onEnd` fires only when the tap succeeded, and with `numberOfTaps`, `onStart` and `onEnd` fire on the last tap only.
+**Callbacks:** `onBegin`, `onStart`, `onEnd`, `onTouchesDown`, `onTouchesUp`. `onEnd` fires only when the tap succeeded. With `numberOfTaps`, `onStart` and `onEnd` fire on the last tap only.
 
 ```typescript
 interface TapGestureEvent extends GestureEvent {
@@ -110,7 +110,8 @@ readonly swipe = new PanGesture()
   .onUpdate((event) => this.offset.set(event.translationX));
 ```
 
-A fail offset counts only until the pan starts, and without an active offset the pan starts at `minDistance`, which is `0`: give it an active offset or a `minDistance`. How AngularLynx enforces these, and what that means for other gestures on the element, is under [Options AngularLynx enforces](#options-angularlynx-enforces).
+- **A fail offset counts only until the pan starts.** Without an active offset, the pan starts at `minDistance`, which is `0`. So give it an active offset or a `minDistance`.
+- **How AngularLynx enforces these,** and what that means for other gestures on the element, is under [Options AngularLynx enforces](#options-angularlynx-enforces).
 
 **Callbacks:** all six.
 
@@ -123,7 +124,9 @@ interface PanGestureEvent extends GestureEvent {
 }
 ```
 
-`translationX` is measured from where the finger touched down, when `onBegin` fires. So at `onStart` it already includes the distance the finger moved before the pan activated, such as the 10 pixels of `minDistance(10)`. `velocityX` and `velocityY` are in pixels a second, positive to the right and down, averaged over the last 100 ms. In `onEnd` they're the speed the finger let go at, and `0` if it stopped before lifting, so they can decide whether a swiped card flies off or a dragged sheet closes:
+- **`translationX`** is measured from where the finger touched down, when `onBegin` fires. So at `onStart` it already includes the distance moved before the pan activated, such as the 10 pixels of `minDistance(10)`.
+- **`velocityX` and `velocityY`** are in pixels a second, positive to the right and down, averaged over the last 100 ms. Lynx doesn't send velocity: AngularLynx works it out from the finger's positions and the events' timestamps.
+- **In `onEnd`, they're the speed the finger let go at,** and `0` if it stopped before lifting. So they can decide whether a swiped card flies off or a dragged sheet closes:
 
 ```typescript
 readonly swipe = new PanGesture()
@@ -133,8 +136,6 @@ readonly swipe = new PanGesture()
     else this.offset.set(0);
   });
 ```
-
-Lynx doesn't send velocity: AngularLynx works it out from the finger's positions and the events' timestamps.
 
 ## FlingGesture
 
@@ -152,14 +153,17 @@ readonly fling = new FlingGesture()
 readonly gesture = Gesture.Simultaneous(this.drag, this.fling);
 ```
 
-**Give the element a pan as well**, with `Gesture.Simultaneous`. Lynx flings only the element that won the touch, and a fling ignores the touch until the finger lifts, so on its own it rarely fires.
+**Give the element a pan as well**, with `Gesture.Simultaneous`. Lynx flings only the element that won the touch. A fling ignores the touch until the finger lifts, so on its own it rarely fires.
 
 | Option                | Type             | Default | Description                                         |
 | --------------------- | ---------------- | ------- | --------------------------------------------------- |
 | `direction(dir)`      | `FlingDirection` | any     | The directions to recognize. Combine them with `\|` |
 | `numberOfPointers(n)` | `number`         | —       | Does nothing: Lynx follows one finger at a time     |
 
-A fling goes the way its first frame moves, along whichever axis it moves further. With `direction` set, a fling another way runs none of its callbacks, and neither does one too slow to move. `onBegin` then fires on the first frame, with that frame's `onUpdate`, rather than when the finger lifts:
+A fling goes the way its first frame moves, along whichever axis it moves further. With `direction` set:
+
+- **A fling another way runs none of its callbacks,** and neither does one too slow to move.
+- **`onBegin` fires on the first frame,** with that frame's `onUpdate`, rather than when the finger lifts.
 
 ```typescript
 readonly fling = new FlingGesture()
@@ -181,9 +185,9 @@ interface FlingGestureEvent extends GestureEvent {
 }
 ```
 
-`velocityX` and `velocityY` are how fast the fling still carries, in pixels a second, in the direction of the swipe like a pan's: they start near the release speed and fall to about `0` as it slows. In `onBegin` they're `0`, since the fling hasn't moved yet; read the speed the finger let go at from the pan's `onEnd`.
-
-The event also has Lynx's `deltaX` and `deltaY`, which the type doesn't declare yet. Read them from `event.params`.
+- **`velocityX` and `velocityY`** are how fast the fling still carries, in pixels a second, in the swipe's direction like a pan's. They start near the release speed and fall to about `0` as it slows.
+- **In `onBegin`, they're `0`,** since the fling hasn't moved yet. Read the speed the finger let go at from the pan's `onEnd`.
+- **Lynx's `deltaX` and `deltaY`** are on the event too, but the type doesn't declare them yet. Read them from `event.params`.
 
 ## LongPressGesture
 
@@ -232,22 +236,25 @@ interface RotationGestureEvent extends GestureEvent {
 
 ## Why the defaults are sent
 
-Once a gesture sends any option, Lynx reads every option it leaves out as `0`. Without the defaults, a tap that set only `numberOfTaps` would get a `maxDuration` of 0 and fail the instant a finger lands. So `TapGesture`, `LongPressGesture` and `PanGesture` always send their full default set, shown above, and every other gesture sends `{ enabled: true }`. You don't need to set them yourself.
+Once a gesture sends any option, Lynx reads every option it leaves out as `0`. Without the defaults, a tap that set only `numberOfTaps` would get a `maxDuration` of 0, and fail the instant a finger lands.
+
+So `TapGesture`, `LongPressGesture` and `PanGesture` always send their full default set, shown above. Every other gesture sends `{ enabled: true }`. You don't need to set them yourself.
 
 ## Options AngularLynx enforces
 
-Lynx 4.1's native handlers read only a tap's `maxDuration` and `maxDistance`, a long press's `minDuration` and `maxDistance`, and a pan's `minDistance`. AngularLynx enforces these others itself, the same way on a device and in the web preview:
+Lynx 4.1's native handlers read only a tap's `maxDuration` and `maxDistance`, a long press's `minDuration` and `maxDistance`, and a pan's `minDistance`. AngularLynx enforces the others itself, the same way on a device and in the web preview:
 
 - **`enabled(false)`**: `[lynxGesture]` doesn't register a disabled gesture with Lynx, so it can't run a callback or take a touch, and registers it again when it's enabled.
 - **A pan's `activeOffsetX`, `activeOffsetY`, `failOffsetX` and `failOffsetY`**: AngularLynx holds `onStart` and `onUpdate` back until the pan passes an active offset, and calls the state manager's `fail()` when it passes a fail offset first.
 - **A fling's `direction`**: AngularLynx holds `onBegin` back until the first frame shows the fling's direction, and fails a fling that goes another way.
 - **A tap's `numberOfTaps`**: AngularLynx counts the taps Lynx recognizes, and runs `onStart` and `onEnd` on the last one.
 
-Because Lynx doesn't know about the pan offsets, they only decide when your callbacks run. To Lynx, a pan is active from `minDistance` on, so while it waits for an active offset it already holds the touch, and fails the element's other gestures that aren't simultaneous with it. A vertical pan beside a horizontal one on the same element can't wait for its offset: whichever Lynx activates first wins. Put them on different elements, or use one pan and read `translationX` and `translationY`.
+Lynx doesn't know about the pan offsets, so they only decide when your callbacks run:
 
-`minPointers`, `maxPointers` and a fling's `numberOfPointers` still do nothing: Lynx follows one finger at a time and doesn't say how many are down.
-
-Any option set after the gesture is bound takes effect at once: `[lynxGesture]` registers the gesture with Lynx again.
+- **To Lynx, a pan is active from `minDistance` on.** While it waits for an active offset, it already holds the touch, and fails the element's other gestures that aren't simultaneous with it.
+- **A vertical pan beside a horizontal one on the same element can't wait for its offset.** Whichever Lynx activates first wins. Put them on different elements, or use one pan and read `translationX` and `translationY`.
+- **`minPointers`, `maxPointers` and a fling's `numberOfPointers` still do nothing.** Lynx follows one finger at a time, and doesn't say how many are down.
+- **An option set after the gesture is bound takes effect at once.** `[lynxGesture]` registers the gesture with Lynx again.
 
 ## If no gesture fires
 

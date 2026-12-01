@@ -125,6 +125,7 @@ const readByStream = async (url: string): Promise<string> => {
  * "Open contacts", beside "Open overlay" so this page gets no taller, opens
  * contacts.ts. The pages under this one fill the Android emulator's screen,
  * so the contacts page is one of its own, whose rows start where theirs do.
+ * "Open globals", beside "Increment", opens globals.ts the same way.
  *
  * "Ask background" calls an async background function from a tap handler.
  * It comes after the XElement elements so it doesn't push the input down:
@@ -168,14 +169,26 @@ const readByStream = async (url: string): Promise<string> => {
   template: `
     <view style="margin-top: 16px; align-items: center;">
       <text flatten="false" style="font-size: 18px;">Count: {{ count() }}</text>
-      <view
-        [flatten]="false"
-        [accessibility-element]="true"
-        accessibility-label="Increment"
-        style="margin-top: 8px; padding: 12px; background-color: #e0e0e0;"
-        (bindtap)="increment()"
-      >
-        <text i18n="@@e2e.increment">Increment</text>
+      <view style="display: flex; flex-direction: row; margin-top: 8px;">
+        <view
+          [flatten]="false"
+          [accessibility-element]="true"
+          accessibility-label="Increment"
+          style="padding: 12px; background-color: #e0e0e0;"
+          (bindtap)="increment()"
+        >
+          <text i18n="@@e2e.increment">Increment</text>
+        </view>
+        <view
+          [flatten]="false"
+          [accessibility-element]="true"
+          accessibility-label="Open globals"
+          accessibility-traits="button"
+          style="margin-left: 8px; padding: 12px; background-color: #e0e0e0;"
+          routerLink="/globals"
+        >
+          <text>Open globals</text>
+        </view>
       </view>
       <view style="display: flex; flex-direction: row; margin-top: 8px;">
         <view

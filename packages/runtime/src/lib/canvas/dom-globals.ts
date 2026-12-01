@@ -76,10 +76,11 @@ const createPerformance = (
  *   profile with it. It reads the engine's clock, in fractions of a
  *   millisecond, as a browser's does (see `createPerformance()`).
  * - `crypto.randomUUID()`: angular-three names every object it makes with
- *   one. Lynx's main thread has no secure random source, so this one comes
- *   from `Math.random()`: unique, but not for secrets. `getRandomValues()`
- *   is left out, so code that needs real randomness finds none rather than a
- *   weak one.
+ *   one. It comes from `Math.random()`: unique, but not for secrets.
+ *   `getRandomValues()` isn't added here: it comes from the shells' secure
+ *   module, in the apps with a module that names it, and nowhere without
+ *   one, so code that needs real randomness never gets a weak one
+ *   (web-globals/random-values.ts).
  * - `self`: three.js's glTF loader reads `self.URL`.
  * - `ProgressEvent`: three.js's FileLoader fires one per chunk it reads.
  * - `HTMLElement`: a template's elements are instances of it, as a page's are

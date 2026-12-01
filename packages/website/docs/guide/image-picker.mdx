@@ -1,6 +1,8 @@
 # Pick a Photo
 
-Lynx has no `<input type="file">`, so a web app's way of choosing a photo doesn't work in a Lynx app. `LynxImagePicker` opens the phone's own photo picker instead, or its camera to take a new photo, and hands back the photo as a `Blob`, which the upload libraries you already use, such as Firebase Storage, can send as it is.
+**`LynxImagePicker`** opens the phone's own photo picker, or its camera to take a new photo. It hands back the photo as a `Blob`, which the upload libraries you already use, such as Firebase Storage, can send as it is.
+
+Lynx has no `<input type="file">`, so a web app's way of choosing a photo doesn't work in a Lynx app.
 
 ## Let someone pick a photo
 
@@ -48,7 +50,9 @@ export class ProfilePicture {
 
 `pick()` resolves with `{ blob, name, type }`, such as `IMG_0042.jpg` and `image/jpeg`, or with `null` when the person closes the picker without choosing.
 
-To show the photo, give an `<image>` its object URL, as you'd give an `<img>` one on the web. The `<image>` element can't load a `blob:` URL itself, so AngularLynx hands it the photo's bytes as a `data:` URL instead. That copies the whole photo, so pick it scaled down, as above, when you only show it.
+To show the photo, give an `<image>` its object URL, as you'd give an `<img>` one on the web.
+
+The `<image>` element can't load a `blob:` URL itself, so AngularLynx hands it the photo's bytes as a `data:` URL instead. That copies the whole photo, so pick it scaled down, as above, when you only show it.
 
 ## Take a photo with the camera
 
@@ -74,9 +78,13 @@ Add it to the `ProfilePicture` above, beside "Change picture":
 </view>
 ```
 
-It resolves the same way: with `{ blob, name, type }`, or with `null` when the person closes the camera without taking a photo. A photo from the camera always comes back as a JPEG, upright and without the camera's metadata, such as where it was taken, named for when it was taken, such as `IMG_20261129_142305.jpg`.
+It resolves the same way: with `{ blob, name, type }`, or with `null` when the person closes the camera without taking a photo. A photo from the camera always comes back as a JPEG:
 
-The camera needs a reason, which iOS shows when it asks the person. Set `permissions.camera` in the build target's options in angular.json:
+- upright
+- without the camera's metadata, such as where it was taken
+- named for when it was taken, such as `IMG_20261129_142305.jpg`
+
+The camera needs a [reason](/guide/native-apps/permissions), which iOS shows when it asks the person. Set `permissions.camera` in the build target's options in angular.json:
 
 ```json title="angular.json"
 "options": {
@@ -84,7 +92,7 @@ The camera needs a reason, which iOS shows when it asks the person. Set `permiss
 }
 ```
 
-Without it, the app has no camera code at all, and `pick({ source: 'camera' })` rejects with `unavailable`: App Store Connect turns away an app whose code uses the camera without a reason (ITMS-90683), so the native apps leave it out. The same setting turns on [`LynxBarcodeScanner`](/api/angular-lynx/barcode-scanner).
+Without it, the app has no camera code at all, and `pick({ source: 'camera' })` rejects with `unavailable`. App Store Connect turns away an app whose code uses the camera without a reason (ITMS-90683), so the native apps leave the camera code out. The same setting turns on [`LynxBarcodeScanner`](/api/angular-lynx/hardware/barcode-scanner).
 
 ## Upload it
 
@@ -120,9 +128,9 @@ Both send the bytes through AngularLynx's `fetch` and `XMLHttpRequest`, which pa
 | `maxDimension` | Scales the photo down, if it's larger, so its longest side has at most this many pixels. It's never scaled up |
 | `quality`      | The JPEG quality, from 0 to 1. Defaults to 0.9 when the photo is re-encoded                                   |
 
-- **With either option, the photo comes back as a JPEG.** It's upright, whatever way the camera stored it, and it leaves out the original's metadata, such as where it was taken. A transparent image gets a white background, since a JPEG has no transparency.
-- **Without options, a JPEG, PNG, GIF or WebP comes back as it was picked.** Anything else, such as the HEIC photos iPhones take, is re-encoded as a JPEG at full size, since browsers and Android phones can't all show it.
-- **Ask for the size you need.** A photo straight from a 12-megapixel camera is several megabytes, and it crosses from native code to the background thread and then to your app as text. Scaled to 1024 pixels, it's a few hundred kilobytes and arrives at once.
+- **With either option, the photo comes back as a JPEG.** It's upright, whatever way the camera stored it. It leaves out the original's metadata, such as where it was taken. A transparent image gets a white background, since a JPEG has no transparency.
+- **Without options, a JPEG, PNG, GIF or WebP comes back as it was picked.** Anything else is re-encoded as a JPEG at full size, such as the HEIC photos iPhones take. Browsers and Android phones can't all show those.
+- **Ask for the size you need.** A photo straight from a 12-megapixel camera is several megabytes. It crosses from native code to the background thread, and then to your app, as text. Scaled to 1024 pixels, it's a few hundred kilobytes and arrives at once.
 
 ## What people see
 
@@ -133,26 +141,34 @@ Both send the bytes through AngularLynx's `fetch` and `XMLHttpRequest`, which pa
 With `source: 'camera'`:
 
 - **On iOS,** the system camera (`UIImagePickerController`). The first time, iOS asks the person whether the app may use the camera, with your `permissions.camera` reason. The iOS Simulator has no camera, so there `pick()` rejects with `unavailable`.
-- **On Android,** the phone's camera app. The first time, Android asks the person whether the app may use the camera: it declares the camera permission for `permissions.camera`, and Android won't open the camera app for an app that declares it until the person allows it.
+- **On Android,** the phone's camera app. The first time, Android asks the person whether the app may use the camera. That's because the app declares the camera permission for `permissions.camera`, and Android won't open the camera app for an app that declares it until the person allows it.
 - **In the web preview,** the same input with `capture="environment"`, which a phone's browser opens the back camera for. A desktop browser shows its file dialog.
 
 ## When it doesn't return a photo
 
 Closing the picker isn't an error: `pick()` resolves with `null`. It rejects with an `ImagePickerError`, whose `code` says why:
 
-| `code`        | When                                                                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unavailable` | The host has no photo picker: only the apps `--platform` builds (`ng build` or `ng serve`) and the web preview do. For the camera, also an app without `permissions.camera`, and a device without a camera, such as the iOS Simulator |
-| `denied`      | The person didn't let the app use the camera. They can change that in the app's settings                                                                                                                                              |
-| `failed`      | The picker couldn't open, one was already open, or the picked photo couldn't be read or decoded                                                                                                                                       |
+| `code`        | When                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unavailable` | The host has no photo picker, or the app or device has no camera. See below                                                                                                               |
+| `denied`      | The person didn't let the app use the camera. They can change that in the app's settings, which [`openAppSettings()`](/api/angular-lynx/sharing/linking#lynxlinkingopenappsettings) opens |
+| `failed`      | The picker couldn't open, one was already open, or the picked photo couldn't be read or decoded                                                                                           |
+
+- **Only some hosts have a photo picker:** the apps `--platform` builds (`ng build` or `ng serve`), and the web preview.
+- **For the camera, `unavailable` also means** an app without `permissions.camera`, or a device without a camera, such as the iOS Simulator.
 
 :::info Lynx Explorer
-Lynx Explorer has no photo picker, so there `pick()` rejects with `unavailable`. Try it on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps#develop-in-the-real-app-with-ng-serve), or in the web preview. To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#let-someone-pick-a-photo).
+Lynx Explorer has no photo picker, so there `pick()` rejects with `unavailable`. Try it on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps/devices), or in the web preview. To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#let-someone-pick-a-photo).
 :::
 
 ## Test it
 
-In a spec there's no picker to tap through or camera to point. The testing library's fake picker hands the app the photo you give it: `setPickedImage()` for the library, `setTakenPhoto()` for the camera, `null` for a person who closes it, and `failImagePicker(code)` to reject:
+In a spec there's no picker to tap through or camera to point. The testing library's fake picker hands the app the photo you give it:
+
+- `setPickedImage()` for the library
+- `setTakenPhoto()` for the camera
+- `null`, passed to either, for a person who closes it
+- `failImagePicker(code)` to reject
 
 ```typescript title="src/app/profile-picture.test.ts"
 import {
@@ -179,7 +195,7 @@ it('takes a photo with the camera', async () => {
 });
 ```
 
-The fake hands back the bytes as you gave them, without scaling or re-encoding them; `imagePickerRequests()` lists what the app asked for. Until a spec gives it a photo, `pick()` rejects with `unavailable`, as in Lynx Explorer.
+The fake hands back the bytes as you gave them, without scaling or re-encoding them. `imagePickerRequests()` lists what the app asked for. Until a spec gives it a photo, `pick()` rejects with `unavailable`, as in Lynx Explorer.
 
 Or provide a stand-in that resolves with the photo the test needs:
 
@@ -215,6 +231,6 @@ Return `null` from the stand-in to test what happens when the person closes the 
 
 ## Related
 
-- [`LynxImagePicker` reference](/api/angular-lynx/image-picker)
+- [`LynxImagePicker` reference](/api/angular-lynx/media/image-picker)
 - [HTTP Requests](/guide/http)
-- [Run on iOS and Android](/guide/native-apps)
+- [Run on iOS and Android](/guide/native-apps/)

@@ -1,7 +1,7 @@
 // What `strictGlobals: true` does to the unit tests: an app's own code sees
 // only the globals Lynx's main thread has. The tests run in jsdom, under
-// Node, where every browser and Node global exists, so code that calls
-// `structuredClone()`, `localStorage` or `new FormData()` passed `ng test` and
+// Node, where every browser and Node global exists, so code that reads
+// `localStorage` or `navigator.language`, or makes a `FormData`, passed `ng test` and
 // then failed on a phone. strict-globals.mjs installs this as `ng test`'s
 // last polyfill.
 //
@@ -18,8 +18,8 @@
 // the code that read it, from the stack.
 //
 // What the app's code gets for a global the main thread lacks is
-// `undefined`, which is what `globalThis.structuredClone` is on the phone,
-// and keeps `typeof structuredClone` an honest feature check ('undefined',
+// `undefined`, which is what `globalThis.FormData` is on the phone,
+// and keeps `typeof FormData` an honest feature check ('undefined',
 // not a throw). Calling it fails as it would on the phone, and the test's
 // failure then names each such global the test read, and where.
 //

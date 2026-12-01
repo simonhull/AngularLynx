@@ -2,7 +2,7 @@
 
 Make your own app handle the Android back button, free memory as screens close, and keep a loading view up until Angular draws. The apps `ng build --platform` generates do all three. This page shows how to do the same in yours.
 
-All three use one [**native module**](/api/angular-lynx/native-module) named `AngularLynxShell`. A native module is Swift or Kotlin code your app registers with Lynx, which the runtime calls by name. Give it the methods you need:
+All three use one [**native module**](/api/angular-lynx/host/native-module) named `AngularLynxShell`. A native module is Swift or Kotlin code your app registers with Lynx, which the runtime calls by name. Give it the methods you need:
 
 | Method                           | What for                                                         | Platforms       |
 | -------------------------------- | ---------------------------------------------------------------- | --------------- |
@@ -16,7 +16,7 @@ The generated apps' versions are in AngularLynx's [`packages/native/templates`](
 
 In the Android app `ng build --platform android` generates, back goes back a screen through Angular's Router. From the first screen, it leaves the app. Your own Android app can do the same in four steps:
 
-1. **Register the `AngularLynxShell` module** with a `setBackHandlerEnabled(enabled: Boolean)` method. The runtime calls it with `true` while the router has a screen to go back to, or something open on top takes back (see [`LynxBackButton`](/api/angular-lynx/back-button)). It calls it with `false` otherwise.
+1. **Register the `AngularLynxShell` module** with a `setBackHandlerEnabled(enabled: Boolean)` method. The runtime calls it with `true` while the router has a screen to go back to, or something open on top takes back (see [`LynxBackButton`](/api/angular-lynx/host/back-button)). It calls it with `false` otherwise.
 2. **Handle back while it's enabled,** with an `OnBackPressedCallback` that starts disabled. Android decides whether your app handles back as soon as the gesture starts. That's too early to ask JavaScript, so the runtime tells your app ahead of time.
 3. **Send the `angularLynxBack` global event** to the LynxView when the callback runs. The runtime closes what's open on top, or calls `Location.back()`.
 4. **Send each step of Android's predictive back gesture** as the `angularLynxBackGesture` global event. A `<lynx-stack-outlet>` then moves its top page with the finger, as in the generated app, and brings it back if the gesture is canceled.
@@ -181,7 +181,7 @@ Without the module, the runtime asks once, and never again.
 
 Keep your own loading view over the LynxView until Angular has drawn its first screen.
 
-[`LynxSplashScreen`](/api/angular-lynx/splash-screen) calls `hideSplashScreen()` on `AngularLynxShell`, with no arguments, once the page's first screen is drawn. That's at the first frame Angular commits, or when the page's [`provideSplashScreen()`](/api/angular-lynx/splash-screen#providesplashscreen) says. It's called at most once per load.
+[`LynxSplashScreen`](/api/angular-lynx/host/splash-screen) calls `hideSplashScreen()` on `AngularLynxShell`, with no arguments, once the page's first screen is drawn. That's at the first frame Angular commits, or when the page's [`provideSplashScreen()`](/api/angular-lynx/host/splash-screen#providesplashscreen) says. It's called at most once per load.
 
 To use it:
 
@@ -199,6 +199,6 @@ Without the module, nothing is called.
 ## Related
 
 - [Embed in an existing native app](/guide/embedding/)
-- [`LynxBackButton`](/api/angular-lynx/back-button)
-- [`LynxSplashScreen`](/api/angular-lynx/splash-screen)
-- [`LynxNativeModule`](/api/angular-lynx/native-module)
+- [`LynxBackButton`](/api/angular-lynx/host/back-button)
+- [`LynxSplashScreen`](/api/angular-lynx/host/splash-screen)
+- [`LynxNativeModule`](/api/angular-lynx/host/native-module)

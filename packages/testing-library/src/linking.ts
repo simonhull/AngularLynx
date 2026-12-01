@@ -22,12 +22,15 @@ type Done = (result: { value?: boolean }) => void;
 
 type FakeLinkingModule = {
   readonly opened: OpenedURL[];
+  /** How many times the app has opened its page in Settings, in this test. */
+  settingsOpened: number;
   /** The links to the app {@link openLink} sent that aren't taken yet. */
   readonly waiting: string[];
   openURL(url: string, done: Done): void;
   openInApp(url: string, request: unknown, done: Done): void;
   canOpenURL(url: string, done: Done): void;
   takeURLs(done: (result: { urls: string[] }) => void): void;
+  openAppSettings(done: Done): void;
 };
 
 type BackgroundGlobals = {
@@ -50,12 +53,12 @@ type TestingEnvironment = {
  * than opening it, and keeps the links to the app {@link openLink} sends
  * until `LynxLinking` takes them. `LynxLinking` reaches it through the
  * background thread, as it reaches the shells' module, so specs see the
- * runtime's own behavior: `openURL()` and `openInApp()` resolve, and
- * `canOpenURL()` resolves `true`.
+ * runtime's own behavior: `openURL()`, `openInApp()` and `openAppSettings()`
+ * resolve, and `canOpenURL()` resolves `true`.
  *
  * It runs each time the environment injects the background thread's globals:
  * when it's created, and on the reset after each test, so each test starts
- * with no URLs recorded and no link waiting. Only
+ * with no URLs recorded, Settings not opened and no link waiting. Only
  * `NativeModules.AngularLynxLinking` is added:
  * every other module stays missing, as in Lynx Explorer.
  */
@@ -67,6 +70,7 @@ export const installLinkingModule = (threadGlobals: {
   const module: FakeLinkingModule = {
     opened,
     waiting,
+    settingsOpened: 0,
     openURL: (url, done) => {
       opened.push({ url, inApp: false });
       done({});
@@ -77,6 +81,10 @@ export const installLinkingModule = (threadGlobals: {
     },
     canOpenURL: (_url, done) => done({ value: true }),
     takeURLs: (done) => done({ urls: waiting.splice(0) }),
+    openAppSettings(done) {
+      this.settingsOpened++;
+      done({});
+    },
   };
   threadGlobals.NativeModules = {
     ...threadGlobals.NativeModules,
@@ -103,6 +111,27 @@ export const openedURLs = (): readonly OpenedURL[] => {
   const module = (globalThis as any).lynxTestingEnv?.backgroundThread.globalThis
     .NativeModules?.[MODULE] as FakeLinkingModule | undefined;
   return [...(module?.opened ?? [])];
+};
+
+/**
+ * How many times the app has opened its own page in the phone's Settings
+ * with `LynxLinking.openAppSettings()` in this test, so a spec can check
+ * that a refused permission's button leads there. Each test starts at 0.
+ * Nothing opens, and `openedURLs()` doesn't list it: Settings isn't a link.
+ *
+ * @example
+ * ```ts
+ * fireEvent.tap(screen.getByText('Open Settings'));
+ * await waitForUpdate();
+ * expect(openedAppSettings()).toBe(1);
+ * ```
+ */
+export const openedAppSettings = (): number => {
+  // Read through the environment rather than kept here: under `ng test`, the
+  // setup file and the specs can load different copies of this module.
+  const module = (globalThis as any).lynxTestingEnv?.backgroundThread.globalThis
+    .NativeModules?.[MODULE] as FakeLinkingModule | undefined;
+  return module?.settingsOpened ?? 0;
 };
 
 /**

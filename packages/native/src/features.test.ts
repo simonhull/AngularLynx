@@ -29,23 +29,64 @@ const write = (text: string) =>
 describe('readNativeFeatures', () => {
   it('reads what the build plugin wrote', () => {
     write('{ "canvas": false, "webgl": false }\n');
-    expect(readNativeFeatures(dir)).toEqual({ canvas: false, webgl: false });
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: false,
+      webgl: false,
+      secureRandom: true,
+    });
     write('{ "canvas": true, "webgl": false }\n');
-    expect(readNativeFeatures(dir)).toEqual({ canvas: true, webgl: false });
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: true,
+      webgl: false,
+      secureRandom: true,
+    });
     write('{ "canvas": true, "webgl": true }\n');
-    expect(readNativeFeatures(dir)).toEqual({ canvas: true, webgl: true });
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: true,
+      webgl: true,
+      secureRandom: true,
+    });
+  });
+
+  it('reads whether the app calls getRandomValues, and keeps the crypto module for a file from before it', () => {
+    write('{ "canvas": false, "webgl": false, "secureRandom": false }\n');
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: false,
+      webgl: false,
+      secureRandom: false,
+    });
+    write('{ "canvas": true, "webgl": true, "secureRandom": false }\n');
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: true,
+      webgl: true,
+      secureRandom: false,
+    });
+    write('{ "canvas": true, "webgl": false, "secureRandom": "no" }\n');
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: true,
+      webgl: false,
+      secureRandom: true,
+    });
   });
 
   it('reads a file from a plugin before webgl: without a canvas, nothing; with one, everything', () => {
     write('{ "canvas": false }\n');
-    expect(readNativeFeatures(dir)).toEqual({ canvas: false, webgl: false });
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: false,
+      webgl: false,
+      secureRandom: true,
+    });
     write('{ "canvas": true }\n');
     expect(readNativeFeatures(dir)).toEqual(ALL_NATIVE_FEATURES);
   });
 
   it('never leaves WebGL in without the canvas it draws on', () => {
     write('{ "canvas": false, "webgl": true }\n');
-    expect(readNativeFeatures(dir)).toEqual({ canvas: false, webgl: false });
+    expect(readNativeFeatures(dir)).toEqual({
+      canvas: false,
+      webgl: false,
+      secureRandom: true,
+    });
   });
 
   it('keeps WebGL for a webgl it can’t read', () => {

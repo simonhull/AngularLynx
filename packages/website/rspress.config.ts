@@ -142,6 +142,7 @@ export default defineConfig({
         { text: 'Badge', link: '/dolan/badge' },
         { text: 'List', link: '/dolan/list' },
         { text: 'Chart', link: '/dolan/chart' },
+        { text: 'Chart Colors', link: '/dolan/chart-colors' },
         { text: 'Line Chart', link: '/dolan/line-chart' },
         { text: 'Area Chart', link: '/dolan/area-chart' },
         { text: 'Bar Chart', link: '/dolan/bar-chart' },
@@ -244,6 +245,10 @@ export default defineConfig({
               text: 'Enter and Leave Transitions',
               link: '/guide/animations/enter-leave',
             },
+            {
+              text: 'Enter and Leave with LynxTransition',
+              link: '/guide/animations/lynx-transition',
+            },
           ],
         },
         { dividerType: 'solid' },
@@ -300,11 +305,42 @@ export default defineConfig({
         { dividerType: 'solid' },
         { sectionHeaderText: 'Ship' },
         { text: 'Build Your App', link: '/guide/building-for-production' },
-        { text: 'Run on iOS and Android', link: '/guide/native-apps' },
-        { text: 'Add Native Code', link: '/guide/native-plugins' },
         {
-          text: 'Show Children in a Sheet',
-          link: '/guide/native-plugins-hosted-children',
+          text: 'Run on iOS and Android',
+          collapsed: true,
+          items: [
+            { text: 'Overview', link: '/guide/native-apps/' },
+            {
+              text: 'Simulators and Phones',
+              link: '/guide/native-apps/devices',
+            },
+            { text: 'App Identity', link: '/guide/native-apps/app-identity' },
+            {
+              text: 'Turn On Device Features',
+              link: '/guide/native-apps/device-features',
+            },
+            { text: 'Permissions', link: '/guide/native-apps/permissions' },
+            { text: 'Eject', link: '/guide/native-apps/eject' },
+          ],
+        },
+        {
+          text: 'Add Native Code',
+          collapsed: true,
+          items: [
+            { text: 'Overview', link: '/guide/native-plugins/' },
+            {
+              text: 'Write a Native Module',
+              link: '/guide/native-plugins/modules',
+            },
+            {
+              text: 'Write a Native Element',
+              link: '/guide/native-plugins/elements',
+            },
+            {
+              text: 'Show Children in a Sheet',
+              link: '/guide/native-plugins/hosted-children',
+            },
+          ],
         },
         { text: 'Publish to the App Stores', link: '/guide/publishing' },
         {
@@ -366,7 +402,21 @@ export default defineConfig({
                 },
               ],
             },
-            { text: 'Elements', link: '/api/angular-lynx/elements' },
+            {
+              text: 'Elements',
+              collapsed: true,
+              items: [
+                { text: 'Overview', link: '/api/angular-lynx/elements/' },
+                {
+                  text: 'Host and Native Elements',
+                  link: '/api/angular-lynx/elements/host-and-native',
+                },
+                {
+                  text: 'Form Accessors',
+                  link: '/api/angular-lynx/elements/form-accessors',
+                },
+              ],
+            },
             {
               text: 'Element Events',
               link: '/api/angular-lynx/element-events',
@@ -375,83 +425,140 @@ export default defineConfig({
           ],
         },
         {
-          text: 'Device and Host',
+          text: 'Device',
           collapsed: true,
           items: [
-            { text: 'LynxTheme', link: '/api/angular-lynx/theme' },
-            { text: 'LynxSafeArea', link: '/api/angular-lynx/safe-area' },
-            { text: 'LynxViewport', link: '/api/angular-lynx/viewport' },
-            { text: 'LynxLocale', link: '/api/angular-lynx/locale' },
-            { text: 'LynxSystemInfo', link: '/api/angular-lynx/system-info' },
-            { text: 'LynxAppState', link: '/api/angular-lynx/app-state' },
-            { text: 'LynxNetwork', link: '/api/angular-lynx/network' },
-            { text: 'LynxBluetooth', link: '/api/angular-lynx/bluetooth' },
+            { text: 'LynxTheme', link: '/api/angular-lynx/device/theme' },
+            {
+              text: 'LynxSafeArea',
+              link: '/api/angular-lynx/device/safe-area',
+            },
+            { text: 'LynxViewport', link: '/api/angular-lynx/device/viewport' },
+            { text: 'LynxLocale', link: '/api/angular-lynx/device/locale' },
+            {
+              text: 'LynxSystemInfo',
+              link: '/api/angular-lynx/device/system-info',
+            },
+            {
+              text: 'LynxAppState',
+              link: '/api/angular-lynx/device/app-state',
+            },
+            { text: 'LynxNetwork', link: '/api/angular-lynx/device/network' },
+            {
+              text: 'LynxClipboard',
+              link: '/api/angular-lynx/device/clipboard',
+            },
+            { text: 'LynxHaptics', link: '/api/angular-lynx/device/haptics' },
+          ],
+        },
+        {
+          text: 'Sensors and Hardware',
+          collapsed: true,
+          items: [
+            {
+              text: 'LynxBluetooth',
+              link: '/api/angular-lynx/hardware/bluetooth',
+            },
+            { text: 'LynxNfc', link: '/api/angular-lynx/hardware/nfc' },
             {
               text: 'LynxGeolocation',
-              link: '/api/angular-lynx/geolocation',
+              link: '/api/angular-lynx/hardware/geolocation',
             },
-            { text: 'LynxClipboard', link: '/api/angular-lynx/clipboard' },
-            { text: 'LynxHaptics', link: '/api/angular-lynx/haptics' },
-            { text: 'LynxMotion', link: '/api/angular-lynx/motion' },
-            { text: 'LynxBiometrics', link: '/api/angular-lynx/biometrics' },
-            { text: 'Host Data', link: '/api/angular-lynx/host-data' },
+            { text: 'LynxMotion', link: '/api/angular-lynx/hardware/motion' },
             {
-              text: 'LynxNativeModule',
-              link: '/api/angular-lynx/native-module',
-            },
-            {
-              text: 'LynxWebAuthSession',
-              link: '/api/angular-lynx/web-auth-session',
-            },
-            { text: 'LynxLinking', link: '/api/angular-lynx/linking' },
-            { text: 'LynxBackButton', link: '/api/angular-lynx/back-button' },
-            { text: 'LynxShortcuts', link: '/api/angular-lynx/shortcuts' },
-            {
-              text: 'LynxSplashScreen',
-              link: '/api/angular-lynx/splash-screen',
-            },
-            {
-              text: 'reportFullyDrawn',
-              link: '/api/angular-lynx/fully-drawn',
-            },
-            {
-              text: 'LynxFilePicker',
-              link: '/api/angular-lynx/file-picker',
-            },
-            {
-              text: 'LynxImagePicker',
-              link: '/api/angular-lynx/image-picker',
+              text: 'LynxBiometrics',
+              link: '/api/angular-lynx/hardware/biometrics',
             },
             {
               text: 'LynxBarcodeScanner',
-              link: '/api/angular-lynx/barcode-scanner',
+              link: '/api/angular-lynx/hardware/barcode-scanner',
+            },
+            {
+              text: 'LynxAudioRecorder',
+              link: '/api/angular-lynx/hardware/audio-recorder',
+            },
+            { text: 'LynxWifi', link: '/api/angular-lynx/hardware/wifi' },
+          ],
+        },
+        {
+          text: 'Photos, Files and People',
+          collapsed: true,
+          items: [
+            {
+              text: 'LynxImagePicker',
+              link: '/api/angular-lynx/media/image-picker',
             },
             {
               text: 'LynxPhotoLibrary',
-              link: '/api/angular-lynx/photo-library',
+              link: '/api/angular-lynx/media/photo-library',
             },
-            { text: 'LynxShare', link: '/api/angular-lynx/share' },
+            {
+              text: 'LynxFilePicker',
+              link: '/api/angular-lynx/media/file-picker',
+            },
+            { text: 'LynxContacts', link: '/api/angular-lynx/media/contacts' },
+            { text: 'LynxCalendar', link: '/api/angular-lynx/media/calendar' },
+          ],
+        },
+        {
+          text: 'Sharing and Links',
+          collapsed: true,
+          items: [
+            { text: 'LynxShare', link: '/api/angular-lynx/sharing/share' },
             {
               text: 'LynxShareTarget',
-              link: '/api/angular-lynx/share-target',
+              link: '/api/angular-lynx/sharing/share-target',
+            },
+            { text: 'LynxLinking', link: '/api/angular-lynx/sharing/linking' },
+            {
+              text: 'LynxShortcuts',
+              link: '/api/angular-lynx/sharing/shortcuts',
+            },
+          ],
+        },
+        {
+          text: 'Sign-in, Reviews and Ads',
+          collapsed: true,
+          items: [
+            {
+              text: 'LynxWebAuthSession',
+              link: '/api/angular-lynx/accounts/web-auth-session',
+            },
+            {
+              text: 'LynxAppleSignIn',
+              link: '/api/angular-lynx/accounts/apple-sign-in',
             },
             {
               text: 'LynxStoreReview',
-              link: '/api/angular-lynx/store-review',
+              link: '/api/angular-lynx/accounts/store-review',
             },
-            { text: 'LynxTracking', link: '/api/angular-lynx/tracking' },
-            { text: 'LynxCalendar', link: '/api/angular-lynx/calendar' },
-            { text: 'LynxContacts', link: '/api/angular-lynx/contacts' },
             {
-              text: 'LynxAppleSignIn',
-              link: '/api/angular-lynx/apple-sign-in',
+              text: 'LynxTracking',
+              link: '/api/angular-lynx/accounts/tracking',
             },
-            { text: 'LynxNfc', link: '/api/angular-lynx/nfc' },
+          ],
+        },
+        {
+          text: 'App and Host',
+          collapsed: true,
+          items: [
+            { text: 'Host Data', link: '/api/angular-lynx/host/host-data' },
             {
-              text: 'LynxAudioRecorder',
-              link: '/api/angular-lynx/audio-recorder',
+              text: 'LynxNativeModule',
+              link: '/api/angular-lynx/host/native-module',
             },
-            { text: 'LynxWifi', link: '/api/angular-lynx/wifi' },
+            {
+              text: 'LynxBackButton',
+              link: '/api/angular-lynx/host/back-button',
+            },
+            {
+              text: 'LynxSplashScreen',
+              link: '/api/angular-lynx/host/splash-screen',
+            },
+            {
+              text: 'reportFullyDrawn',
+              link: '/api/angular-lynx/host/fully-drawn',
+            },
           ],
         },
         {
@@ -526,9 +633,47 @@ export default defineConfig({
           link: '/api/testing-library/',
           collapsed: true,
           items: [
+            { text: 'render()', link: '/api/testing-library/render' },
+            { text: 'Queries', link: '/api/testing-library/queries' },
+            { text: 'fireEvent', link: '/api/testing-library/fire-event' },
             {
               text: 'Event Reference',
               link: '/api/testing-library/event-reference',
+            },
+            {
+              text: 'Device Fakes',
+              link: '/api/testing-library/fakes/',
+              collapsed: true,
+              items: [
+                {
+                  text: 'Device and Host',
+                  link: '/api/testing-library/fakes/device',
+                },
+                {
+                  text: 'Bluetooth, NFC and Wi-Fi',
+                  link: '/api/testing-library/fakes/connectivity',
+                },
+                {
+                  text: 'Sensors and Microphone',
+                  link: '/api/testing-library/fakes/sensors',
+                },
+                {
+                  text: 'Camera, Photos and Files',
+                  link: '/api/testing-library/fakes/media',
+                },
+                {
+                  text: 'Contacts and Calendar',
+                  link: '/api/testing-library/fakes/people',
+                },
+                {
+                  text: 'Sharing and Links',
+                  link: '/api/testing-library/fakes/sharing',
+                },
+                {
+                  text: 'Sign-in, Reviews and Tracking',
+                  link: '/api/testing-library/fakes/accounts',
+                },
+              ],
             },
           ],
         },

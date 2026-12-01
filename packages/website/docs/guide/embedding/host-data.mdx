@@ -165,24 +165,24 @@ The apps `ng build --platform` makes are host apps too. They pass:
 | `isNotchScreen`                                                  | `true` on a screen with a notch, Dynamic Island or camera cutout                                                                                                                                                                                                            |
 | `edgeToEdge`                                                     | `true` when the page fills the screen, as it does unless `angular.json` sets `"edgeToEdge": false`. CSS `env(safe-area-inset-*)` then gives the insets below. See [Safe area](/guide/safe-area)                                                                             |
 | `safeAreaTop`, `safeAreaBottom`, `safeAreaLeft`, `safeAreaRight` | The safe-area insets, in the same units as CSS pixels: the part of the page the status bar, the home indicator and the camera cutout cover, sent again when they change. With `edgeToEdge` false, the window's, which the page sits inside                                  |
-| `osVersion`                                                      | The OS version, such as `'26.1'`, which [`LynxSystemInfo`](/api/angular-lynx/system-info#lynxsysteminfoosversion) can't otherwise read in time                                                                                                                              |
+| `osVersion`                                                      | The OS version, such as `'26.1'`, which [`LynxSystemInfo`](/api/angular-lynx/device/system-info#lynxsysteminfoosversion) can't otherwise read in time                                                                                                                       |
 | `reduceMotion`, `reduceTransparency`, `increaseContrast`         | The user's display settings, sent again when they change. See [`LynxAccessibilitySettings`](/api/angular-lynx/accessibility#lynxaccessibilitysettings). Android sends no `reduceTransparency`                                                                               |
 | `textScale`                                                      | The user's text size as a number, `1` at the default (Dynamic Type on iOS, the font size on Android), sent again when it changes. The LynxView's font scale is set to the same number. See [Follow the phone's text size](/guide/accessibility#follow-the-phones-text-size) |
-| `appState`                                                       | `'active'`, `'inactive'` or `'background'`, sent again as the app leaves the screen and comes back. See [`LynxAppState`](/api/angular-lynx/app-state)                                                                                                                       |
-| `online`                                                         | `true` while the phone has a connection to the internet, sent again when it changes. See [`LynxNetwork`](/api/angular-lynx/network)                                                                                                                                         |
-| `screenWidth`, `screenHeight`, `viewportWidth`, `viewportHeight` | The app window's size and the page's, in the same units as CSS pixels, sent again when they change: a phone folding or unfolding, a rotation, split screen. See [`LynxViewport`](/api/angular-lynx/viewport) and [Adaptive layouts](/guide/adaptive-layouts)                |
-| `dynamicColors`                                                  | Android 12 and later only: the wallpaper's colors, sent again when the user changes them. See [`LynxTheme.dynamicColors`](/api/angular-lynx/theme#lynxthemedynamiccolors)                                                                                                   |
+| `appState`                                                       | `'active'`, `'inactive'` or `'background'`, sent again as the app leaves the screen and comes back. See [`LynxAppState`](/api/angular-lynx/device/app-state)                                                                                                                |
+| `online`                                                         | `true` while the phone has a connection to the internet, sent again when it changes. See [`LynxNetwork`](/api/angular-lynx/device/network)                                                                                                                                  |
+| `screenWidth`, `screenHeight`, `viewportWidth`, `viewportHeight` | The app window's size and the page's, in the same units as CSS pixels, sent again when they change: a phone folding or unfolding, a rotation, split screen. See [`LynxViewport`](/api/angular-lynx/device/viewport) and [Adaptive layouts](/guide/adaptive-layouts)         |
+| `dynamicColors`                                                  | Android 12 and later only: the wallpaper's colors, sent again when the user changes them. See [`LynxTheme.dynamicColors`](/api/angular-lynx/device/theme#lynxthemedynamiccolors)                                                                                            |
 
 They pass no InitData.
 
-To pass anything else, [eject](/guide/native-apps#eject-the-native-projects) or [embed the app in your own](/guide/embedding/).
+To pass anything else, [eject](/guide/native-apps/eject) or [embed the app in your own](/guide/embedding/).
 
 ## Theme and language
 
 Two GlobalData values have services of their own. Use them instead of reading `globalData()`:
 
-- **[`LynxTheme`](/api/angular-lynx/theme)** reads `theme`, `'Dark'` or `'Light'`, and defaults to `'Light'`. See [Dark mode](/guide/dark-mode). It reads `dynamicColors` too.
-- **[`LynxLocale`](/api/angular-lynx/locale)** reads `appLocale`. It falls back to the `sourceLocale` in `angular.json`, then to `'en-US'`. See [Internationalization](/guide/i18n/).
+- **[`LynxTheme`](/api/angular-lynx/device/theme)** reads `theme`, `'Dark'` or `'Light'`, and defaults to `'Light'`. See [Dark mode](/guide/dark-mode). It reads `dynamicColors` too.
+- **[`LynxLocale`](/api/angular-lynx/device/locale)** reads `appLocale`. It falls back to the `sourceLocale` in `angular.json`, then to `'en-US'`. See [Internationalization](/guide/i18n/).
 
 They apply those defaults and check the values for you. Have your native app send `theme` and `appLocale` under exactly those names.
 
@@ -215,6 +215,6 @@ Now `initData().userId` is a `string`, with no casting.
 ## Related
 
 - [Embed in an existing native app](/guide/embedding/)
-- [Host data API](/api/angular-lynx/host-data): `LynxInitData`, `LynxGlobalData` and `registerDataProcessors()`.
+- [Host data API](/api/angular-lynx/host/host-data): `LynxInitData`, `LynxGlobalData` and `registerDataProcessors()`.
 - [Dark mode](/guide/dark-mode) and [Internationalization](/guide/i18n/)
 - [Using Data from Host Platform](https://lynxjs.org/guide/use-data-from-host-platform) on lynxjs.org

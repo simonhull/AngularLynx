@@ -43,9 +43,12 @@ export class App {}
 
 ### Register the icons you draw
 
-Each icon is an export of its own, named for the icon with `Icon` on the end: `heart` is `heartIcon`, and `chevron-right` is `chevronRightIcon`. `provideIcons()` registers the ones you pass, and only those go into your app's scripts. A set that every icon came with, whatever an app drew, took about 34 kB of the main-thread script, and Lynx keeps a script's whole bytecode in memory.
+Each icon is an export of its own, named for the icon with `Icon` on the end: `heart` is `heartIcon`, and `chevron-right` is `chevronRightIcon`.
 
-- **Register an icon wherever you draw it by name:** `name` on an icon, and `icon` on the items of a [Tab Bar](/dolan/tab-bar), a [Dock](/dolan/dock), a [Menu](/dolan/menu), a [Toolbar](/dolan/toolbar) or a [Navigation Bar](/dolan/navigation-bar), and on an [Empty State](/dolan/empty-state). A name bound from data, as in `[name]="item.icon"`, needs each icon the data can hold.
+`provideIcons()` registers the ones you pass, and only those go into your app's scripts. A set that every icon came with, whatever an app drew, took about 34 kB of the main-thread script. And Lynx keeps a script's whole bytecode in memory.
+
+- **Register an icon wherever you draw it by name.** That's `name` on an icon, and `icon` on an [Empty State](/dolan/empty-state). It's also `icon` on the items of a [Tab Bar](/dolan/tab-bar), a [Dock](/dolan/dock), a [Menu](/dolan/menu), a [Toolbar](/dolan/toolbar) or a [Navigation Bar](/dolan/navigation-bar).
+- **A name bound from data,** as in `[name]="item.icon"`, needs each icon the data can hold.
 - **The components' own icons need nothing.** A calendar's chevrons, a search field's magnifier or a copy button's check are registered by the component that draws them.
 - **Give it in the app's config for the whole app, or in a component's `providers`** for that component and everything it shows. Each `provideIcons()` adds to the icons registered above it, so a feature can register its own icons where it draws them.
 - **An icon nobody registered throws** an error that names its export, such as `No icon named "chevron-right" is registered. Register it with provideIcons({ chevronRightIcon })`, rather than drawing an empty box.
@@ -75,7 +78,13 @@ export class Settings {}
 
 To draw any icon by a name you can't list, such as names from a server, register the whole set with `provideAllIcons()`. It brings every icon back into your app's scripts.
 
-A spec that renders a component without the app's config needs the component's icons registered too: add `provideIcons()` to the providers it renders with.
+Specs render components without the app's config, so they need the icons registered too. Export the same `provideIcons()` from the file your `test` target names as `providersFile` in `angular.json`, and `ng test` gives it to every spec, `render()` and `TestBed` alike:
+
+```typescript title="src/test-providers.ts"
+import { heartIcon, provideIcons } from './components/ui/icon';
+
+export default [provideIcons({ heartIcon })];
+```
 
 ### From a copy that had every icon
 
@@ -121,7 +130,7 @@ export const appConfig: ApplicationConfig = {
 ```
 
 - **`light` and `dark`** take token values to override, if you changed your theme's colors.
-- **`colorScheme`** is `'system'` by default: the appearance the app is drawn in, [`LynxTheme.appearance`](/api/angular-lynx/theme). `'light'` or `'dark'` keeps to one table, and a function such as `() => (settings.dark() ? 'dark' : 'light')` follows a theme class of your own.
+- **`colorScheme`** is `'system'` by default: the appearance the app is drawn in, [`LynxTheme.appearance`](/api/angular-lynx/device/theme). `'light'` or `'dark'` keeps to one table, and a function such as `() => (settings.dark() ? 'dark' : 'light')` follows a theme class of your own.
 
 The same setting colors [Spinner](/dolan/spinner), [Pagination](/dolan/pagination)'s arrows and a loading [Button](/dolan/button)'s spinner, and picks [Glass](/dolan/glass)'s light or dark material. Charts have their own, [`provideChartTheme()`](/dolan/chart).
 

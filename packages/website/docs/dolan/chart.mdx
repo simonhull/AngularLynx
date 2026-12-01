@@ -1,6 +1,6 @@
 # Chart
 
-Draw any chart that [TanStack Charts](https://tanstack.com/charts) can describe, with native elements. Describe the chart with TanStack's `defineChart` and pass it to `<ui-chart>`, which draws it and handles touch, tooltips, screen readers, pan and zoom, and dark mode.
+Draw any chart that [TanStack Charts](https://tanstack.com/charts) can describe, with native elements. Describe the chart with TanStack's `defineChart`, and pass it to `<ui-chart>`. It draws the chart, and handles touch, tooltips, screen readers, pan and zoom, and dark mode.
 
 For one series, the [Line](/dolan/line-chart), [Area](/dolan/area-chart), [Bar](/dolan/bar-chart), [Scatter](/dolan/scatter-chart) and [Candlestick](/dolan/candlestick-chart) presets are quicker. Use `<ui-chart>` for several series, overlays, or marks the presets don't offer.
 
@@ -16,37 +16,37 @@ npx @blotch/dolan add chart
 import { UiChart, tooltip } from '../components/ui/chart';
 ```
 
-`dolan add` also installs the npm packages the chart imports, `@tanstack/charts` and `d3-shape`, and `d3-shape`'s types, `@types/d3-shape`. If that install fails, it prints the command to run yourself.
+`dolan add` also installs the npm packages the chart imports: `@tanstack/charts`, `d3-shape` and `d3-shape`'s types, `@types/d3-shape`. If that install fails, it prints the command to run yourself.
 
 ## Usage
 
 ```typescript title="src/app/revenue.ts"
-import { Component } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { scaleBand } from '@tanstack/charts/scales/band';
 import { scaleLinear } from '@tanstack/charts/scales/linear';
 import { barY, defineChart } from '@tanstack/charts/universal';
 import { UiChart, tooltip } from '../components/ui/chart';
 
-const revenue = [
-  { month: 'Jan', value: 42 },
-  { month: 'Feb', value: 58 },
-  { month: 'Mar', value: 71 },
-];
+type Sale = { month: string; value: number };
 
 @Component({
   selector: 'app-revenue',
   imports: [UiChart],
-  template: `<ui-chart [definition]="definition" label="Monthly revenue" />`,
+  template: `<ui-chart [definition]="definition()" label="Monthly revenue" />`,
 })
 export class Revenue {
-  protected readonly definition = defineChart({
-    marks: [barY(revenue, { x: 'month', y: 'value', fill: 'var(--primary)' })],
-    scales: {
-      x: { scale: () => scaleBand().padding(0.2) },
-      y: { scale: scaleLinear, nice: true, grid: true },
-    },
-    tooltip,
-  });
+  readonly sales = input.required<readonly Sale[]>();
+
+  protected readonly definition = computed(() =>
+    defineChart({
+      marks: [barY(this.sales(), { x: 'month', y: 'value' })],
+      scales: {
+        x: { scale: () => scaleBand().padding(0.2) },
+        y: { scale: scaleLinear, nice: true, grid: true },
+      },
+      tooltip,
+    }),
+  );
 }
 ```
 
@@ -56,33 +56,20 @@ export class Revenue {
 
 ### Data from a signal
 
-Build the definition in a `computed()` so the chart redraws when the data changes, and bind `[definition]="definition()"`:
+The example builds the definition in a `computed()`, so the chart redraws when the data changes. Bind it with `[definition]="definition()"`.
 
-```typescript
-readonly sales = input.required<readonly Sale[]>();
-
-protected readonly definition = computed(() =>
-  defineChart({
-    marks: [barY(this.sales(), { x: 'month', y: 'value' })],
-    scales: {
-      x: { scale: () => scaleBand().padding(0.2) },
-      y: { scale: scaleLinear, nice: true, grid: true },
-    },
-    tooltip,
-  }),
-);
-```
+A chart whose data never changes can take a plain field: `[definition]="definition"`.
 
 ### Size
 
-Without `width` or `height`, the chart fills its container's width and is 200px tall. It redraws when its layout changes, for example on rotation. Set the height with a class, or fix either side in px:
+Without `width` or `height`, the chart fills its container's width and is 200px tall. It redraws when its layout changes, such as on rotation. Set the height with a class, or fix either side in px:
 
 ```angular-html
 <ui-chart [definition]="definition" class="h-64" />
 <ui-chart [definition]="definition" [width]="320" [height]="180" />
 ```
 
-## Series and marks
+### Series and marks
 
 Put every series in one array and split them with the `z` channel. Each series takes the next palette color, `var(--chart-1)` to `var(--chart-5)`.
 
@@ -132,7 +119,7 @@ protected readonly withTarget = defineChart({
 });
 ```
 
-## Tooltips
+### Tooltips
 
 Put `tooltip` in the definition to show a tooltip for the touched point. Without it, a touch still focuses points and emits `focusChange`.
 
@@ -151,9 +138,10 @@ To lay out the tooltip yourself, put an `<ng-template uiChartTooltip>` inside th
 </ui-chart>
 ```
 
-Import `UiChartTooltip` and `LYNX_ELEMENTS` in your component. The template gets a [`UiChartTooltipContext`](#uicharttooltip). A point's `datum` is typed `unknown` there, so read its fields in a component method that casts it.
+- **Import `UiChartTooltip` and `LYNX_ELEMENTS`** in your component.
+- **The template gets a [`UiChartTooltipContext`](#uicharttooltip).** A point's `datum` is typed `unknown` there, so read its fields in a component method that casts it.
 
-## Touch, selection and zoom
+### Touch, selection and zoom
 
 - **Scrub:** touch and drag. Focus follows the nearest point, which the chart highlights and shows in the tooltip.
 - **Tap:** emits the point from `pointSelect` and pins the tooltip. While it's pinned, touches don't move focus. The next tap unpins it. With `sticky: false`, a tap doesn't pin.
@@ -166,11 +154,13 @@ protected onSelect(point: ChartPoint | null): void {
 }
 ```
 
-`ChartPoint` comes from `@tanstack/charts/types`. Its `datum` is the row you passed to the mark. Both outputs fire inside the touch, so they can change signals or navigate, as a tap handler can.
+- **`ChartPoint` comes from `@tanstack/charts/types`.** Its `datum` is the row you passed to the mark.
+- **Both outputs fire inside the touch,** so they can change signals or navigate, as a tap handler can.
+- **A TanStack `selection` controller** in the definition is told about each tap.
 
-By default a touch focuses the nearest point within 48px (`maxFocusDistance`). Set `focus` in the definition to change that: `'nearest-x'` prefers the closest x value, `'group-x'` takes every series at that x, and `false` turns focus off. A TanStack `selection` controller in the definition is told about each tap.
+By default, a touch focuses the nearest point within 48px (`maxFocusDistance`). Set `focus` in the definition to change that: `'nearest-x'` prefers the closest x value, `'group-x'` takes every series at that x, and `false` turns focus off.
 
-### Pan and zoom
+#### Pan and zoom
 
 Set `zoomable` to let users drag to pan, with **+**, **−** and **1:1** (reset) buttons in the top-right corner.
 
@@ -184,61 +174,34 @@ Set `zoomable` to let users drag to pan, with **+**, **−** and **1:1** (reset)
 - For your own controls, set `showZoomControls` to `false` and call `zoomIn()`, `zoomOut()` or `resetZoom()` from a `viewChild.required(UiChart)`.
 - Zooming doesn't touch your data or definition. The chart sets TanStack's `viewport` option on the zoomed scales.
 
-## Accessibility
+### Theming and dark mode
 
-The chart is one accessibility element. Set `label` on every chart to say what it shows; the default is `'Chart'`.
+Give marks theme colors as CSS variables, such as `var(--primary)` or the palette `var(--chart-1)` to `var(--chart-5)`. They switch with dark mode.
 
-- A screen reader announces the `label`, then the focused point's series, x value and y value.
-- Two custom actions, **Next point** and **Previous point**, step focus through the points and show the tooltip.
+- **Fixed colors** such as `#2563eb` stay the same in both modes.
+- **Marks without a color** take the palette in order.
+- **Text and gridlines** follow `var(--foreground)`.
 
-## Theming and dark mode
-
-Give marks theme colors as CSS variables, such as `var(--primary)` or the palette `var(--chart-1)` to `var(--chart-5)`. They switch with dark mode. Fixed colors such as `#2563eb` stay the same in both modes. Marks without a color take the palette in order, and text and gridlines follow `var(--foreground)`.
-
-:::info Why the colors are in TypeScript too
-Lynx draws the marks with its native `<svg>` element, which never sees your CSS, and Lynx can't read a variable's value from JavaScript. So `chart-theme.ts` keeps a copy of the theme colors, and the chart swaps each `var(--token)` for its value before drawing. Labels and the tooltip are native views, so they read the CSS variables directly.
-:::
-
-If you change a color in `default.css` or `dark.css`, change it in `chart-theme.ts` too, or override it in your app config. Pass only the tokens you changed:
-
-```typescript title="src/app/app.config.ts"
-providers: [
-  provideChartTheme({
-    light: { 'chart-1': 'rgba(37, 99, 235, 1)' },
-    dark: { 'chart-1': 'rgba(96, 165, 250, 1)' },
-  }),
-],
-```
-
-Charts follow the app's appearance, as the [theme](/dolan/theming#dark-mode) and the icons do. The color scheme says which color table the marks use:
-
-| Value      | Colors                                           | Use it when                                                                    |
-| ---------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `'system'` | The appearance the app is drawn in (the default) | Always, unless one of the rows below fits.                                     |
-| `'light'`  | Always light                                     | One chart sits on a surface that stays light.                                  |
-| `'dark'`   | Always dark                                      | One chart sits on a surface that stays dark.                                   |
-| A function | Whatever it returns, `'light'` or `'dark'`       | Your app switches a theme class of its own. Read the same signal that sets it. |
-
-Set it for every chart with `provideChartTheme({ colorScheme: … })`, or for one chart, preset or `<ui-chart>`, with its `colorScheme` input.
+Charts follow the app's appearance, as the [theme](/dolan/theming#dark-mode) and the icons do. To change a theme color, or keep one chart light or dark, see [Chart Colors](/dolan/chart-colors).
 
 ## API
 
 ### UiChart
 
-| Input              | Type                            | Default                                 | Description                                                               |
-| ------------------ | ------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| `definition`       | `ChartDefinition`               | Required                                | The chart to draw: what `defineChart` returns.                            |
-| `width`            | `number`                        | _fills container_                       | Fixed width in px.                                                        |
-| `height`           | `number`                        | `200`                                   | Fixed height in px. Without it, 200px or a height class.                  |
-| `label`            | `string`                        | `'Chart'`                               | What a screen reader announces for the chart.                             |
-| `colorScheme`      | `'light' \| 'dark' \| 'system'` | _from `provideChartTheme`_ (`'system'`) | Which color table the marks use. `'system'` follows the app's appearance. |
-| `zoomable`         | `boolean`                       | `false`                                 | Drag to pan, with zoom buttons.                                           |
-| `zoomAxes`         | `'x' \| 'y' \| 'xy'`            | `'xy'`                                  | Which axes pan and zoom.                                                  |
-| `showZoomControls` | `boolean`                       | `true`                                  | Show the +/−/1:1 buttons when zoomable.                                   |
-| `minZoom`          | `number`                        | `1`                                     | Smallest zoom. `1` shows all the data.                                    |
-| `maxZoom`          | `number`                        | `8`                                     | Largest zoom.                                                             |
-| `zoomStep`         | `number`                        | `1.4`                                   | Zoom factor per button press or method call.                              |
-| `class`            | `string`                        | `''`                                    | Extra Tailwind classes for the chart's root view.                         |
+| Input              | Type                            | Default                                                                          | Description                                                               |
+| ------------------ | ------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `definition`       | `ChartDefinition`               | Required                                                                         | The chart to draw: what `defineChart` returns.                            |
+| `width`            | `number`                        | _fills container_                                                                | Fixed width in px.                                                        |
+| `height`           | `number`                        | `200`                                                                            | Fixed height in px. Without it, 200px or a height class.                  |
+| `label`            | `string`                        | `'Chart'`                                                                        | What a screen reader announces for the chart.                             |
+| `colorScheme`      | `'light' \| 'dark' \| 'system'` | _from [`provideChartTheme`](/dolan/chart-colors#providecharttheme)_ (`'system'`) | Which color table the marks use. `'system'` follows the app's appearance. |
+| `zoomable`         | `boolean`                       | `false`                                                                          | Drag to pan, with zoom buttons.                                           |
+| `zoomAxes`         | `'x' \| 'y' \| 'xy'`            | `'xy'`                                                                           | Which axes pan and zoom.                                                  |
+| `showZoomControls` | `boolean`                       | `true`                                                                           | Show the +/−/1:1 buttons when zoomable.                                   |
+| `minZoom`          | `number`                        | `1`                                                                              | Smallest zoom. `1` shows all the data.                                    |
+| `maxZoom`          | `number`                        | `8`                                                                              | Largest zoom.                                                             |
+| `zoomStep`         | `number`                        | `1.4`                                                                            | Zoom factor per button press or method call.                              |
+| `class`            | `string`                        | `''`                                                                             | Extra Tailwind classes for the chart's root view.                         |
 
 | Output        | Type                 | Description                                                                                    |
 | ------------- | -------------------- | ---------------------------------------------------------------------------------------------- |
@@ -252,7 +215,7 @@ Set it for every chart with `provideChartTheme({ colorScheme: … })`, or for on
 | `resetZoom()` | Shows the whole chart again.                                     |
 | `dismiss()`   | Clears focus and unpins the tooltip.                             |
 
-A `ChartPoint` has `datum` (your row), `xValue` and `yValue`, `groupLabel` (the series name), `x` and `y` (its position in px) and `color`.
+A `ChartPoint` has `datum` (your row), `xValue`, `yValue`, `groupLabel` (the series name), `x` and `y` (its position in px), and `color`.
 
 ### UiChartTooltip
 
@@ -268,7 +231,7 @@ A `ChartPoint` has `datum` (your row), `xValue` and `yValue`, `groupLabel` (the 
 
 ### tooltip
 
-The tooltip token: `tooltip` alone, or `{ use: tooltip, ...options }`. `<ui-chart>` reads these TanStack options. Options that style the browser tooltip's DOM, such as `className` and `portal`, have no effect.
+The tooltip token: `tooltip` alone, or `{ use: tooltip, ...options }`. `<ui-chart>` reads the TanStack options below. Options that style the browser tooltip's DOM, such as `className` and `portal`, have no effect.
 
 | Option        | Default     | Description                                                            |
 | ------------- | ----------- | ---------------------------------------------------------------------- |
@@ -283,21 +246,14 @@ The tooltip token: `tooltip` alone, or `{ use: tooltip, ...options }`. `<ui-char
 | `sticky`      | `true`      | A tap pins the tooltip until the next tap.                             |
 | `visibility`  | `'focus'`   | `'pinned'` shows the tooltip only once a tap pins it.                  |
 
-### provideChartTheme
-
-`provideChartTheme(theme)` returns a provider for every chart in its injector. Every field is optional, and `light`, `dark` and `chart` merge over their defaults.
-
-| Field         | Type                                                         | Description                                                                               |
-| ------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `colorScheme` | `'light' \| 'dark' \| 'system' \| (() => 'light' \| 'dark')` | Which color table the marks use. Defaults to `'system'`.                                  |
-| `light`       | `Record<string, string>`                                     | Light color per token, without `--` (e.g. `'chart-1'`). Merged over `CHART_LIGHT_COLORS`. |
-| `dark`        | `Record<string, string>`                                     | Dark color per token. Merged over `CHART_DARK_COLORS`.                                    |
-| `chart`       | `Partial<ChartTheme>`                                        | The TanStack theme, such as its `palette`. Merged over `DEFAULT_CHART_THEME`.             |
-
-Keep paints as `var(--token)` strings so one definition serves both color schemes. An unknown token falls back to the `var()`'s fallback, as in `var(--brand, #2563eb)`, or to the foreground color.
-
 :::details Migrating from the old chart components
-`<ui-cartesian-chart>` and its `<ui-*-series>` children are gone, and so is the `ChartPoint` type from `cartesian-chart`. Single-series charts keep their preset, which now fills its container's width (it was 320px). Use `XYDatum` and `CandlestickDatum` for the point types, and set a color scheme to match how your app switches `.dark`. Pinch to zoom is gone. Several series move to `<ui-chart>`, with one mark per series:
+`<ui-cartesian-chart>` and its `<ui-*-series>` children are gone, and so is the `ChartPoint` type from `cartesian-chart`.
+
+- **Single-series charts keep their preset,** which now fills its container's width (it was 320px).
+- **Use `XYDatum` and `CandlestickDatum`** for the point types.
+- **Set a color scheme** to match how your app switches `.dark`.
+- **Pinch to zoom is gone.**
+- **Several series move to `<ui-chart>`,** with one mark per series:
 
 | Before                    | After                                                                  |
 | ------------------------- | ---------------------------------------------------------------------- |
@@ -312,9 +268,17 @@ Keep paints as `var(--token)` strings so one definition serves both color scheme
 
 :::
 
+## Accessibility
+
+The chart is one accessibility element. Set `label` on every chart to say what it shows. The default is `'Chart'`.
+
+- A screen reader announces the `label`, then the focused point's series, x value and y value.
+- Two custom actions, **Next point** and **Previous point**, step focus through the points and show the tooltip.
+
 ## Related
 
 - [Line Chart](/dolan/line-chart), [Area Chart](/dolan/area-chart), [Bar Chart](/dolan/bar-chart), [Scatter Chart](/dolan/scatter-chart) and [Candlestick Chart](/dolan/candlestick-chart): presets for one series
+- [Chart Colors](/dolan/chart-colors): change the colors, or pin a chart to light or dark
 - [Theming](/dolan/theming): the theme colors marks can use
 - [Dark mode](/guide/dark-mode): switch the app's `.dark` class
 - [`<svg>`](/api/elements/svg): the element the marks are drawn with

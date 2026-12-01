@@ -19,7 +19,7 @@ A personal Google Play account created after November 13, 2023 must run a closed
 
 ## Set up signing
 
-Signing secrets never go in `angular.json`. The signing options name the **environment variables** that hold the secrets, and the build reads them. Add the options next to the [app identity](/guide/native-apps#set-the-app-identity):
+Signing secrets never go in `angular.json`. The signing options name the **environment variables** that hold the secrets, and the build reads them. Add the options next to the [app identity](/guide/native-apps/app-identity):
 
 ```json title="angular.json"
 "options": {
@@ -60,7 +60,7 @@ export ASC_ISSUER_ID="57246542-96fe-1a63-e053-0824d011072a"
 export ASC_KEY_PATH="$HOME/secrets/app-store-connect.p8"
 ```
 
-Without iOS signing, the build makes only the simulator app. `ios.teamId` on its own signs only the builds [`--run` installs on your iPhone](/guide/native-apps#run-on-a-real-iphone), with the Apple ID signed in to Xcode. Apple's [API key guide](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api) has the details.
+Without iOS signing, the build makes only the simulator app. `ios.teamId` on its own signs only the builds [`--run` installs on your iPhone](/guide/native-apps/devices#run-on-a-real-iphone), with the Apple ID signed in to Xcode. Apple's [API key guide](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api) has the details.
 
 :::warning Not yet tested with a real account
 iOS signing hasn't been verified against a real App Store Connect account yet. Use a key with the **Admin** role, which may be needed to create a distribution certificate. If signing fails, please [open an issue](https://github.com/Blotch-Smart-Frames/AngularLynx/issues).
@@ -74,7 +74,7 @@ To give the app to testers who don't have a Mac, export the `.ipa` with Apple's 
 "ios": { "teamId": "ABCDE12345", "export": "release-testing" }
 ```
 
-- **It installs only on the iPhones registered to your team,** in your Apple Developer account under **Devices**. Add each tester's iPhone there by its UDID, then build again, so the provisioning profile lists it. A phone you've run the app on with [`--run`](/guide/native-apps#run-on-a-real-iphone) is registered already.
+- **It installs only on the iPhones registered to your team,** in your Apple Developer account under **Devices**. Add each tester's iPhone there by its UDID, then build again, so the provisioning profile lists it. A phone you've run the app on with [`--run`](/guide/native-apps/devices#run-on-a-real-iphone) is registered already.
 - **It needs the paid Apple Developer Program.** A free Apple ID's Personal Team can't export an `.ipa`.
 - **Testers install it** by dragging it onto their iPhone in a Mac's Finder, or with Apple Configurator. Without a Mac, you send it through a service that installs ad hoc builds.
 - **Signing:** with `ios.signing` set, the API key signs, as for the App Store. Without it, the Apple ID signed in to Xcode does.
@@ -139,7 +139,7 @@ In CI, store the key files and passwords as the CI service's secrets, and expose
 - **App ID:** you've replaced `ng add`'s `com.example.*` placeholder. The stores don't let you change it later.
 - **Build number:** it's higher than in your last upload.
 - **The built app works:** install `MyApp-simulator.app` or `my-app.apk` and try it. That's what your users get, not Lynx Explorer.
-- **Icon:** both apps use your [`icon`](/guide/native-apps#the-app-icon). Check the Android one on a phone or emulator: its launcher masks it to its own shape. Google Play's listing also wants a 512×512 icon, which you upload in the Play Console.
+- **Icon:** both apps use your [`icon`](/guide/native-apps/app-identity#the-app-icon). Check the Android one on a phone or emulator: its launcher masks it to its own shape. Google Play's listing also wants a 512×512 icon, which you upload in the Play Console.
 - **No debug aids:** remove on-screen debugging, such as an [error display](/guide/debugging#show-errors-on-screen).
 - **Crash reports:** [`LynxLogger`](/guide/debugging#stream-logs-to-your-computer) only works with your dev server, so it's silent in shipped apps. AngularLynx can't upload error reports yet either (see [Add your own handling](/guide/error-handling#add-your-own-handling)), so plan how you'll hear about your users' errors.
 - **Bundle size:** [budgets](/guide/building-for-production#budgets) fail the build when the bundle grows past a limit.

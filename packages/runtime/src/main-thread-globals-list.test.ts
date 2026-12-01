@@ -68,16 +68,20 @@ describe('main-thread-globals-list', () => {
       'lynx',
       '__CreateView',
       'ngDevMode',
+      'structuredClone',
+      'EventTarget',
+      'Event',
+      'CustomEvent',
+      'Node',
+      'WebGLBuffer',
     ]) {
       expect(isMainThreadGlobal(name)).toBe(true);
     }
     for (const name of [
-      'structuredClone',
       'FormData',
       'WebSocket',
       'Intl',
       'localStorage',
-      'EventTarget',
       'Atomics',
       'Float16Array',
       'SharedArrayBuffer',

@@ -24,6 +24,10 @@ The single file your build produces, `main.lynx.bundle`. It holds your compiled 
 
 A native iOS or Android app with the Lynx engine inside, which loads and shows your [bundle](#bundle). In development it's [Lynx Explorer](#lynx-explorer). In production it's the app that `ng build --platform` generates, or your own native app.
 
+### Shell
+
+The Swift and Kotlin app that `ng build --platform` generates around your [bundle](#bundle): the [host app](#host-app) AngularLynx gives you. It brings the Lynx engine and AngularLynx's native modules, and your [native plugins](/guide/native-plugins/) are compiled into it. See [Run on iOS and Android](/guide/native-apps/).
+
 ### LynxView
 
 The native view a [host app](#host-app) places on screen to show a bundle, like an `<iframe>` for Lynx content. You only deal with it when you [embed](/guide/embedding/) AngularLynx in your own native app.
@@ -126,13 +130,37 @@ A frame that reaches the screen later than the display expected it, so the motio
 
 Your app's permanent, unique name in reverse-domain form, such as `com.example.myapp`. Apple calls it the bundle ID, and Google calls it the application ID. You can't change it after the first upload.
 
+### App Store Connect
+
+Apple's website for publishing apps: you upload builds there, send them to TestFlight and App Review, and write the App Store listing. Its checks flag an app whose code uses a private feature without a [permission reason](#permission-reason). See [Publish to the app stores](/guide/publishing).
+
+### Google Play services
+
+Google's app on most Android phones, which other apps call into for some features. [`LynxBarcodeScanner`](/api/angular-lynx/hardware/barcode-scanner) runs in it, and [`LynxTracking`](/api/angular-lynx/accounts/tracking) reads the advertising ID from it. On a phone without it, the scanner rejects with `unavailable`.
+
 ### Signing
 
 Adding a cryptographic signature to your app that proves it came from you. Both stores reject unsigned apps. See [Publish to the app stores](/guide/publishing).
 
 ### Entitlement
 
-A capability Apple lets an iOS app use only when its [signature](#signing) says so, such as Sign in with Apple or reading NFC tags. AngularLynx writes the ones your build options need. A free Personal Team can't sign most of them.
+A capability Apple lets an iOS app use only when its [signature](#signing) says so, such as Sign in with Apple or reading NFC tags. AngularLynx writes the ones your build options need. A free [Personal Team](#personal-team) can't sign most of them. See [Why some need a paid Apple team](/guide/native-apps/device-features#why-some-need-a-paid-apple-team).
+
+### Personal Team
+
+The free signing team Xcode gives any Apple ID. It can install your app on your own iPhone, but the app stops opening after 7 days, and it can't sign most [entitlements](#entitlement). A team in the paid [Apple Developer Program](https://developer.apple.com/programs/) has neither limit. See [Run on a real iPhone](/guide/native-apps/devices#run-on-a-real-iphone).
+
+### Provisioning profile
+
+A file from Apple that lets an app your team signed run on certain iPhones, or go to the App Store. It lists the app's [entitlements](#entitlement). Xcode makes and renews it for you.
+
+### Info.plist
+
+An iOS app's settings file: its name, version, URL schemes and [permission reasons](#permission-reason), among others. `ng build --platform` writes it from angular.json.
+
+### Android manifest
+
+`AndroidManifest.xml`: an Android app's settings file. It declares the app's permissions and the hardware it uses. `ng build --platform` writes it from angular.json.
 
 ### `.app`
 
@@ -156,7 +184,7 @@ The tool an Android release build shrinks its Java and Kotlin with: it removes t
 
 ### Share Extension
 
-A small part of an iOS app that iOS runs when the person picks the app in another app's share sheet. It runs apart from the app, so it can't run your Angular code. [`LynxShareTarget`](/api/angular-lynx/share-target) adds one with angular.json's `shareTarget`.
+A small part of an iOS app that iOS runs when the person picks the app in another app's share sheet. It runs apart from the app, so it can't run your Angular code. [`LynxShareTarget`](/api/angular-lynx/sharing/share-target) adds one with angular.json's `shareTarget`.
 
 ### App Group
 
@@ -164,9 +192,33 @@ A folder an iOS app shares with its extensions, such as a [Share Extension](#sha
 
 ## Device features
 
+### Permission reason
+
+The sentence iOS shows when your app first asks to use something private, such as the camera or the location. You give one for each permission in angular.json's `permissions`. Android shows its own message instead. See [Permissions](/guide/native-apps/permissions).
+
+### Dynamic Type
+
+iOS's setting for the size of text, in **Settings → Display & Brightness → Text Size** and in Accessibility. Android calls it the font size. An app's text in `rem` follows it. See [Follow the phone's text size](/guide/accessibility#follow-the-phones-text-size).
+
+### VoiceOver
+
+iOS's built-in screen reader. It reads the element under the person's finger aloud, and lets them swipe from one element to the next. See [Test with a screen reader](/guide/accessibility#test-with-a-screen-reader).
+
+### TalkBack
+
+Android's built-in screen reader, its counterpart to [VoiceOver](#voiceover). See [Test with a screen reader](/guide/accessibility#test-with-a-screen-reader).
+
+### Nonce
+
+A random string an app makes for one sign-in, so a copied sign-in token can't be used again. With Sign in with Apple, you pass its SHA-256 hash, and your server checks that the identity token carries it. See [Use a nonce](/api/angular-lynx/accounts/apple-sign-in#use-a-nonce).
+
 ### NFC
 
-Near-field communication: a phone reads a small tag, such as a card or a sticker, held a few centimeters away. See [`LynxNfc`](/api/angular-lynx/nfc).
+Near-field communication: a phone reads a small tag, such as a card or a sticker, held a few centimeters away. See [`LynxNfc`](/api/angular-lynx/hardware/nfc).
+
+### GATT
+
+How a Bluetooth LE device offers its data: as **characteristics**, values the app reads, writes or subscribes to, grouped into **services**. An app that talks to the device this way is a **GATT client**. See [`LynxBluetooth`](/api/angular-lynx/hardware/bluetooth).
 
 ### NDEF
 
@@ -176,7 +228,11 @@ The NFC Data Exchange Format: the list of records an NFC tag holds, such as a li
 
 ### Selector
 
-The name Objective-C gives a method, which Swift writes as `#selector(greet(_:))`. Lynx calls a native module's methods, and sets an element's props, by these names: a module's `methodLookup` maps each JavaScript method name to one. See [Add native code](/guide/native-plugins#write-a-module).
+The name Objective-C gives a method, which Swift writes as `#selector(greet(_:))`. Lynx calls a native module's methods, and sets an element's props, by these names: a module's `methodLookup` maps each JavaScript method name to one. See [Write a native module](/guide/native-plugins/modules).
+
+### Shadow node
+
+The object Lynx lays an element out with, beside its native view. An element whose size comes from its content, such as an `<input>` or an overlay's screen, has a shadow node that measures it. [Native plugins](/guide/native-plugins/) can't add one yet.
 
 ### View controller
 

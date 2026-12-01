@@ -13,65 +13,79 @@ import {
 
 ## App setup
 
-| Export                   | Kind      | Reference                                                                 |
-| ------------------------ | --------- | ------------------------------------------------------------------------- |
-| `bootstrapApplication`   | Function  | [Bootstrap](/api/angular-lynx/bootstrap)                                  |
-| `provideRenderer`        | Function  | [Bootstrap](/api/angular-lynx/bootstrap)                                  |
-| `loadLazyBundle`         | Function  | [Bootstrap](/api/angular-lynx/bootstrap)                                  |
-| `provideRouter`          | Function  | [Routing](/api/angular-lynx/routing/#providerouter)                       |
-| `provideDeepLinkRoute`   | Function  | [Routing](/api/angular-lynx/routing/#providedeeplinkroute)                |
-| `LynxRouterLinkActive`   | Directive | [Routing](/api/angular-lynx/routing/#lynxrouterlinkactive)                |
-| `LynxStackOutlet`        | Component | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackoutlet)    |
-| `LynxStackPage`          | Class     | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackpage)      |
-| `LynxStackChrome`        | Service   | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackchrome)    |
-| `LynxStackBottomBar`     | Directive | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackbottombar) |
-| `LynxTabOutlet`          | Component | [Tab Outlet](/api/angular-lynx/routing/tab-outlet#lynxtaboutlet)          |
-| `LynxTabPage`            | Class     | [Tab Outlet](/api/angular-lynx/routing/tab-outlet#lynxtabpage)            |
-| `LynxLocationStrategy`   | Class     | [Location](/api/angular-lynx/routing/location#lynxlocationstrategy)       |
-| `LynxPlatformLocation`   | Class     | [Location](/api/angular-lynx/routing/location#lynxplatformlocation)       |
-| `LynxRouteReuseStrategy` | Class     | [Location](/api/angular-lynx/routing/location#lynxroutereusestrategy)     |
-| `provideLocale`          | Function  | [Locale](/api/angular-lynx/locale)                                        |
-| `getLynxAppLocale`       | Function  | [Locale](/api/angular-lynx/locale)                                        |
-| `registerDataProcessors` | Function  | [Host data](/api/angular-lynx/host-data)                                  |
+| Export                   | Kind     | Reference                                     |
+| ------------------------ | -------- | --------------------------------------------- |
+| `bootstrapApplication`   | Function | [Bootstrap](/api/angular-lynx/bootstrap)      |
+| `provideRenderer`        | Function | [Bootstrap](/api/angular-lynx/bootstrap)      |
+| `loadLazyBundle`         | Function | [Bootstrap](/api/angular-lynx/bootstrap)      |
+| `provideLocale`          | Function | [Locale](/api/angular-lynx/device/locale)     |
+| `getLynxAppLocale`       | Function | [Locale](/api/angular-lynx/device/locale)     |
+| `registerDataProcessors` | Function | [Host data](/api/angular-lynx/host/host-data) |
+
+## Routing
+
+| Export                                    | Kind      | Reference                                                                  |
+| ----------------------------------------- | --------- | -------------------------------------------------------------------------- |
+| `provideRouter`                           | Function  | [Routing](/api/angular-lynx/routing/#providerouter)                        |
+| `provideDeepLinkRoute`                    | Function  | [Routing](/api/angular-lynx/routing/#providedeeplinkroute)                 |
+| `DeepLink`, `DeepLinkRoute`               | Types     | [Routing](/api/angular-lynx/routing/#providedeeplinkroute)                 |
+| `LynxRouterLinkActive`                    | Directive | [Routing](/api/angular-lynx/routing/#lynxrouterlinkactive)                 |
+| `LynxStackOutlet`                         | Component | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackoutlet)     |
+| `StackAnimation`, `StackBottomBarDefault` | Types     | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackoutlet)     |
+| `StackNavigationInfo`                     | Type      | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#stacknavigationinfo) |
+| `LynxStackPage`                           | Class     | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackpage)       |
+| `LynxStackChrome`                         | Service   | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackchrome)     |
+| `StackBarMotion`, `StackBottomBar`        | Types     | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackchrome)     |
+| `LynxStackBottomBar`                      | Directive | [Stack Outlet](/api/angular-lynx/routing/stack-outlet#lynxstackbottombar)  |
+| `LynxTabOutlet`                           | Component | [Tab Outlet](/api/angular-lynx/routing/tab-outlet#lynxtaboutlet)           |
+| `LynxTabPage`                             | Class     | [Tab Outlet](/api/angular-lynx/routing/tab-outlet#lynxtabpage)             |
+| `LynxLocationStrategy`                    | Class     | [Location](/api/angular-lynx/routing/location#lynxlocationstrategy)        |
+| `LynxPlatformLocation`                    | Class     | [Location](/api/angular-lynx/routing/location#lynxplatformlocation)        |
+| `LynxRouteReuseStrategy`                  | Class     | [Location](/api/angular-lynx/routing/location#lynxroutereusestrategy)      |
 
 ## Elements and forms
 
-| Export                                                                                                                                               | Kind       | Reference                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
-| `LYNX_ELEMENTS`                                                                                                                                      | Constant   | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxView`, `LynxText`, `LynxInlineTruncation`, `LynxImage`                                                                                          | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxScrollView`, `LynxList`, `LynxListItem`                                                                                                         | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxListFor`                                                                                                                                        | Directive  | [`<list>`](/api/elements/list#lynxlistfor)                                                  |
-| `LynxListForContext`, `LynxListForOf`, `LynxListItemAttributes`                                                                                      | Types      | [`<list>`](/api/elements/list#lynxlistfor)                                                  |
-| `LynxBlock`, `LynxIf`, `LynxFor`, `LynxFrame`                                                                                                        | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxInput`, `LynxTextarea`                                                                                                                          | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxOverlay`, `LynxRefresh`, `LynxRefreshHeader`                                                                                                    | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxScrollCoordinator`, `LynxScrollCoordinatorHeader`, `LynxScrollCoordinatorSlot`, `LynxScrollCoordinatorSlotDrag`, `LynxScrollCoordinatorToolbar` | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxSvg`, `LynxViewPager`, `LynxViewPagerItem`                                                                                                      | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LynxBlurView`, `LynxVideo`, `LynxWebView`, `LynxCoverView`, `LynxTitleBarView`                                                                      | Directives | [Elements](/api/angular-lynx/elements)                                                      |
-| `LYNX_FORM_ACCESSORS`                                                                                                                                | Constant   | [Elements](/api/angular-lynx/elements#lynx_form_accessors)                                  |
-| `LynxInputValueAccessor`, `LynxTextareaValueAccessor`, `LynxFieldValueAccessor`                                                                      | Directives | [Elements](/api/angular-lynx/elements#lynxinputvalueaccessor-and-lynxtextareavalueaccessor) |
-| `LynxFieldValue`, `LynxFieldParseError`                                                                                                              | Types      | [Elements](/api/angular-lynx/elements#lynxfieldvalue-and-lynxfieldparseerror)               |
-| `BaseLynxElement`                                                                                                                                    | Type       | [Elements](/api/angular-lynx/elements#baselynxelement)                                      |
-| `LynxElementAttributes`                                                                                                                              | Directive  | [Elements](/api/angular-lynx/elements#lynxelementattributes)                                |
-| `LynxTagElement`                                                                                                                                     | Type       | [Elements](/api/angular-lynx/elements#lynxtagelement)                                       |
-| `LynxEvent`, `LynxEventTarget`, `WithPrefixes`                                                                                                       | Types      | [Element events](/api/angular-lynx/element-events#api)                                      |
-| `ImageLoadDetail`, `InputDetail`, `ScrollDetail` and every other event's `…Detail` type, `ListAttachedCell`, `ListItemInfo`                          | Types      | [Element events](/api/angular-lynx/element-events)                                          |
-| `registerHostElement`                                                                                                                                | Function   | [Elements](/api/angular-lynx/elements#registerhostelement)                                  |
-| `registerNativeElement`                                                                                                                              | Function   | [Elements](/api/angular-lynx/elements#registernativeelement)                                |
-| `HostElementTag`                                                                                                                                     | Type       | [Elements](/api/angular-lynx/elements#hostelementtag)                                       |
-| `LynxAccessibilityTraits`                                                                                                                            | Directive  | [Accessibility](/api/angular-lynx/accessibility#lynxaccessibilitytraits)                    |
-| `AccessibilityTrait`, `AccessibilityTraitStates`                                                                                                     | Types      | [Accessibility](/api/angular-lynx/accessibility#types)                                      |
+| Export                                                                                                                                               | Kind       | Reference                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `LYNX_ELEMENTS`                                                                                                                                      | Constant   | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxView`, `LynxText`, `LynxInlineTruncation`, `LynxImage`                                                                                          | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxScrollView`, `LynxList`, `LynxListItem`                                                                                                         | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxListFor`                                                                                                                                        | Directive  | [`<list>`](/api/elements/list#lynxlistfor)                                                                       |
+| `LynxListForContext`, `LynxListForOf`, `LynxListItemAttributes`                                                                                      | Types      | [`<list>`](/api/elements/list#lynxlistfor)                                                                       |
+| `LynxBlock`, `LynxIf`, `LynxFor`, `LynxFrame`                                                                                                        | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxInput`, `LynxTextarea`                                                                                                                          | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxOverlay`, `LynxRefresh`, `LynxRefreshHeader`                                                                                                    | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxScrollCoordinator`, `LynxScrollCoordinatorHeader`, `LynxScrollCoordinatorSlot`, `LynxScrollCoordinatorSlotDrag`, `LynxScrollCoordinatorToolbar` | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxSvg`, `LynxViewPager`, `LynxViewPagerItem`                                                                                                      | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxBlurView`, `LynxVideo`, `LynxWebView`, `LynxCoverView`, `LynxTitleBarView`, `LynxAppleSignInButton`                                             | Directives | [Elements](/api/angular-lynx/elements/#lynx_elements)                                                            |
+| `LynxCanvasElement`, `LynxCanvasRenderingContext2D`, `LynxWebGL2RenderingContext`, `LynxImageBitmapRenderingContext`                                 | Types      | [`<canvas>`](/api/elements/canvas)                                                                               |
+| `LYNX_FORM_ACCESSORS`                                                                                                                                | Constant   | [Form accessors](/api/angular-lynx/elements/form-accessors#lynx_form_accessors)                                  |
+| `LynxInputValueAccessor`, `LynxTextareaValueAccessor`, `LynxFieldValueAccessor`                                                                      | Directives | [Form accessors](/api/angular-lynx/elements/form-accessors#lynxinputvalueaccessor-and-lynxtextareavalueaccessor) |
+| `LynxFieldValue`, `LynxFieldParseError`                                                                                                              | Types      | [Form accessors](/api/angular-lynx/elements/form-accessors#lynxfieldvalue-and-lynxfieldparseerror)               |
+| `BaseLynxElement`                                                                                                                                    | Type       | [Elements](/api/angular-lynx/elements/#baselynxelement)                                                          |
+| `LynxDOMRect`                                                                                                                                        | Type       | [The JavaScript environment](/guide/concepts/javascript-environment#whats-missing-and-what-to-use-instead)       |
+| `LynxElementAttributes`                                                                                                                              | Directive  | [Host and native elements](/api/angular-lynx/elements/host-and-native#lynxelementattributes)                     |
+| `LynxTagElement`                                                                                                                                     | Type       | [Host and native elements](/api/angular-lynx/elements/host-and-native#lynxtagelement)                            |
+| `registerHostElement`                                                                                                                                | Function   | [Host and native elements](/api/angular-lynx/elements/host-and-native#registerhostelement)                       |
+| `registerNativeElement`                                                                                                                              | Function   | [Host and native elements](/api/angular-lynx/elements/host-and-native#registernativeelement)                     |
+| `HostElementTag`                                                                                                                                     | Type       | [Host and native elements](/api/angular-lynx/elements/host-and-native#hostelementtag)                            |
+| `LynxEvent`, `LynxEventTarget`, `WithPrefixes`                                                                                                       | Types      | [Element events](/api/angular-lynx/element-events#api)                                                           |
+| `LynxPointerEvent`                                                                                                                                   | Type       | [Element events](/api/angular-lynx/element-events#pointer-events)                                                |
+| `ImageLoadDetail`, `InputDetail`, `ScrollDetail` and every other event's `…Detail` type, `ListAttachedCell`, `ListItemInfo`                          | Types      | [Element events](/api/angular-lynx/element-events)                                                               |
+| `LynxAccessibilityTraits`                                                                                                                            | Directive  | [Accessibility](/api/angular-lynx/accessibility#lynxaccessibilitytraits)                                         |
+| `AccessibilityTrait`, `AccessibilityTraitStates`                                                                                                     | Types      | [Accessibility](/api/angular-lynx/accessibility#types)                                                           |
 
 ## Animation
 
-| Export                 | Kind      | Reference                                |
-| ---------------------- | --------- | ---------------------------------------- |
-| `LynxAnimation`        | Class     | [Animation](/api/angular-lynx/animation) |
-| `LynxTransition`       | Component | [Animation](/api/angular-lynx/animation) |
-| `LynxTransitionGroup`  | Component | [Animation](/api/angular-lynx/animation) |
-| `LynxAnimationOptions` | Type      | [Animation](/api/angular-lynx/animation) |
-| `BaseLynxAnimation`    | Type      | [Animation](/api/angular-lynx/animation) |
+| Export                             | Kind      | Reference                                                                 |
+| ---------------------------------- | --------- | ------------------------------------------------------------------------- |
+| `LynxAnimation`                    | Class     | [Animation](/api/angular-lynx/animation)                                  |
+| `LynxTransition`                   | Component | [Animation](/api/angular-lynx/animation)                                  |
+| `LynxTransitionGroup`              | Component | [Animation](/api/angular-lynx/animation)                                  |
+| `LynxAnimationOptions`             | Type      | [Animation](/api/angular-lynx/animation)                                  |
+| `BaseLynxAnimation`                | Type      | [Animation](/api/angular-lynx/animation)                                  |
+| `afterFrame`                       | Function  | [Animation](/api/angular-lynx/animation#afterframe)                       |
+| `provideAnimateEnterLeaveDisabled` | Function  | [Animation](/api/angular-lynx/animation#provideanimateenterleavedisabled) |
 
 ## Gestures
 
@@ -83,6 +97,7 @@ import {
 | `TapGesture`, `PanGesture`, `FlingGesture`, `LongPressGesture`, `PinchGesture`, `RotationGesture`                                               | Classes       | [Gesture types](/api/gestures/gesture-types) |
 | `FlingDirection`                                                                                                                                | Enum          | [Gesture types](/api/gestures/gesture-types) |
 | `GestureEvent`, `TapGestureEvent`, `PanGestureEvent`, `FlingGestureEvent`, `LongPressGestureEvent`, `PinchGestureEvent`, `RotationGestureEvent` | Types         | [Gesture types](/api/gestures/gesture-types) |
+| `PanOffset`                                                                                                                                     | Type          | [Gesture types](/api/gestures/gesture-types) |
 | `GestureState`, `GestureStateManager`                                                                                                           | Enum, class   | [Gesture lifecycle](/api/gestures/lifecycle) |
 | `GestureCallback`, `GestureCallbackWithState`                                                                                                   | Types         | [Gesture lifecycle](/api/gestures/lifecycle) |
 
@@ -97,63 +112,116 @@ import {
 | `LynxMainThread`                       | Service          | [LynxMainThread](/api/main-thread/main-thread-service)    |
 | `backgroundFn`, `BackgroundFnHandle`   | Function, type   | [backgroundFn](/api/main-thread/background-fn)            |
 
-## Services
+## UI services
 
-| Export                                                                                                                                                                                               | Kind                            | Reference                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------- |
-| `LynxAccessibility`                                                                                                                                                                                  | Service                         | [Accessibility](/api/angular-lynx/accessibility)           |
-| `LynxAccessibilitySettings`                                                                                                                                                                          | Service                         | [Accessibility](/api/angular-lynx/accessibility)           |
-| `LynxTheme`                                                                                                                                                                                          | Service                         | [Theme](/api/angular-lynx/theme)                           |
-| `LynxSafeArea`                                                                                                                                                                                       | Service                         | [Safe area](/api/angular-lynx/safe-area)                   |
-| `SAFE_AREA_INSET_TOP`, `SAFE_AREA_INSET_BOTTOM`, `SAFE_AREA_INSET_LEFT`, `SAFE_AREA_INSET_RIGHT`                                                                                                     | Constants                       | [Safe area](/api/angular-lynx/safe-area)                   |
-| `LynxViewport`                                                                                                                                                                                       | Service                         | [Viewport](/api/angular-lynx/viewport)                     |
-| `ViewportOrientation`                                                                                                                                                                                | Type                            | [Viewport](/api/angular-lynx/viewport)                     |
-| `LynxLocale`                                                                                                                                                                                         | Service                         | [Locale](/api/angular-lynx/locale)                         |
-| `LynxFont`                                                                                                                                                                                           | Service                         | [Fonts](/api/angular-lynx/fonts)                           |
-| `LynxFontFaceConfig`, `LynxFontStatus`, `LynxFontEntry`                                                                                                                                              | Types                           | [Fonts](/api/angular-lynx/fonts)                           |
-| `LynxPortal`, `PortalRef`                                                                                                                                                                            | Service, class                  | [Portal](/api/angular-lynx/portal)                         |
-| `PortalConfig`                                                                                                                                                                                       | Type                            | [Portal](/api/angular-lynx/portal)                         |
-| `LynxExposure`, `LynxGlobalExposure`                                                                                                                                                                 | Directive, service              | [Exposure](/api/angular-lynx/exposure)                     |
-| `ExposureEventDetail`, `GlobalExposureEvent`, `ObserverFrameRateOptions`                                                                                                                             | Types                           | [Exposure](/api/angular-lynx/exposure)                     |
-| `LynxInitData`, `LynxGlobalData`                                                                                                                                                                     | Services                        | [Host data](/api/angular-lynx/host-data)                   |
-| `InitData`, `InitDataRaw`, `GlobalData`, `DataProcessorDefinition`                                                                                                                                   | Types                           | [Host data](/api/angular-lynx/host-data)                   |
-| `LynxLocalStorage`, `LynxSecureStorage`, `SecureStorageGetOptions`, `SecureStorageSetOptions`                                                                                                        | Services, types                 | [Persistent storage](/api/angular-lynx/persistent-storage) |
-| `LynxSessionStorage`, `SessionStorageSubscription`                                                                                                                                                   | Service, type                   | [Session storage](/api/angular-lynx/session-storage)       |
-| `LynxTextMeasure`                                                                                                                                                                                    | Service                         | [Text measure](/api/angular-lynx/text-measure)             |
-| `LynxSystemInfo`                                                                                                                                                                                     | Service                         | [System info](/api/angular-lynx/system-info)               |
-| `LynxAppState`, `LynxAppStateValue`                                                                                                                                                                  | Service, type                   | [App state](/api/angular-lynx/app-state)                   |
-| `LynxNetwork`                                                                                                                                                                                        | Service                         | [Network](/api/angular-lynx/network)                       |
-| `LynxClipboard`, `ClipboardError`, `ClipboardErrorCode`                                                                                                                                              | Service, class, type            | [Clipboard](/api/angular-lynx/clipboard)                   |
-| `LynxHaptics`, `HapticImpactStyle`, `HapticNotificationType`                                                                                                                                         | Service, types                  | [Haptics](/api/angular-lynx/haptics)                       |
-| `LynxMotion`, `LynxAcceleration`, `LynxRotationRate`, `LynxOrientation`, `LynxHeading`, `LynxMotionAvailability`, `LynxMotionOptions`, `LynxShakeOptions`                                            | Service, types                  | [Motion](/api/angular-lynx/motion)                         |
-| `LynxBiometrics`, `BiometricsError`, `BiometricsAvailability`, `BiometricsAuthenticateOptions`, `BiometricsErrorCode`, `BiometryType`                                                                | Service, class, types           | [Biometrics](/api/angular-lynx/biometrics)                 |
-| `LynxBluetooth`, `BluetoothError`, `canonicalBluetoothUUID`, `BluetoothConnection`, `BluetoothDevice`, `BluetoothScan`, `BluetoothState`                                                             | Service, class, function, types | [Bluetooth](/api/angular-lynx/bluetooth)                   |
-| `LynxGeolocation`, `GeolocationError`, `GeolocationPosition`, `GeolocationOptions`, `GeolocationWatch`, `GeolocationWatchOptions`, `GeolocationState`, `GeolocationAccuracy`, `GeolocationErrorCode` | Service, class, types           | [Geolocation](/api/angular-lynx/geolocation)               |
-| `LynxResourcePrefetch`                                                                                                                                                                               | Service                         | [Resource prefetch](/api/angular-lynx/resource-prefetch)   |
-| `PrefetchRequest`, `PrefetchPriority`, `PrefetchCacheTarget`, `PrefetchResultDetail`, `ResourcePrefetchResult`, `ResourcePrefetchData`                                                               | Types                           | [Resource prefetch](/api/angular-lynx/resource-prefetch)   |
-| `LynxNativeModule`, `NativeModuleMap`, `NativeModuleProxy`                                                                                                                                           | Service, types                  | [Native module](/api/angular-lynx/native-module)           |
-| `LynxWebAuthSession`, `WebAuthSessionError`, `WebAuthSessionOptions`, `WebAuthSessionErrorCode`                                                                                                      | Service, class, types           | [Web auth session](/api/angular-lynx/web-auth-session)     |
-| `LynxLinking`, `LinkingError`, `OpenInAppOptions`, `LinkingErrorCode`                                                                                                                                | Service, class, types           | [Linking](/api/angular-lynx/linking)                       |
-| `LynxBackButton`, `LynxBackHandler`                                                                                                                                                                  | Service, type                   | [Back button](/api/angular-lynx/back-button)               |
-| `LynxShortcuts`, `LynxShortcut`, `LynxShortcutHandler`                                                                                                                                               | Service, types                  | [Shortcuts](/api/angular-lynx/shortcuts)                   |
-| `LynxSplashScreen`, `provideSplashScreen`, `SplashScreenOptions`, `SplashScreenHide`                                                                                                                 | Service, function, types        | [Splash screen](/api/angular-lynx/splash-screen)           |
-| `reportFullyDrawn`                                                                                                                                                                                   | Function                        | [reportFullyDrawn](/api/angular-lynx/fully-drawn)          |
-| `LynxFilePicker`, `FilePickerError`, `FILE_PICKER_MAX_BYTES`, `FilePickerOptions`, `FilePickerErrorCode`, `PickedFile`, `SaveFile`                                                                   | Service, class, constant, types | [File picker](/api/angular-lynx/file-picker)               |
-| `LynxImagePicker`, `ImagePickerError`, `ImagePickerOptions`, `ImagePickerErrorCode`, `PickedImage`                                                                                                   | Service, class, types           | [Image picker](/api/angular-lynx/image-picker)             |
-| `LynxBarcodeScanner`, `BarcodeScannerError`, `BARCODE_FORMATS`, `BarcodeFormat`, `BarcodeScan`, `BarcodeScanOptions`, `BarcodeScannerErrorCode`                                                      | Service, class, constant, types | [Barcode scanner](/api/angular-lynx/barcode-scanner)       |
-| `LynxPhotoLibrary`, `PhotoLibraryError`, `PhotoLibraryFile`, `PhotoLibraryPermission`, `PhotoLibraryErrorCode`                                                                                       | Service, class, types           | [Photo library](/api/angular-lynx/photo-library)           |
-| `LynxShare`, `ShareError`, `ShareData`, `ShareFile`, `ShareErrorCode`                                                                                                                                | Service, class, types           | [Share](/api/angular-lynx/share)                           |
-| `LynxShareTarget`, `ReceivedShare`, `ReceivedShareFile`, `ShareTargetHandler`                                                                                                                        | Service, types                  | [Share target](/api/angular-lynx/share-target)             |
-| `LynxStoreReview`                                                                                                                                                                                    | Service                         | [Store review](/api/angular-lynx/store-review)             |
-| `LynxTracking`, `TrackingStatus`                                                                                                                                                                     | Service, type                   | [Tracking](/api/angular-lynx/tracking)                     |
-| `LynxAppleSignIn`, `AppleSignInError`, `AppleSignInOptions`, `AppleSignInResult`, `AppleSignInFullName`, `AppleSignInScope`, `AppleCredentialState`, `AppleRealUserStatus`, `AppleSignInErrorCode`   | Service, class, types           | [Sign in with Apple](/api/angular-lynx/apple-sign-in)      |
-| `LynxCalendar`, `CalendarError`, `CalendarEvent`, `CalendarSheetResult`, `CalendarErrorCode`                                                                                                         | Service, class, types           | [Calendar](/api/angular-lynx/calendar)                     |
-| `LynxContacts`, `ContactsError`, `Contact`, `ContactField`, `ContactSelection`, `ContactsPermission`, `ContactsErrorCode`, `GetContactsOptions`, `PickContactOptions`                                | Service, class, types           | [Contacts](/api/angular-lynx/contacts)                     |
-| `LynxNfc`, `NfcError`, `NfcTag`, `NfcRecord`, `NfcRecordInit`, `NfcScan`, `NfcSessionOptions`, `NfcState`, `NfcErrorCode`                                                                            | Service, class, types           | [NFC](/api/angular-lynx/nfc)                               |
-| `LynxAudioRecorder`, `AudioRecorderError`, `AudioRecording`, `AudioClip`, `AudioRecordingOptions`, `AudioRecordingState`, `MicrophonePermission`, `AudioRecorderErrorCode`                           | Service, class, types           | [Audio recorder](/api/angular-lynx/audio-recorder)         |
-| `LynxWifi`, `WifiError`, `WifiNetwork`, `WifiJoinOptions`, `WifiErrorCode`                                                                                                                           | Service, class, types           | [Wi-Fi](/api/angular-lynx/wifi)                            |
-| `LynxErrorHandler`, `LynxLogger`                                                                                                                                                                     | Services                        | [Errors and logging](/api/angular-lynx/errors-and-logging) |
-| `LynxDevTools`, `LynxPerformance`, `DevToolsStats`, `LynxTraceOptions`                                                                                                                               | Services, types                 | [DevTools](/api/angular-lynx/devtools)                     |
+| Export                                                                   | Kind               | Reference                                        |
+| ------------------------------------------------------------------------ | ------------------ | ------------------------------------------------ |
+| `LynxAccessibility`                                                      | Service            | [Accessibility](/api/angular-lynx/accessibility) |
+| `LynxAccessibilitySettings`                                              | Service            | [Accessibility](/api/angular-lynx/accessibility) |
+| `LynxFont`                                                               | Service            | [Fonts](/api/angular-lynx/fonts)                 |
+| `LynxFontFaceConfig`, `LynxFontStatus`, `LynxFontEntry`                  | Types              | [Fonts](/api/angular-lynx/fonts)                 |
+| `LynxPortal`, `PortalRef`                                                | Service, class     | [Portal](/api/angular-lynx/portal)               |
+| `PortalConfig`                                                           | Type               | [Portal](/api/angular-lynx/portal)               |
+| `LynxExposure`, `LynxGlobalExposure`                                     | Directive, service | [Exposure](/api/angular-lynx/exposure)           |
+| `ExposureEventDetail`, `GlobalExposureEvent`, `ObserverFrameRateOptions` | Types              | [Exposure](/api/angular-lynx/exposure)           |
+| `LynxTextMeasure`                                                        | Service            | [Text measure](/api/angular-lynx/text-measure)   |
+
+## Device
+
+The phone's settings and state.
+
+| Export                                                                                           | Kind                 | Reference                                           |
+| ------------------------------------------------------------------------------------------------ | -------------------- | --------------------------------------------------- |
+| `LynxTheme`, `provideColorScheme`                                                                | Service, function    | [Theme](/api/angular-lynx/device/theme)             |
+| `LynxColorScheme`, `LynxAppearance`                                                              | Types                | [Theme](/api/angular-lynx/device/theme#types)       |
+| `DYNAMIC_COLOR_ROLES`, `DynamicColors`, `DynamicColorScheme`, `DynamicColorRole`                 | Constant, types      | [Theme](/api/angular-lynx/device/theme#types)       |
+| `LynxSafeArea`                                                                                   | Service              | [Safe area](/api/angular-lynx/device/safe-area)     |
+| `SAFE_AREA_INSET_TOP`, `SAFE_AREA_INSET_BOTTOM`, `SAFE_AREA_INSET_LEFT`, `SAFE_AREA_INSET_RIGHT` | Constants            | [Safe area](/api/angular-lynx/device/safe-area)     |
+| `LynxViewport`, `ViewportOrientation`                                                            | Service, type        | [Viewport](/api/angular-lynx/device/viewport)       |
+| `LynxLocale`                                                                                     | Service              | [Locale](/api/angular-lynx/device/locale)           |
+| `LynxSystemInfo`, `PlatformType`                                                                 | Service, type        | [System info](/api/angular-lynx/device/system-info) |
+| `LynxAppState`, `LynxAppStateValue`                                                              | Service, type        | [App state](/api/angular-lynx/device/app-state)     |
+| `LynxNetwork`                                                                                    | Service              | [Network](/api/angular-lynx/device/network)         |
+| `LynxClipboard`, `ClipboardError`, `ClipboardErrorCode`                                          | Service, class, type | [Clipboard](/api/angular-lynx/device/clipboard)     |
+| `LynxHaptics`, `HapticImpactStyle`, `HapticNotificationType`                                     | Service, types       | [Haptics](/api/angular-lynx/device/haptics)         |
+
+## Hardware
+
+The phone's sensors, radios and camera. Each needs a setting in angular.json: see its page's **Turn it on**.
+
+| Export                                                                                                                                                                                               | Kind                            | Reference                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------- |
+| `LynxMotion`, `LynxAcceleration`, `LynxRotationRate`, `LynxOrientation`, `LynxHeading`, `LynxMotionAvailability`, `LynxMotionOptions`, `LynxShakeOptions`                                            | Service, types                  | [Motion](/api/angular-lynx/hardware/motion)                   |
+| `LynxBiometrics`, `BiometricsError`, `BiometricsAvailability`, `BiometricsAuthenticateOptions`, `BiometricsErrorCode`, `BiometryType`                                                                | Service, class, types           | [Biometrics](/api/angular-lynx/hardware/biometrics)           |
+| `LynxBluetooth`, `BluetoothError`, `canonicalBluetoothUUID`                                                                                                                                          | Service, class, function        | [Bluetooth](/api/angular-lynx/hardware/bluetooth)             |
+| `BluetoothConnection`, `BluetoothConnectOptions`, `BluetoothDevice`, `BluetoothScan`, `BluetoothScanOptions`, `BluetoothState`, `BluetoothErrorCode`                                                 | Types                           | [Bluetooth](/api/angular-lynx/hardware/bluetooth)             |
+| `BluetoothService`, `BluetoothCharacteristic`, `BluetoothCharacteristicProperty`, `BluetoothWriteOptions`                                                                                            | Types                           | [Bluetooth](/api/angular-lynx/hardware/bluetooth)             |
+| `LynxGeolocation`, `GeolocationError`, `GeolocationPosition`, `GeolocationOptions`, `GeolocationWatch`, `GeolocationWatchOptions`, `GeolocationState`, `GeolocationAccuracy`, `GeolocationErrorCode` | Service, class, types           | [Geolocation](/api/angular-lynx/hardware/geolocation)         |
+| `LynxBarcodeScanner`, `BarcodeScannerError`, `BARCODE_FORMATS`, `BarcodeFormat`, `BarcodeScan`, `BarcodeScanOptions`, `BarcodeScannerErrorCode`                                                      | Service, class, constant, types | [Barcode scanner](/api/angular-lynx/hardware/barcode-scanner) |
+| `LynxNfc`, `NfcError`, `NfcTag`, `NfcRecord`, `NfcRecordInit`, `NfcScan`, `NfcSessionOptions`, `NfcState`, `NfcErrorCode`                                                                            | Service, class, types           | [NFC](/api/angular-lynx/hardware/nfc)                         |
+| `LynxAudioRecorder`, `AudioRecorderError`, `AudioRecording`, `AudioClip`, `AudioRecordingOptions`, `AudioRecordingState`, `MicrophonePermission`, `AudioRecorderErrorCode`                           | Service, class, types           | [Audio recorder](/api/angular-lynx/hardware/audio-recorder)   |
+| `LynxWifi`, `WifiError`, `WifiNetwork`, `WifiJoinOptions`, `WifiErrorCode`                                                                                                                           | Service, class, types           | [Wi-Fi](/api/angular-lynx/hardware/wifi)                      |
+
+## Media
+
+Photos, files, contacts and the calendar.
+
+| Export                                                                                                                                                                | Kind                            | Reference                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| `LynxImagePicker`, `ImagePickerError`, `ImagePickerOptions`, `ImagePickerSource`, `ImagePickerErrorCode`, `PickedImage`                                               | Service, class, types           | [Image picker](/api/angular-lynx/media/image-picker)   |
+| `LynxPhotoLibrary`, `PhotoLibraryError`, `PhotoLibraryFile`, `PhotoLibraryPermission`, `PhotoLibraryErrorCode`                                                        | Service, class, types           | [Photo library](/api/angular-lynx/media/photo-library) |
+| `LynxFilePicker`, `FilePickerError`, `FILE_PICKER_MAX_BYTES`, `FilePickerOptions`, `FilePickerErrorCode`, `PickedFile`, `SaveFile`                                    | Service, class, constant, types | [File picker](/api/angular-lynx/media/file-picker)     |
+| `LynxContacts`, `ContactsError`, `Contact`, `ContactField`, `ContactSelection`, `ContactsPermission`, `ContactsErrorCode`, `GetContactsOptions`, `PickContactOptions` | Service, class, types           | [Contacts](/api/angular-lynx/media/contacts)           |
+| `LynxCalendar`, `CalendarError`, `CalendarEvent`, `CalendarSheetResult`, `CalendarErrorCode`                                                                          | Service, class, types           | [Calendar](/api/angular-lynx/media/calendar)           |
+
+## Sharing and links
+
+| Export                                                                                   | Kind                  | Reference                                              |
+| ---------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
+| `LynxShare`, `ShareError`, `ShareData`, `ShareFile`, `ShareErrorCode`                    | Service, class, types | [Share](/api/angular-lynx/sharing/share)               |
+| `LynxShareTarget`, `ReceivedShare`, `ReceivedShareFile`, `ShareTargetHandler`            | Service, types        | [Share target](/api/angular-lynx/sharing/share-target) |
+| `LynxLinking`, `LinkingError`, `OpenInAppOptions`, `LinkingErrorCode`, `LynxLinkHandler` | Service, class, types | [Linking](/api/angular-lynx/sharing/linking)           |
+| `LynxShortcuts`, `LynxShortcut`, `LynxShortcutHandler`                                   | Service, types        | [Shortcuts](/api/angular-lynx/sharing/shortcuts)       |
+
+## Accounts
+
+Signing in, ratings and ad tracking.
+
+| Export                                                                                                                                                                                             | Kind                  | Reference                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------- |
+| `LynxWebAuthSession`, `WebAuthSessionError`, `WebAuthSessionOptions`, `WebAuthSessionErrorCode`                                                                                                    | Service, class, types | [Web auth session](/api/angular-lynx/accounts/web-auth-session) |
+| `LynxAppleSignIn`, `AppleSignInError`, `AppleSignInOptions`, `AppleSignInResult`, `AppleSignInFullName`, `AppleSignInScope`, `AppleCredentialState`, `AppleRealUserStatus`, `AppleSignInErrorCode` | Service, class, types | [Sign in with Apple](/api/angular-lynx/accounts/apple-sign-in)  |
+| `LynxStoreReview`                                                                                                                                                                                  | Service               | [Store review](/api/angular-lynx/accounts/store-review)         |
+| `LynxTracking`, `TrackingStatus`                                                                                                                                                                   | Service, type         | [Tracking](/api/angular-lynx/accounts/tracking)                 |
+
+## Host app
+
+What the native app that runs your bundle passes in, and what it asks of the app.
+
+| Export                                                                               | Kind                     | Reference                                              |
+| ------------------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------ |
+| `LynxInitData`, `LynxGlobalData`                                                     | Services                 | [Host data](/api/angular-lynx/host/host-data)          |
+| `InitData`, `InitDataRaw`, `GlobalData`, `DataProcessorDefinition`                   | Types                    | [Host data](/api/angular-lynx/host/host-data)          |
+| `LynxNativeModule`, `NativeModuleMap`, `NativeModuleProxy`                           | Service, types           | [Native module](/api/angular-lynx/host/native-module)  |
+| `LynxBackButton`, `LynxBackHandler`                                                  | Service, type            | [Back button](/api/angular-lynx/host/back-button)      |
+| `LynxSplashScreen`, `provideSplashScreen`, `SplashScreenOptions`, `SplashScreenHide` | Service, function, types | [Splash screen](/api/angular-lynx/host/splash-screen)  |
+| `reportFullyDrawn`                                                                   | Function                 | [reportFullyDrawn](/api/angular-lynx/host/fully-drawn) |
+
+## Storage and network
+
+| Export                                                                                                                                 | Kind            | Reference                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
+| `LynxLocalStorage`, `LynxSecureStorage`, `SecureStorageGetOptions`, `SecureStorageSetOptions`                                          | Services, types | [Persistent storage](/api/angular-lynx/persistent-storage) |
+| `LynxSessionStorage`, `SessionStorageSubscription`                                                                                     | Service, type   | [Session storage](/api/angular-lynx/session-storage)       |
+| `LynxResourcePrefetch`                                                                                                                 | Service         | [Resource prefetch](/api/angular-lynx/resource-prefetch)   |
+| `PrefetchRequest`, `PrefetchPriority`, `PrefetchCacheTarget`, `PrefetchResultDetail`, `ResourcePrefetchResult`, `ResourcePrefetchData` | Types           | [Resource prefetch](/api/angular-lynx/resource-prefetch)   |
+
+## Debugging
+
+| Export                                                                 | Kind            | Reference                                                  |
+| ---------------------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
+| `LynxErrorHandler`, `LynxLogger`                                       | Services        | [Errors and logging](/api/angular-lynx/errors-and-logging) |
+| `LynxDevTools`, `LynxPerformance`, `DevToolsStats`, `LynxTraceOptions` | Services, types | [DevTools](/api/angular-lynx/devtools)                     |
 
 ## Schematics
 

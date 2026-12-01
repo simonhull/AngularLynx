@@ -75,7 +75,7 @@ Each theme color takes one of [Material 3's color roles](https://m3.material.io/
 
 ### Use the colors yourself
 
-[`LynxTheme.dynamicColors()`](/api/angular-lynx/theme#lynxthemedynamiccolors) has all 30 roles, in light and dark, such as `tertiary` for an accent of your own:
+[`LynxTheme.dynamicColors()`](/api/angular-lynx/device/theme#lynxthemedynamiccolors) has all 30 roles, in light and dark, such as `tertiary` for an accent of your own:
 
 ```typescript
 const theme = inject(LynxTheme);
@@ -89,7 +89,7 @@ It's `null` where there are no wallpaper colors.
 
 ### In your own native app
 
-The colors come from the [host app](/guide/glossary#host-app): the app that `ng build --platform android` builds sends them as its `dynamicColors` GlobalData value. If you [embed the app in your own](/guide/embedding/), send them the same way. See [`LynxTheme.dynamicColors`](/api/angular-lynx/theme#lynxthemedynamiccolors) for the shape.
+The colors come from the [host app](/guide/glossary#host-app): the app that `ng build --platform android` builds sends them as its `dynamicColors` GlobalData value. If you [embed the app in your own](/guide/embedding/), send them the same way. See [`LynxTheme.dynamicColors`](/api/angular-lynx/device/theme#lynxthemedynamiccolors) for the shape.
 
 ## API
 
@@ -112,4 +112,4 @@ Selector: `[uiDynamicColor]`. It has no inputs.
 
 - [Theming](/dolan/theming): the theme's colors and dark mode
 - [Glass](/dolan/glass): the Material designs on Android
-- [`LynxTheme`](/api/angular-lynx/theme): the wallpaper's colors as a signal
+- [`LynxTheme`](/api/angular-lynx/device/theme): the wallpaper's colors as a signal

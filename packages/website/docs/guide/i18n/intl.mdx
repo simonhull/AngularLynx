@@ -47,6 +47,43 @@ export const sortedCountries = (codes: string[], locale: string) =>
     .sort((a, b) => a.name.localeCompare(b.name, locale));
 ```
 
+## The build tells you what's missing
+
+When your code, or a package it uses, needs an `Intl` API that `intl` doesn't list, the build prints a warning for it, with the files and the entry to add:
+
+```text
+⚠ Intl.PluralRules is used in src/app/cart.ts, but Lynx has no Intl where the app runs, so it throws "Intl is not defined" on the device. To fix it, add "PluralRules" to the intl build option (in angular.json, or pluginAngularLynx({ intl })). If the code never runs on Lynx, set "intlChecks": "off".
+```
+
+It looks at the code that goes into the bundle for iOS and Android, on both threads, and warns about:
+
+- **The `Intl` constructors** an entry adds, such as `new Intl.PluralRules()` or `Intl.NumberFormat()`. Without `Intl` they throw.
+- **The locale methods given what Lynx ignores:** `toLocaleDateString()` and `toLocaleTimeString()` with a locale or options, `localeCompare()` with a locale or options, and `toLocaleString()` with options other than `minimumFractionDigits`, `maximumFractionDigits` and `useGrouping`, or with a locale that isn't English. These don't throw. They format the fixed way listed [above](#why-you-need-it).
+
+It leaves out:
+
+- **Code behind a feature check:** in a file that tests for `Intl` (`typeof Intl !== 'undefined'`, `'Intl' in globalThis`), or for one of its APIs (`typeof Intl.PluralRules === 'function'`), it reports nothing for what the file checks.
+- **Calls whose arguments are variables,** such as `n.toLocaleString(locale, options)`, since the build can't tell what they hold.
+- **Angular's pipes,** which don't use `Intl` (see [Angular's pipes](#angulars-pipes)), and the web preview, whose browser has `Intl`.
+
+A package's file counts when it's in the bundle, even if your app never calls the function in it that uses `Intl`. If the code never runs on a phone, turn the check off.
+
+### Make it an error, or turn it off
+
+The `intlChecks` build option sets how the build reports them:
+
+```json title="angular.json"
+"options": {
+  "intlChecks": "error"
+}
+```
+
+- **`"warning"`**, the default: prints them, and the build passes.
+- **`"error"`**: fails the build.
+- **`"off"`**: prints nothing.
+
+Without the Angular CLI, pass `pluginAngularLynx({ intlChecks: 'error' })`.
+
 ## What each entry adds
 
 | `intl` entry         | Adds                                                                                                    | Package                                           |
@@ -164,5 +201,5 @@ export default defineConfig({
 
 - [Internationalization](/guide/i18n/)
 - [Read and switch the locale](/guide/i18n/locale)
-- [The build's options](/api/build/): the `intl` option
+- [The build's options](/api/build/): the `intl` and `intlChecks` options
 - [The JavaScript environment](/guide/concepts/javascript-environment)

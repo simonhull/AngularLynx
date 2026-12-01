@@ -309,7 +309,7 @@
     },
     "strictGlobals": {
       "type": "boolean",
-      "description": "Gives the app's own code, and the libraries in its package.json's `dependencies`, only the globals Lynx's main thread has, so a test that reaches for one it lacks (`structuredClone`, `localStorage`, `FormData`, `navigator.language`) fails the way the app would on a phone. Angular, AngularLynx, Vitest, jsdom and Testing Library still see jsdom's globals. Needs the Vitest runner in Node (not `browsers`). See https://angularlynx.js.org/guide/testing/#strict-globals.",
+      "description": "Gives the app's own code, and the libraries in its package.json's `dependencies`, only the globals Lynx's main thread has, so a test that reaches for one it lacks (`localStorage`, `FormData`, `WebSocket`, `navigator.language`) fails the way the app would on a phone. Angular, AngularLynx, Vitest, jsdom and Testing Library still see jsdom's globals. Needs the Vitest runner in Node (not `browsers`). See https://angularlynx.js.org/guide/testing/#strict-globals.",
       "default": false
     },
     "dumpVirtualFiles": {

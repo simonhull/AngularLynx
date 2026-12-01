@@ -53,6 +53,12 @@
       "uniqueItems": true,
       "description": "The Intl APIs to add to the Lynx bundle, which Lynx lacks, with data for i18n.sourceLocale and i18n.locales. Needs the FormatJS packages they use installed. The web bundle uses the browser's own."
     },
+    "intlChecks": {
+      "type": "string",
+      "enum": ["warning", "error", "off"],
+      "default": "warning",
+      "description": "How the build reports code, the app's or a package's, that needs an Intl API Lynx lacks and intl doesn't list: new Intl.PluralRules() and the other Intl constructors, which throw on the device, and toLocaleDateString(), toLocaleTimeString(), toLocaleString() and localeCompare() given a locale or options Lynx ignores. warning prints the API, the files and the fix and the build passes; error fails the build; off leaves them out. Code behind a feature check (typeof Intl) isn't reported."
+    },
     "multiTouch": {
       "type": "boolean",
       "default": false,

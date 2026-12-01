@@ -1,0 +1,222 @@
+# LynxLinking
+
+Opens links outside the app, in the browser, in another app, or in a browser sheet over the app, opens the app's own page in the phone's Settings, and hears the links that open this one. `import { LynxLinking, LinkingError, type OpenInAppOptions, type LinkingErrorCode, type LynxLinkHandler } from '@blotch/angular-lynx';`
+
+[Open links outside the app](/guide/open-links) and [Open the app from a link](/guide/deep-links) show it in use.
+
+## Set it up in angular.json
+
+Opening links needs no setup. Three options in the `build` target decide which links open the app, and which apps it can ask about:
+
+```json title="angular.json"
+"options": {
+  "deepLinkSchemes": ["myapp"],
+  "appLinkDomains": ["example.com"],
+  "canOpenURLSchemes": ["whatsapp"]
+}
+```
+
+| Option              | What it does                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `deepLinkSchemes`   | Custom URL schemes that open the app. `myapp://orders/42` opens it, and `provideRouter()` goes to `/orders/42`                          |
+| `appLinkDomains`    | Your own websites, whose `https` links open the app: Universal Links on iOS, App Links on Android. iOS needs a paid `ios.teamId`        |
+| `canOpenURLSchemes` | Other apps' schemes [`canOpenURL()`](#lynxlinkingcanopenurl) can ask about. `http`, `https`, `mailto`, `tel` and `sms` are always there |
+
+`ng build --platform` builds them into the apps. [Open the app from a link](/guide/deep-links) covers the files your site serves for `appLinkDomains`.
+
+## Usage
+
+```typescript
+const linking = inject(LynxLinking);
+
+await linking.openInApp('https://example.com/help');
+await linking.openURL('mailto:support@example.com');
+const hasWhatsApp = await linking.canOpenURL('whatsapp://send');
+await linking.openAppSettings(); // after the person refused a permission
+
+const startedWith = linking.getInitialURL(); // 'myapp://orders/42', or null
+linking.onURL((url) => console.log('Opened with', url));
+```
+
+## API
+
+### `LynxLinking`
+
+```typescript
+@Injectable({ providedIn: 'root' })
+class LynxLinking {}
+```
+
+| Host                                                                          | `openURL()`                | `openInApp()`              | `canOpenURL()`             | `openAppSettings()`                                                     |
+| ----------------------------------------------------------------------------- | -------------------------- | -------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| iOS (`ng build --platform ios`)                                               | `UIApplication.open`       | `SFSafariViewController`   | `UIApplication.canOpenURL` | `UIApplication.openSettingsURLString`                                   |
+| Android (`ng build --platform android`)                                       | An `ACTION_VIEW` intent    | A Custom Tab               | `resolveActivity`          | `ACTION_APPLICATION_DETAILS_SETTINGS` (App info)                        |
+| Web preview                                                                   | A new tab                  | A new tab                  | `true`                     | Rejects with `unavailable`                                              |
+| Lynx Explorer                                                                 | Rejects with `unavailable` | Rejects with `unavailable` | `false`                    | Rejects with `unavailable`                                              |
+| Unit tests ([testing library](/api/testing-library/fakes/sharing#openedurls)) | Records the URL            | Records the URL            | `true`                     | [Counts the call](/api/testing-library/fakes/sharing#openedappsettings) |
+
+Links to the app arrive only in the apps `--platform` builds (`ng build` or `ng serve`), from a scheme in angular.json's [`deepLinkSchemes`](#set-it-up-in-angularjson), or a domain in its `appLinkDomains`.
+
+- **In the web preview and Lynx Explorer**, [`getInitialURL()`](#lynxlinkinggetinitialurl) is `null` and no [`onURL()`](#lynxlinkingonurl) handler is called.
+- **In unit tests**, the testing library's [`render()`](/api/testing-library/render#rendercomponent-options) starts the app with one (its `initialURL` option). [`openLink()`](/api/testing-library/fakes/sharing#openlink) sends one while it's open.
+
+### `LynxLinking.openURL()`
+
+```typescript
+openURL(url: string): Promise<void>;
+```
+
+Opens `url` where the system opens it:
+
+- `http` and `https`: the default browser
+- `mailto:`: the mail app
+- `tel:`: the phone
+- another app's own scheme: that app
+
+An http(s) link that an installed app claims opens that app. It claims it through a universal link on iOS or an App Link on Android.
+
+Resolves once the URL is handed over. Rejects with a [`LinkingError`](#linkingerror) when nothing on the device opens it, and with a `TypeError` when `url` isn't absolute.
+
+### `LynxLinking.openInApp()`
+
+```typescript
+openInApp(url: string, options?: OpenInAppOptions): Promise<void>;
+```
+
+Opens an `http` or `https` `url` in a browser sheet over the app, so the person comes straight back to where they were. Resolves once they're back in the app:
+
+- **iOS:** when they close the sheet.
+- **Android:** when the app comes back to the front. Android doesn't say when a Custom Tab closes, so this is the closest it can tell. The person closed the tab, or switched back to the app another way, which leaves the tab behind it.
+- **Web:** when they close the tab or come back to the app's tab.
+
+Rejects with:
+
+- a `TypeError` for any other scheme, which the sheets can't show. Use `openURL()` for those.
+- a [`LinkingError`](#linkingerror) when the sheet can't open, such as while another is open.
+
+The sheet keeps its own cookies on iOS, apart from Safari's. On Android it shares the browser's. To sign in through a page and get a result back, use [`LynxWebAuthSession`](/api/angular-lynx/accounts/web-auth-session) instead.
+
+### `LynxLinking.canOpenURL()`
+
+```typescript
+canOpenURL(url: string): Promise<boolean>;
+```
+
+Resolves whether something on the device opens `url`.
+
+- **iOS** answers only for the schemes the app declares.
+- **Android 11 and later** answer only for the apps the app says it looks for.
+
+So list the schemes you ask about in [`canOpenURLSchemes`](#set-it-up-in-angularjson) in angular.json. `http`, `https`, `mailto`, `tel` and `sms` are always declared. For any other scheme, the answer is `false`.
+
+### `LynxLinking.openAppSettings()`
+
+```typescript
+openAppSettings(): Promise<void>;
+```
+
+Opens the app's own page in the phone's Settings, where the person can allow a permission they refused: Bluetooth, the camera, the photo library, notifications, their location. Once the system stops asking for a permission, only Settings can change it, so an app's usual answer is a button that opens this page. iOS stops after one refusal, and Android 11 and later after two. A service's `denied` or `unauthorized` reads the same after Android's first refusal, while the system still asks once more, so ask again with its `requestPermission()` before offering Settings. It's React Native's `Linking.openSettings()`.
+
+- **iOS:** the app's page in Settings, which lists the permissions it asked for.
+- **Android:** the app's App info page, whose Permissions entry lists them.
+
+Resolves once Settings is opening, not when the person comes back. You don't need to wait for that: the services that read a permission, such as [`LynxBluetooth.state()`](/api/angular-lynx/hardware/bluetooth) and [`LynxGeolocation.state()`](/api/angular-lynx/hardware/geolocation), read it again as the app returns to the front, so the screen moves on by itself. iOS ends an app when the person changes some of its permissions, such as the camera's, and it then starts again with the new answer.
+
+Rejects with a [`LinkingError`](#linkingerror): `unavailable` in the web preview and Lynx Explorer, which have no such page, and `failed` when Settings doesn't open.
+
+```typescript
+@Component({
+  imports: [LYNX_ELEMENTS],
+  template: `
+    @if (bluetooth.state() === 'unauthorized') {
+      <text>Blotch needs Bluetooth to find your Frame.</text>
+      @if (askedAgain()) {
+        <view (click)="linking.openAppSettings()">
+          <text>Open Settings</text>
+        </view>
+      } @else {
+        <view (click)="askAgain()">
+          <text>Allow Bluetooth</text>
+        </view>
+      }
+    }
+  `,
+})
+export class FindFrame {
+  protected readonly bluetooth = inject(LynxBluetooth);
+  protected readonly linking = inject(LynxLinking);
+  // Android asks once more after a first refusal, so ask again before
+  // offering Settings. Where the system no longer asks, as on iOS after a
+  // refusal, requestPermission() answers at once.
+  protected readonly askedAgain = signal(false);
+
+  protected async askAgain(): Promise<void> {
+    await this.bluetooth.requestPermission();
+    this.askedAgain.set(true);
+  }
+}
+```
+
+### `LynxLinking.getInitialURL()`
+
+```typescript
+getInitialURL(): string | null;
+```
+
+The link that started the app, such as `myapp://orders/42`. It's `null` when the person started it another way, from its icon for instance.
+
+- **It stays the same** for as long as the app runs.
+- **It answers at once**, because the app is given the link before it starts. React Native's `Linking.getInitialURL()` is asynchronous.
+- **With [`provideRouter()`](/api/angular-lynx/routing/#providerouter)**, the router's first screen is already the link's route.
+
+### `LynxLinking.onURL()`
+
+```typescript
+onURL(
+  handler: LynxLinkHandler,
+  options?: { readonly injector?: Injector },
+): () => void;
+
+type LynxLinkHandler = (url: string) => void;
+```
+
+Calls `handler` with each link that opens the app while it's running, in front or in the background, as React Native's `url` event does.
+
+- **The link that started the app isn't one of them.** Read it with `getInitialURL()`.
+- **Links that arrived while the app was still starting** wait for the first handler.
+- **Called from an injection context**, such as a constructor, the handler is removed when its component or service is destroyed. Pass `injector` to tie it to another one.
+- **The function it returns** removes it sooner.
+- **A handler's error** goes to the app's `ErrorHandler`, and the other handlers are still called.
+
+With [`provideRouter()`](/api/angular-lynx/routing/#providerouter), the router navigates to each link's route as well; [`provideDeepLinkRoute()`](/api/angular-lynx/routing/#providedeeplinkroute) changes that.
+
+### `OpenInAppOptions`
+
+```typescript
+type OpenInAppOptions = {
+  readonly toolbarColor?: string;
+  readonly controlsColor?: string;
+};
+```
+
+| Option          | Description                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `toolbarColor`  | The color of the sheet's toolbar. On Android, the tab picks its icons' color to contrast with it |
+| `controlsColor` | The color of the sheet's buttons. iOS only                                                       |
+
+Colors are hex (`#1e3a8a`, `#1e3a8a80`, `#fff`) or `rgb()`/`rgba()` with commas. Anything else rejects with a `TypeError`. iOS 27 draws Safari's own glass buttons over the page and leaves both colors out; earlier versions use them.
+
+### `LinkingError`
+
+```typescript
+class LinkingError extends Error {
+  readonly code: LinkingErrorCode;
+}
+
+type LinkingErrorCode = 'unavailable' | 'failed';
+```
+
+| `code`        | When                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `unavailable` | The host can't open links, or has no Settings page for the app. Only the apps `--platform` builds (`ng build` or `ng serve`) can |
+| `failed`      | Nothing on the device opens the URL, a browser sheet was already open, the browser blocked the new tab, or Settings didn't open  |

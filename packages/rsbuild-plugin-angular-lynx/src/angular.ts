@@ -73,6 +73,11 @@ import {
 import { parseIntlOption } from './intl/apis.js';
 import { applyIntl } from './intl/apply-intl.js';
 import {
+  applyIntlChecks,
+  createIntlUsageCollector,
+  resolveIntlChecks,
+} from './intl/checks.js';
+import {
   createAngularCompilation,
   DiagnosticModes,
   JavaScriptTransformer,
@@ -204,14 +209,31 @@ export const applyAngularRules = async (
   }
   // The plugin's own `intl` option wins: plain rspeedy apps whose angular.json
   // targets Angular's builder can't add the option there.
+  const intlApis = pluginOptions.intl
+    ? parseIntlOption(pluginOptions.intl, 'pluginAngularLynx()')
+    : buildOptions.intl;
   applyIntl(api, {
-    apis: pluginOptions.intl
-      ? parseIntlOption(pluginOptions.intl, 'pluginAngularLynx()')
-      : buildOptions.intl,
+    apis: intlApis,
     sourceLocale: buildOptions.i18n.sourceLocale,
     locales: buildOptions.i18n.locales,
     polyfillsEntry: POLYFILLS_ENTRY,
   });
+  // Code that needs an Intl API the option doesn't add builds fine and
+  // throws, or formats wrongly, only on the device, so the build says so
+  // (see intl/checks.ts). The transform below records each module.
+  const intlChecks = resolveIntlChecks(
+    pluginOptions.intlChecks,
+    cli?.buildOptions,
+  );
+  const intlUsage =
+    intlChecks === 'off' ? undefined : createIntlUsageCollector();
+  if (intlUsage) {
+    applyIntlChecks(api, {
+      level: intlChecks,
+      apis: intlApis,
+      collector: intlUsage,
+    });
+  }
   applyFileReplacements(api, buildOptions.fileReplacements);
   // The compiled size of each component stylesheet, which `transformStylesheet`
   // records on every compile, for `anyComponentStyle` budgets.
@@ -998,6 +1020,17 @@ export const applyAngularRules = async (
     // device bundle's main thread, where a canvas is drawn.
     if (!background && context.environment.name === 'lynx') {
       nativeFeatures.record(context.resourcePath, code);
+    }
+    // What it uses of Intl, from the device bundle, on either thread: the
+    // web bundle runs in a browser, which has Intl.
+    // Each thread's copy apart, as aggressive background tree shaking can
+    // drop a use the main thread's keeps.
+    if (context.environment.name === 'lynx') {
+      intlUsage?.record(
+        context.resourcePath,
+        background ? LAYERS.BACKGROUND : LAYERS.MAIN_THREAD,
+        code,
+      );
     }
     return map ? { code, map: JSON.stringify(map) } : { code };
   };

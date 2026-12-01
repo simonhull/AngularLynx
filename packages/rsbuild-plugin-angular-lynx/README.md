@@ -68,6 +68,7 @@ Lynx has no `Intl` on the main thread, where Angular runs, nor on the background
 - `Collator` is the plugin's own, with `localeCompare()`: FormatJS has none. The build takes each locale's order of letters from Node's ICU (`src/intl/collation-data.ts`).
 - With no locale, they use the phone's language (`appLocale`) when the app has its data, and dates are in the phone's time zone, named by `appTimeZone`.
 - The web bundle gets none of it: the browser has `Intl`.
+- The build warns about code in the Lynx bundle, the app's or a package's, that needs an API `intl` doesn't list (`new Intl.PluralRules()`, or `toLocaleDateString()` with a locale), naming the API, the files and the entry to add. `intlChecks: 'error'` fails the build instead, and `'off'` prints nothing (`src/intl/checks.ts`).
 
 See [Internationalization](https://angularlynx.js.org/guide/i18n/intl) for what's approximate and what it adds to the bundle.
 

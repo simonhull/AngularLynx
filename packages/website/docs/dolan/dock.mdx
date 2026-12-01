@@ -1,6 +1,6 @@
 # Dock
 
-The floating bar of your app's top-level screens: the Liquid Glass form of the [tab bar](/dolan/tab-bar). A glass capsule of icon-and-label items at the bottom of the screen, with a separate button beside it, an accessory above it, a minimized form while content scrolls, and a search field across the bottom.
+The floating bar of your app's top-level screens: the **Liquid Glass** form of the [tab bar](/dolan/tab-bar). It's a glass capsule of icon-and-label items at the bottom of the screen. It can add a separate button beside it, an accessory above it, a minimized form while content scrolls, and a search field.
 
 <Go example="ui-dock" defaultFile="src/app/app.ts" />
 
@@ -95,13 +95,13 @@ Put `ui-dock-scroll` on a screen's `<scroll-view>` (or `<list>`), and the dock m
 - **On Material,** the toolbar slides off the screen and the floating action button stays.
 - **Before iOS 26,** the tab bar stays where it is: Apple's tab bars didn't minimize.
 
-It comes back at the top of the content, and when the screen goes. To minimize or bring it back yourself, set `UiDockState`:
+It comes back at the top of the content, and when the screen goes. To minimize it or bring it back yourself, set `UiDockState`:
 
 ```typescript
 inject(UiDockState).minimized.set(false);
 ```
 
-`ui-dock-scroll` reads the scroll view's events itself rather than through a template listener, which would run change detection on every event, about every frame while content moves. It updates the dock only when it changes. Your template handlers already run on Lynx's main thread, beside the native scroll, so it needs no [main-thread script](/guide/main-thread/).
+`ui-dock-scroll` reads the scroll view's events itself, not through a template listener. A listener would run change detection on every event, about every frame while content moves. It updates the dock only when it changes. Your template handlers already run on Lynx's main thread, beside the native scroll, so it needs no [main-thread script](/guide/main-thread/).
 
 ### Away on a pushed screen
 
@@ -149,9 +149,10 @@ Put a [`<ui-search-field>`](/dolan/search-field) in the dock beside a search act
 
 What opens on each platform:
 
-- **On glass,** the action grows into the field across the bottom, and the bar shrinks to one button that goes back to the last item you were on. With `cancelable`, a glass circle with an x grows out of the field's end while it's in use: it clears the field and closes the keyboard, and for an action without a route, closes the search.
+- **On glass,** the action grows into the field across the bottom. The bar shrinks to one button that goes back to the last item you were on.
+- **On glass with `cancelable`,** a glass circle with an x grows out of the field's end while it's in use. It clears the field and closes the keyboard. For an action without a route, it also closes the search.
 - **On Material,** the floating action button grows into Material 3's search bar across the bottom, and the toolbar slides away. The search bar's back arrow goes back.
-- **Before iOS 26,** the tab bar stays, and the field opens in a bar above it, on the same material. With the keyboard up, the bar sits on the keyboard, as Safari's did. Cancel closes a search the action opened; on a search tab it clears the field.
+- **Before iOS 26,** the tab bar stays, and the field opens in a bar above it, on the same material. With the keyboard up, the bar sits on the keyboard, as Safari's did. Cancel closes a search the action opened. On a search tab, it clears the field.
 
 The dock doesn't minimize while it searches. `openSearch()` and `closeSearch()` open and close it from code.
 
@@ -177,30 +178,24 @@ Mark content with `ui-dock-accessory` and the dock puts it in a glass bar above 
 </ui-dock>
 ```
 
-When the glass dock minimizes, the accessory moves into the row beside the bar, at the bar's height. Read the dock's `minimized()` to show less there. Color its text `text-glass-foreground`; `<ui-icon>`s in it get the same color.
+- **When the glass dock minimizes,** the accessory moves into the row beside the bar, at the bar's height. Read the dock's `minimized()` to show less there.
+- **Color its text `text-glass-foreground`.** `<ui-icon>`s in it get the same color.
 
 ### Your own mark
 
 For a mark the icon set doesn't have, such as your app's logo on the Home item, pass its markup to `svg` instead of `icon`. The action takes one too:
 
-```typescript
-@Component({
-  imports: [UiDock, UiDockAction, UiDockItem],
-  template: `
-    <ui-dock>
-      <ui-dock-item route="/home" [svg]="logo" label="Home" />
-      <ui-dock-item route="/library" icon="music" label="Library" />
-      <ui-dock-action route="/search" icon="search" label="Search" />
-    </ui-dock>
-  `,
-})
-export class App {
-  // The app's logo (its path shortened here), filled with currentColor.
-  readonly logo = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="…"/></svg>`;
-}
+```angular-html
+<ui-dock-item route="/home" [svg]="logo" label="Home" />
 ```
 
-- **`currentColor` takes the item's color,** as the set's icons do: `primary` while it's selected, and the bar's foreground otherwise (`glass-foreground` on glass, `muted-foreground` on Material and before iOS 26). A one-color mark written in `currentColor` follows the selection and your theme, and the minimized bar draws it in `primary`.
+```typescript
+// The app's logo (its path shortened here), filled with currentColor.
+readonly logo = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="…"/></svg>`;
+```
+
+- **`currentColor` takes the item's color,** as the set's icons do: `primary` while it's selected, and the bar's foreground otherwise. That's `glass-foreground` on glass, and `muted-foreground` on Material and before iOS 26.
+- **A one-color mark written in `currentColor`** follows the selection and your theme. The minimized bar draws it in `primary`.
 - **Colors written out stay,** so a multi-color mark keeps them.
 - **`xmlns` is optional,** and lines must be `<path>`s, as for [an icon's own SVG](/dolan/icon#your-own-svg).
 
@@ -215,19 +210,15 @@ Items take a `badge` and `RouterLink`'s inputs, as [tab bar items](/dolan/tab-ba
   label="Home"
   [routerLinkActiveOptions]="{ exact: true }"
 />
-<ui-dock-item
-  route="/inbox"
-  icon="inbox"
-  label="Inbox"
-  [badge]="unreadCount()"
-/>
+<ui-dock-item route="/inbox" icon="inbox" label="Inbox" [badge]="unread()" />
 ```
 
-`(pressed)` emits on every tap, including one on the selected item.
+- **`routerLinkActiveOptions`** decides when the item is selected. `{ exact: true }` keeps a Home item at `/` from matching every route.
+- **`(pressed)`** emits on every tap, including one on the selected item.
 
 ### Dark mode
 
-The icons draw with the light theme's colors until you say otherwise, and the glass follows the same setting. If your app switches to dark mode, set the color scheme with [`provideIconTheme()`](/dolan/icon#dark-mode).
+The icons and the glass follow the app's appearance, as the [theme](/dolan/theming#dark-mode) does. There's nothing to set up. To change the icons' colors, or where the color scheme comes from, use [`provideIconTheme()`](/dolan/icon#dark-mode). The glass follows the same setting.
 
 ## API
 
@@ -285,11 +276,12 @@ The icons draw with the light theme's colors until you say otherwise, and the gl
 | `UiDockAccessory` | `[ui-dock-accessory]`                                 | Marks the content of the accessory above the dock.                                               |
 | `UiDockScroll`    | `scroll-view[ui-dock-scroll]`, `list[ui-dock-scroll]` | Minimizes the dock as the scroll view scrolls down, except on a screen that takes the dock away. |
 
-`UiDockState` is a root service the dock and your screens share, with two signals: `minimized`, which `ui-dock-scroll` sets, and `searching`, whether the search an action without a route opens is open.
+`UiDockState` is a root service the dock and your screens share. `ui-dock-scroll` sets its `minimized` signal. Its `searching` signal says whether the search that an action without a route opens is open.
 
 ## Accessibility
 
-- **Each item is one button,** named by its `label` and then its badge: "Inbox, 3". The label and badge inside it aren't elements of their own, so TalkBack doesn't read them again after the item. The selected item has the `selected` trait, so iOS VoiceOver announces it, and the selection capsule behind it is hidden from screen readers.
+- **Each item is one button,** named by its `label` and then its badge: "Inbox, 3". The label and badge inside it aren't elements of their own, so TalkBack doesn't read them again after the item.
+- **The selected item has the `selected` trait,** so iOS VoiceOver announces it. The selection capsule behind it is hidden from screen readers.
 - **On iOS, the row of items has the `tabbar` trait,** as a native tab bar does.
 - **Away on a pushed screen,** the dock is hidden from screen readers and takes no taps.
 - **The minimized dock is one button,** "Show tab bar", with the selected item's label as its value. The hidden items are hidden from screen readers too. While the glass dock searches, the same button goes back, with the last item's label as its value.

@@ -102,7 +102,9 @@ A `type="number"` or `type="digit"` field gives its form a **number**, and `null
 <input type="number" placeholder="Age" [formField]="profile.age" />
 ```
 
-- **Text that isn't a number** (`1,5`, a lone `-`, `0x10` or `Infinity`: anything but a finite decimal, as a web number field takes) leaves the value as it was and puts a `parse` error on the field. A point with nothing after it is taken, as a browser's number field takes it typed: `1.` is 1, on the way to `1.5`, so typing it shows no error. It has no message: show one of your own for `error.kind === 'parse'`, as the example above does.
+- **Text that isn't a number** leaves the value as it was and puts a `parse` error on the field. That's anything but a finite decimal, as a web number field takes: `1,5`, a lone `-`, `0x10` or `Infinity`.
+- **The `parse` error has no message.** Show one of your own for `error.kind === 'parse'`, as the example above does.
+- **A point with nothing after it is taken,** as a browser's number field takes it typed. `1.` is 1, on the way to `1.5`, so typing it shows no error.
 - **A field bound to a string keeps strings.** A `FormControl('')` or a `string` field on a `type="number"` field still gets `'42'`. Give it a `number | null` to get numbers.
 - **Reactive forms differ from the web here.** On the web, a reactive control on a number field gets numbers whatever it started as. Here, start it as a number or `null`: `new FormControl<number | null>(null)`.
 - The Input UI component holds a string. Use `<input type="number">` for a number field.
@@ -231,8 +233,9 @@ export class SearchBox {
 - **`(bindfocus)` and `(bindblur)`** fire when the field gains and loses focus, also with `detail.value`.
 - **Focus a field from code** with `focus()` on its element, as on the web: `this.search().nativeElement.focus()`. `blur()` closes the keyboard.
 - **`type` picks the keyboard:** `text`, `number`, `digit`, `password`, `tel` or `email`.
-- **The keyboard doesn't move the page.** Lynx's `<input>` doesn't scroll out of the keyboard's way, so the keyboard can cover the field being typed in. Put long forms in a `<scroll-view>` with extra space at the bottom, so people can scroll a covered field into view. A field at the bottom of the screen can rise above the keyboard itself, as the [Search Field](/dolan/search-field#the-keyboard) does: the input's `(bindkeyboardheightchange)` sends the keyboard's height in `detail.height`, in points on iOS and physical pixels on Android.
-- **`avoid-keyboard` moves the whole page.** Lynx's own keyboard avoidance on an `<input>` (`avoid-keyboard="true"`, with `avoid-keyboard-spacing="8px"`) shifts the entire Lynx view up until the focused field clears the keyboard, so the top of the page goes off screen. It suits a form; a bar at the bottom should rise on its own instead.
+- **The keyboard doesn't move the page.** Lynx's `<input>` doesn't scroll out of the keyboard's way, so the keyboard can cover the field being typed in. Put long forms in a `<scroll-view>` with extra space at the bottom, so people can scroll a covered field into view.
+- **A field at the bottom of the screen can rise above the keyboard itself,** as the [Search Field](/dolan/search-field#the-keyboard) does. The input's `(bindkeyboardheightchange)` sends the keyboard's height in `detail.height`: points on iOS, physical pixels on Android.
+- **`avoid-keyboard` moves the whole page.** It's Lynx's own keyboard avoidance on an `<input>`: `avoid-keyboard="true"`, with `avoid-keyboard-spacing="8px"`. It shifts the entire Lynx view up until the focused field clears the keyboard, so the top of the page goes off screen. It suits a form. A bar at the bottom should rise on its own instead.
 
 ## Limitations
 
@@ -242,6 +245,6 @@ export class SearchBox {
 ## Related
 
 - [`<input>`](/api/elements/input) and [`<textarea>`](/api/elements/textarea): every attribute and event
-- [Form value accessors](/api/angular-lynx/elements#lynxinputvalueaccessor-and-lynxtextareavalueaccessor)
+- [Form value accessors](/api/angular-lynx/elements/form-accessors#lynxinputvalueaccessor-and-lynxtextareavalueaccessor)
 - [Signal Forms example](/examples/forms)
 - [Forms on angular.dev](https://angular.dev/guide/forms)

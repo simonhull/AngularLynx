@@ -1,6 +1,6 @@
 # `<list>`
 
-A virtualized scrolling list for long or growing data. Only items near the screen are drawn. With [`*lynxListFor`](#lynxlistfor), Angular also builds an item only when the list asks for it, and reuses the items scrolled away.
+A **virtualized** scrolling list for long or growing data: only items near the screen are drawn. With [`*lynxListFor`](#lynxlistfor), Angular also builds an item only when the list asks for it, and reuses the items scrolled away.
 
 <Go example="element-list" defaultFile="src/app/app.ts" />
 
@@ -30,17 +30,27 @@ export class Contacts {
 }
 ```
 
-Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements)).
+Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements/)).
 
 :::warning
-Give every `<list-item>` a unique `item-key`, the same value as your `@for` `track` expression. A number is fine: it reaches Lynx as a string. Native keeps an item's cell by its key, so without one a list item is keyed by its element, and an item Angular makes again, for a new object with the same data, is a new item to the list. Two items with the same key confuse it.
+Give every `<list-item>` a unique `item-key`, the same value as your `@for` `track` expression.
+
+- **A number is fine.** It reaches Lynx as a string.
+- **Native keeps an item's cell by its key.** Without one, a list item is keyed by its element. So an item Angular makes again, for a new object with the same data, is a new item to the list.
+- **Two items with the same key confuse it.**
+
 :::
 
-`@for` builds every item's view up front, and keeps them all: fine for a few dozen items. For hundreds or thousands, use `*lynxListFor`.
+`@for` builds every item's view up front, and keeps them all. That's fine for a few dozen items. For hundreds or thousands, use `*lynxListFor`.
 
 ## `*lynxListFor`
 
-Repeats a `<list-item>` for each item, as `@for` does, but builds an item's view only when the list asks for it, as it scrolls into view, and gives the views of items scrolled away to the items scrolled to. A list of 1,000 rows builds about as many views as fit on the screen. It's what FlashList does in React Native and React Lynx's `<list>` does, in the shape of the Angular CDK's `*cdkVirtualFor`. `LYNX_ELEMENTS` includes it.
+Repeats a `<list-item>` for each item, as `@for` does. But it builds an item's view only when the list asks for it, as the item scrolls into view.
+
+- **It reuses views.** The views of items scrolled away go to the items scrolled to.
+- **A list of 1,000 rows** builds about as many views as fit on the screen.
+- **It has the shape of the Angular CDK's `*cdkVirtualFor`**, and works like React Native's FlashList.
+- **`LYNX_ELEMENTS` includes it.**
 
 ```typescript title="src/app/contacts.ts"
 import { Component, signal } from '@angular/core';
@@ -67,17 +77,24 @@ export class Contacts {
 }
 ```
 
-The list needs each item's `item-key` and layout before the item exists, so they come from the data rather than the `<list-item>`'s attributes:
+The list needs each item's `item-key` and layout before the item exists. So they come from the data, not the `<list-item>`'s attributes:
 
-| Input            | Type                                                 | Description                                                                                                                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `of`             | `readonly T[] \| Iterable<T> \| null \| undefined`   | The items. An array changed in place shows too.                                                                                                                                                                                                                |
-| `trackBy`        | `(index: number, item: T) => unknown`                | Each item's key, which becomes its `item-key` (as a string): unique and stable, such as its id. Without it, an item is keyed by identity, so new objects for the same data are new items. A repeated key is made unique, with a warning.                       |
-| `itemAttributes` | `(item: T, index: number) => LynxListItemAttributes` | Each item's `estimated-main-axis-size-px`, `full-span`, `sticky-top`, `sticky-bottom`, `recyclable` and `reuse-identifier`, the [`<list-item>` attributes](#list-item) of those names. Written on the `<list-item>` itself, they aren't read until it's built. |
+| Input            | Type                                                 | Description                                                                                             |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `of`             | `readonly T[] \| Iterable<T> \| null \| undefined`   | The items. An array changed in place shows too.                                                         |
+| `trackBy`        | `(index: number, item: T) => unknown`                | Each item's key, which becomes its `item-key` (as a string). Make it unique and stable, such as its id. |
+| `itemAttributes` | `(item: T, index: number) => LynxListItemAttributes` | Each item's layout attributes. See [Item layout](#item-layout).                                         |
 
-`let item` is the item, and `index`, `count`, `first`, `last`, `even` and `odd` are there as in `@for` (`LynxListForContext`).
+- **Without `trackBy`,** an item is keyed by identity, so new objects for the same data are new items.
+- **A repeated key** is made unique, with a warning.
+- **The template context** is `LynxListForContext`. `let item` is the item, and `index`, `count`, `first`, `last`, `even` and `odd` are there as in `@for`.
 
-Give items that look different different `reuse-identifier`s, such as a section header and a row: an item only reuses the view of an item with the same one. An estimated size close to the real one keeps the scroll bar steady before the items are drawn:
+### Item layout
+
+`itemAttributes` returns each item's `estimated-main-axis-size-px`, `full-span`, `sticky-top`, `sticky-bottom`, `recyclable` and `reuse-identifier`. They're the [`<list-item>` attributes](#list-item) of those names. Written on the `<list-item>` itself, they aren't read until it's built.
+
+- **Give items that look different different `reuse-identifier`s,** such as a section header and a row. An item only reuses the view of an item with the same one.
+- **Estimate each item's size closely.** An estimate close to the real size keeps the scroll bar steady before the items are drawn.
 
 ```html
 <list-item
@@ -96,17 +113,25 @@ readonly layout = (row: Row): LynxListItemAttributes => ({
 ```
 
 :::warning
-A reused view keeps everything that isn't bound to its item: a component's own signals, a field's text and focus, a nested scroll position, an animation. Derive what an item shows from the item (an `input()`, `computed()` or a `linkedSignal()` of it), and keep what the user changes in the parent, by key. An item whose view must never show another, such as one with a field the user is typing in, can say so with `recyclable: false` in `itemAttributes`: it gets its own view back each time it scrolls into view, as it left it.
+A reused view keeps everything that isn't bound to its item: a component's own signals, a field's text and focus, a nested scroll position, an animation.
+
+- **Derive what an item shows from the item:** an `input()`, `computed()` or a `linkedSignal()` of it.
+- **Keep what the user changes in the parent,** by key.
+- **Opt an item out with `recyclable: false`** in `itemAttributes` if its view must never show another item, such as one with a field the user is typing in. It gets its own view back each time it scrolls into view, as it left it.
+
 :::
 
-- It goes on the `<list-item>` itself, directly in the `<list>`, or in content a component projects into its list, as [`<ui-list>`](/dolan/list) does. Static `<list-item>`s and `@for` items can sit beside it.
-- An item's view is checked when the list asks for it, and with the rest of the page after that. A view waiting to be reused keeps its last item, and is checked with its parent: there are only a handful.
-- A list inside an item works, and is updated with its item.
+### How it behaves
+
+- **Where it goes:** on the `<list-item>` itself, directly in the `<list>`. Or in content a component projects into its list, as [`<ui-list>`](/dolan/list) does. Static `<list-item>`s and `@for` items can sit beside it.
+- **When it's checked:** an item's view is checked when the list asks for it, and with the rest of the page after that.
+- **Views waiting to be reused** keep their last item, and are checked with their parent. There are only a handful.
+- **A list inside an item** works, and is updated with its item.
 - **Keep rows cheap to check.** The list waits for each item's check while it lays out, so a quick row scrolls more smoothly.
   - The biggest cost is often an `@for` inside the row whose keys change from item to item, such as type badges tracked by type. `@for` never gives a view to another key, so a reused row builds those views again.
   - Track values like these by `$index` when their views keep no state. Or write out a short list with a known maximum.
   - In a measured row, these made each check 22% and 45% cheaper.
-- In the web preview, Lynx for Web's `<list>` asks for every item at once and never lets one go, so every item gets a view there.
+- **In the web preview,** Lynx for Web's `<list>` asks for every item at once and never lets one go. So every item gets a view there.
 
 ## Attributes
 
@@ -131,13 +156,13 @@ A reused view keeps everything that isn't bound to its item: a component's own s
 | `sticky`                                  | `boolean`                                                   | `false`                     | Allows items with `sticky-top` or `sticky-bottom` to pin.                                                                                                        |
 | `sticky-offset`                           | `number`                                                    | `0`                         | Distance in px from the edge at which sticky items pin.                                                                                                          |
 | `update-animation`                        | `'default' \| 'none'`                                       | —                           | `'default'` animates inserted and removed items. `single` and `flow` lists only.                                                                                 |
-| `enable-async-list`                       | `boolean`                                                   | `true` (set by AngularLynx) | Required for items to render with AngularLynx's two threads. Leave it on.                                                                                        |
+| `enable-async-list`                       | `boolean`                                                   | `true` (set by AngularLynx) | Lynx's native list needs it to render items in an AngularLynx app. Leave it on.                                                                                  |
 | `enable-insert-platform-view-operation`   | `boolean`                                                   | `false`                     | iOS (Lynx 4.0 and later) and Android. Inserts item views through the native list's own operations.                                                               |
 | `experimental-search-ref-anchor-strategy` | `0 \| 1 \| 2`                                               | `0`                         | Experimental, Lynx 4.0 and later. How the list keeps its place when on-screen items are removed: `0` doesn't, `1` searches toward the start, `2` toward the end. |
 
 Plus the [common attributes](/api/elements/view#attributes), such as `id`, `class` and `style`.
 
-Item gaps are CSS properties that only `<list>` understands, not attributes. Set `list-main-axis-gap` and `list-cross-axis-gap` in `style`, e.g. `style="list-main-axis-gap: 8px;"`.
+**Item gaps** are CSS properties that only `<list>` understands, not attributes. Set `list-main-axis-gap` and `list-cross-axis-gap` in `style`, such as `style="list-main-axis-gap: 8px;"`.
 
 ## Events
 
@@ -156,15 +181,19 @@ Plus the [common events](/api/elements/view#events), such as `bindtap`.
 
 ## Methods
 
-These **UI methods** ([Glossary](/guide/glossary#ui-method)) scroll it from code. Call them with `invoke()` on the element (see [Call element methods](/guide/selector-query)). A call from a handler returns nothing: to read a result, call `invoke()` in a main-thread script instead.
+These **[UI methods](/guide/glossary#ui-method)** scroll it from code. Call them with `invoke()` on the element (see [Call element methods](/guide/selector-query)).
 
-| Method             | Parameters                                                                                                           | Description                                                                                                                                                                                                                                             |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scrollToPosition` | `{ position: number; alignTo?: 'top' \| 'middle' \| 'bottom'; offset?: number; itemKey?: string; smooth?: boolean }` | Scrolls to the item at `position`, or the one with `itemKey`, aligning it as `alignTo` says (its top by default), then scrolls `offset` px further. In the web preview it scrolls to the item's top plus `offset`, and ignores `alignTo` and `itemKey`. |
-| `scrollBy`         | `{ offset: number }`                                                                                                 | Scrolls by `offset` px.                                                                                                                                                                                                                                 |
-| `autoScroll`       | `{ rate: string; start?: boolean; autoStop?: boolean }`                                                              | Scrolls continuously at `rate` per second, e.g. `'60px'`. It stops at the end unless `autoStop` is `false`.                                                                                                                                             |
-| `getVisibleCells`  | —                                                                                                                    | Returns the items on screen.                                                                                                                                                                                                                            |
-| `getScrollInfo`    | —                                                                                                                    | Returns `{ scrollX, scrollY, maxScrollOffset }` in px.                                                                                                                                                                                                  |
+A call from a handler returns nothing. To read a result, call `invoke()` in a [main-thread script](/guide/glossary#main-thread-script) instead.
+
+| Method             | Parameters                                                                                                           | Description                                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scrollToPosition` | `{ position: number; alignTo?: 'top' \| 'middle' \| 'bottom'; offset?: number; itemKey?: string; smooth?: boolean }` | Scrolls to the item at `position`, or the one with `itemKey`. Aligns it as `alignTo` says (its top by default), then scrolls `offset` px further. |
+| `scrollBy`         | `{ offset: number }`                                                                                                 | Scrolls by `offset` px.                                                                                                                           |
+| `autoScroll`       | `{ rate: string; start?: boolean; autoStop?: boolean }`                                                              | Scrolls continuously at `rate` per second, e.g. `'60px'`. It stops at the end unless `autoStop` is `false`.                                       |
+| `getVisibleCells`  | —                                                                                                                    | Returns the items on screen.                                                                                                                      |
+| `getScrollInfo`    | —                                                                                                                    | Returns `{ scrollX, scrollY, maxScrollOffset }` in px.                                                                                            |
+
+- **In the web preview,** `scrollToPosition` scrolls to the item's top plus `offset`, and ignores `alignTo` and `itemKey`.
 
 ```typescript
 import { Component, ElementRef, viewChild } from '@angular/core';
@@ -194,7 +223,8 @@ export class Inbox {
 
 ## Children
 
-Every direct child must be a `<list-item>`. Don't set `z-index` on a `<list-item>`, because it breaks view reuse: set it on the content inside.
+- **Every direct child must be a `<list-item>`.**
+- **Don't set `z-index` on a `<list-item>`.** It breaks view reuse. Set it on the content inside.
 
 ### `<list-item>`
 

@@ -81,6 +81,7 @@ src/
     collation-format.ts                # The format collation-data.ts writes and collator.ts reads
     collator.ts                        # Intl.Collator and localeCompare from those weights
     runtime.ts                         # Runs after the polyfills on both threads (dist/intl-runtime.js): default locale and time zone, Collator
+    checks.ts                          # The `intlChecks` option: warns about Intl APIs the bundle's code uses that `intl` doesn't list
   css.ts                               # CSS handling
   generator.ts                         # Output filename rules
   split-chunks.ts                      # Chunk splitting config

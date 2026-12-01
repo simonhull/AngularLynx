@@ -1,9 +1,9 @@
 # Add shortcuts for Siri and the app icon
 
-A shortcut is something your app does that the person can ask for without opening the app first: "Hey Siri, refresh Postcards", or a long press on the app's icon and a tap on "Show stamps". You list them in angular.json, and `ng build --platform` builds them into the app:
+A **shortcut** is something your app does that the person can ask for without opening the app first. Think "Hey Siri, refresh Postcards", or a long press on the app's icon and a tap on "Show stamps". You list them in angular.json, and `ng build --platform` builds them into the app:
 
-- **On iOS,** each one is an App Shortcut. Siri runs it when it hears one of its phrases, and it's listed in Spotlight and in the Shortcuts app, where the person can put it on the Action button or in an automation. iOS 16 and later.
-- **On Android,** each one is in the menu a long press on the app's icon opens, from where it can also be dragged onto the home screen.
+- **On iOS,** each one is an App Shortcut, on iOS 16 and later. Siri runs it when it hears one of its phrases. It's also listed in Spotlight and in the Shortcuts app, where the person can put it on the Action button or in an automation.
+- **On Android,** each one is in the menu that a long press on the app's icon opens. The person can also drag it from there onto the home screen.
 
 Either way the phone brings your app to the front, starting it if it has to, and then tells it which shortcut ran.
 
@@ -39,17 +39,21 @@ Add `shortcuts` to the `build` target's options:
 }
 ```
 
-| Field     | What it's for                                                                                                                                                                                                 |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`      | What your code knows the shortcut by. Letters, digits, hyphens and underscores, starting with a letter. Keep it once the app is released: the shortcuts people saved in the Shortcuts app are stored under it |
-| `title`   | The name the phone lists it under                                                                                                                                                                             |
-| `phrases` | What the person says to Siri. Each one must have `{appName}` where the app's name is said. Defaults to the title followed by `in {appName}`. iOS only                                                         |
-| `route`   | The path the router navigates to when the shortcut runs                                                                                                                                                       |
-| `symbol`  | The [SF Symbol](https://developer.apple.com/sf-symbols/) iOS draws beside it. iOS only: Android draws the app's icon                                                                                          |
+| Field     | What it's for                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`      | What your code knows the shortcut by. Letters, digits, hyphens and underscores, starting with a letter. Keep it once the app is released              |
+| `title`   | The name the phone lists it under                                                                                                                     |
+| `phrases` | What the person says to Siri. Each one must have `{appName}` where the app's name is said. Defaults to the title followed by `in {appName}`. iOS only |
+| `route`   | The path the router navigates to when the shortcut runs                                                                                               |
+| `symbol`  | The [SF Symbol](https://developer.apple.com/sf-symbols/) iOS draws beside it. iOS only: Android draws the app's icon                                  |
 
-Only `id` and `title` are required. iOS takes up to 10 shortcuts from an app, and Android's launchers show about four, the first ones listed, so put the ones people use most first.
+- **Only `id` and `title` are required.**
+- **Keep each `id` once the app is released.** The shortcuts people saved in the Shortcuts app are stored under it.
+- **Put the ones people use most first.** iOS takes up to 10 shortcuts from an app. Android's launchers show about four, the first ones listed.
 
-Siri only listens for phrases that name the app, which is why every phrase needs `{appName}`. Siri hears the name under the app's icon (`appName`), so `"Refresh {appName}"` is said "Refresh Postcards". Write a few phrases for the ways people would say it: Siri matches what it hears against them, and doesn't guess at others.
+Siri only listens for phrases that name the app, which is why every phrase needs `{appName}`. Siri hears the name under the app's icon (`appName`), so `"Refresh {appName}"` is said "Refresh Postcards".
+
+Write a few phrases for the ways people would say it. Siri matches what it hears against them, and doesn't guess at others.
 
 ## Open a screen: give the shortcut a route
 
@@ -89,7 +93,14 @@ export class Postcards {
 
 A handler registered in a constructor goes with its component: when the component is destroyed, the handler is removed. `on()` also returns a function that removes it sooner.
 
-A shortcut can run before its handler exists: the shortcut that started the app runs before the app has drawn anything, and a handler may belong to a screen the person isn't on. So a shortcut that nothing handled waits for the first handler registered for its `id`. In the example above, "Refresh postcards" run from another screen reloads the postcards when the person next comes to this one. To handle a shortcut wherever the person is, register its handler in the root component or in a service the app creates when it starts.
+A shortcut can run before its handler exists:
+
+- The shortcut that started the app runs before the app has drawn anything.
+- A handler may belong to a screen the person isn't on.
+
+So a shortcut that nothing handled waits for the first handler registered for its `id`. In the example above, "Refresh postcards" run from another screen reloads the postcards when the person next comes to this one.
+
+To handle a shortcut wherever the person is, register its handler in the root component. A service the app creates when it starts works too.
 
 A shortcut can have a `route` and a handler: the router is told to navigate first, then the handlers are called.
 
@@ -110,7 +121,7 @@ After changing `shortcuts` in angular.json, build the app again: they're compile
 ## In the web preview, Lynx Explorer and tests
 
 - **In the [web preview](/guide/glossary#web-preview) and in Lynx Explorer,** no shortcut ever runs, and `on()` does nothing. Give the app another way to do the same thing, as you would anyway: a shortcut is a second way in, not the only one.
-- **In unit tests,** run a shortcut with the testing library's [`runShortcut()`](/api/testing-library/#runshortcut), and check what the app did:
+- **In unit tests,** run a shortcut with the testing library's [`runShortcut()`](/api/testing-library/fakes/sharing#runshortcut), and check what the app did:
 
 ```typescript title="src/app/postcards.test.ts"
 import {
@@ -135,10 +146,10 @@ it('loads the postcards again when the shortcut runs', async () => {
 - **Take what the person said as input.** "Show stamps from Japan" can't pass "Japan" to the app. Each shortcut is one fixed action, so list one per thing to open.
 - **Run without opening the app.** Every shortcut brings the app to the front.
 - **Be said in another language.** The phrases are in the one language you write them in.
-- **Be asked for by voice on Android.** Google's assistant has no stable way for an app to declare its own phrases, so on Android the shortcuts are in the icon's menu only.
+- **Be asked for by voice on Android.** Google's assistant has no stable way for an app to declare its own phrases. On Android, the shortcuts are in the icon's menu only.
 
 ## Related
 
-- [`LynxShortcuts` reference](/api/angular-lynx/shortcuts)
+- [`LynxShortcuts` reference](/api/angular-lynx/sharing/shortcuts)
 - [Build options](/api/build/#native-app-options)
-- [Run on iOS and Android](/guide/native-apps)
+- [Run on iOS and Android](/guide/native-apps/)

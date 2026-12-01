@@ -95,7 +95,10 @@ A few choices behind the table:
   - `createElement()` only sees the tag, so the registration is keyed by the component's selector.
 - **`<list>` is special.** It returns a `LynxListElement`, whose children the engine requests through a `componentAtIndex` callback instead of `__AppendElement`.
 - **Native references can't be hashed.** Using one as a `Map`, `Set` or `WeakSet` key crashes the main-thread engine. Wrappers are keyed by `__GetElementUniqueID()` instead.
-- **`listen()` adds `stopPropagation()`, `stopImmediatePropagation()` and `preventDefault()`** to event objects, which lack them, so Angular's own listener wrapper doesn't throw. The propagation methods stop the event from propagating further, as on the web: on iOS and Android the element's handler returns Lynx's stop result, which Lynx reads from a main-thread handler, and in the web preview the next element's handler finds the event stopped. The `preventDefault()` it adds does nothing; an event with its own, as a pointer event has, keeps it. Pointer events on iOS and Android are made by each listening element from its touches, so their `stopPropagation()` reaches no other element (see [Handling taps and events](/guide/elements/event-handling#stop-an-event-from-bubbling)).
+- **`listen()` adds `stopPropagation()`, `stopImmediatePropagation()` and `preventDefault()`** to event objects, which lack them, so Angular's own listener wrapper doesn't throw.
+  - **The propagation methods stop the event from propagating further**, as on the web. On iOS and Android, the element's handler returns Lynx's stop result, which Lynx reads from a main-thread handler. In the web preview, the next element's handler finds the event stopped.
+  - **The `preventDefault()` it adds does nothing.** An event with its own, as a pointer event has, keeps it.
+  - **Pointer events on iOS and Android** are made by each listening element from its touches, so their `stopPropagation()` reaches no other element (see [Handling taps and events](/guide/elements/event-handling#stop-an-event-from-bubbling)).
 - **Class changes wait for the end of the cycle on iOS and Android.** Angular applies a `[class]` binding one class at a time. The engine resolves styles only when the tree is flushed. So `end()` writes each changed element's class string in one call.
   - A selector query, an attribute read or an element animation in the meantime writes them first.
   - Some elements get a call for each change, as before: one whose native class list the runtime can't know exactly. Examples are one from a server render's snapshot, or one given a class it has already.
@@ -117,7 +120,7 @@ The browser's emulated renderer adds `_ngcontent-*` and `_nghost-*` attributes. 
 
 Elements keep their scope classes when Angular replaces their whole class list.
 
-**Type selectors get a class too.** Every renderer gives a `_ngtag-<tag>` class to an element whose tag isn't a Lynx element: a component's host, or a web tag such as `div`. The build plugin rewrites type selectors naming such tags to it. So `app-card { … }` matches the `<view>` the host renders as.
+**Type selectors get a class too.** Every renderer gives a `_ngtag-<tag>` class to an element whose tag isn't a Lynx element. That's a component's host, or a web tag such as `div`. The build plugin rewrites type selectors naming such tags to it. So `app-card { … }` matches the `<view>` the host renders as.
 
 ## The flush cycle
 

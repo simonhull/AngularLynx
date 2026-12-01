@@ -1,0 +1,37 @@
+# Eject the native projects
+
+**Ejecting** writes the generated Xcode and Android Studio projects into your project, so you can change anything in them. It's a last resort:
+
+- **For Swift or Kotlin of your own,** a native module or a native element, add a [native plugin](/guide/native-plugins/) instead. The builder keeps generating the projects.
+- **Eject for a native change neither covers,** such as adding a native library.
+
+```bash
+ng generate @blotch/angular-lynx:eject                    # both platforms
+ng generate @blotch/angular-lynx:eject --platform ios     # or android
+```
+
+This writes the generated projects into `ios/` and `android/` at your project root. From then on you edit them in Xcode or Android Studio, and commit them. `ng build --platform` builds those folders as they are, with your latest bundle and signing.
+
+## What it costs
+
+Ejecting is one-way, and it costs you:
+
+- **The identity options stop applying.** Name, ID, version, icon, permissions and the rest now live in the native projects. The signing options still apply.
+- **Device features stay as they were.** A project keeps the features that were on when you ejected it, with their permissions, until you take them out of the native projects. A project ejected without the `bluetooth` permission has no Bluetooth module, so adding Bluetooth later is a native change. See [Ejected apps](/guide/native-apps/device-features#ejected-apps).
+- **Upkeep becomes your job.** New Lynx versions, new Xcode versions and Google Play's yearly requirements no longer arrive with AngularLynx updates.
+- **You need native knowledge** to change the projects.
+
+## Things to know
+
+- **Android's release build runs [R8](/guide/glossary#r8),** which removes and renames Java and Kotlin it can't see used. Code you add that's only reached by name, through reflection or from native code, needs keep rules in `android/app/proguard-rules.pro`. A native module that extends `LynxModule` is kept already.
+- **`ng serve --platform` builds the ejected project too.** On a real iPhone, add `NSLocalNetworkUsageDescription` to its Info.plist, so iOS can say why the app reaches your Mac. See [On a real iPhone](/guide/native-apps/devices#on-a-real-iphone).
+
+## Go back
+
+To go back to the generated project, delete the folder.
+
+## Related
+
+- [The `eject` schematic](/api/schematics#eject)
+- [Add native code](/guide/native-plugins/)
+- [Run on iOS and Android](/guide/native-apps/)

@@ -36,7 +36,7 @@ export class ReferralCode {
 }
 ```
 
-- **A tap copies `value`** with [`LynxClipboard`](/api/angular-lynx/clipboard).
+- **A tap copies `value`** with [`LynxClipboard`](/api/angular-lynx/device/clipboard).
 - **For two seconds, it says "Copied"** with a check icon, and a screen reader announces it.
 - **Android 13 and later show every copy themselves,** in a panel at the bottom of the screen that TalkBack reads. There the button stays as it is, so the copy isn't announced twice.
 
@@ -73,7 +73,7 @@ With `size="icon"`, it shows only its icon. Give it an `accessibility-label` for
 </ui-copy-button>
 ```
 
-`copyFailed` emits the [`ClipboardError`](/api/angular-lynx/clipboard#clipboarderror), and the button says nothing. [Lynx Explorer](/guide/glossary#lynx-explorer) has no clipboard, so a copy there always fails. Run the app's own build instead (`ng build --platform ios|android`).
+`copyFailed` emits the [`ClipboardError`](/api/angular-lynx/device/clipboard#clipboarderror), and the button says nothing. [Lynx Explorer](/guide/glossary#lynx-explorer) has no clipboard, so a copy there always fails. Run the app's own build instead (`ng build --platform ios|android`).
 
 ## API
 
@@ -100,5 +100,5 @@ With `size="icon"`, it shows only its icon. Give it an `accessibility-label` for
 
 ## Related
 
-- [`LynxClipboard`](/api/angular-lynx/clipboard): copy and read text yourself
+- [`LynxClipboard`](/api/angular-lynx/device/clipboard): copy and read text yourself
 - [Button](/dolan/button): the button it draws

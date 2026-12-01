@@ -106,7 +106,16 @@ The `solo-*` classes each set the whole `transform` with one function, without T
 
 ### State variants
 
-Lynx has no attribute selectors, so `data-[state=open]:` can't match. Give the element a `ui-*` class for its state, and style it with the variant of the same name:
+Tailwind's `data-*` and `aria-*` variants work, Tailwind 3's and 4's, with `group-*`, `peer-*` and `in-*`: `data-[state=open]:bg-primary`, `aria-expanded:rotate-90`, `group-data-[state=open]:text-foreground`. Lynx matches no attribute selector, so the build turns each into a class the runtime gives the element while its attribute matches (see [Attribute selectors](/guide/styling/#attribute-selectors)).
+
+```html
+<view
+  class="bg-muted data-[state=open]:bg-primary"
+  [attr.data-state]="open() ? 'open' : 'closed'"
+></view>
+```
+
+The `ui-*` variants style a class instead of an attribute. Give the element a `ui-*` class for its state, and style it with the variant of the same name:
 
 ```html
 <view class="group" [class.ui-open]="open()">

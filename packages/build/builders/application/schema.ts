@@ -18,6 +18,12 @@ export type ApplicationBuilderOptions = NativeAppOptions & {
    */
   readonly intl?: readonly string[];
   /**
+   * How the build reports code that needs an `Intl` API `intl` doesn't
+   * list, which @blotch/rsbuild-plugin-angular-lynx reads from the build
+   * options it's passed.
+   */
+  readonly intlChecks?: 'warning' | 'error' | 'off';
+  /**
    * Whether touch events carry every finger (Lynx's `enableMultiTouch` page
    * config), which @blotch/rsbuild-plugin-angular-lynx reads from the build
    * options it's passed.

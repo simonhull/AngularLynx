@@ -2,7 +2,7 @@
 
 `ng build` compiles your app into a [**bundle**](/guide/glossary#bundle), the single file a Lynx app runs from. This page covers what the build produces, production and development builds, environment files, size budgets and customizing the build tool.
 
-To turn the bundle into apps you can install, see [Run on iOS and Android](/guide/native-apps).
+To turn the bundle into apps you can install, see [Run on iOS and Android](/guide/native-apps/).
 
 ## Build the bundle
 
@@ -83,7 +83,9 @@ So lazy loading doesn't make the bundle smaller. It still delays creating the vi
 
 ### Make the script smaller with `eagerImports`
 
-A lazy route makes the main thread's script bigger than the same code with no `import()`. The bundler can't merge a module that an `import()` loads into the module that imports it. So every module it shares with the rest of your app stays a module of its own, with the glue code that joins them: Angular's packages, rxjs, AngularLynx, and your own shared files.
+A lazy route makes the main thread's script bigger than the same code with no `import()`. The bundler can't merge a module that an `import()` loads into the module that imports it.
+
+So every module it shares with the rest of your app stays a module of its own, with the glue code that joins them. That covers Angular's packages, rxjs, AngularLynx, and your own shared files.
 
 The `eagerImports` build option compiles your `import()`s on the main thread as static imports, so that code can be merged:
 
@@ -124,7 +126,7 @@ It's off by default because it changes when your code runs:
 
 - **`initial`** checks each entry's Lynx bundle. **`anyComponentStyle`** checks each component's stylesheet.
 - **The web preview bundle isn't checked.**
-- **Why 2 MB?** `ng add` raises `ng new`'s `initial` budget from 500 kB and 1 MB to 2 MB and 5 MB. A Lynx bundle carries more than a web app's first download: besides Angular, it holds AngularLynx's renderer and the runtime the background thread loads (see [Lynx's two threads](/guide/concepts/threads)), so a new app's bundle is already about 720 kB, 300 kB gzipped.
+- **Why 2 MB?** `ng add` raises `ng new`'s `initial` budget from 500 kB and 1 MB to 2 MB and 5 MB. A Lynx bundle carries more than a web app's first download. Besides Angular, it holds AngularLynx's renderer and the runtime the background thread loads (see [Lynx's two threads](/guide/concepts/threads)). So a new app's bundle is already about 720 kB, 300 kB gzipped.
 
 The [build plugin's README](https://github.com/Blotch-Smart-Frames/AngularLynx/tree/master/packages/rsbuild-plugin-angular-lynx#budgets) explains what every budget type measures.
 
@@ -148,7 +150,7 @@ export default defineConfig({
 
 ## Related
 
-- [Run on iOS and Android](/guide/native-apps): build installable apps.
+- [Run on iOS and Android](/guide/native-apps/): build installable apps.
 - [Publish to the app stores](/guide/publishing)
 - [Embed in an existing native app](/guide/embedding/)
 - [`@blotch/angular-lynx-build` API](/api/build/)

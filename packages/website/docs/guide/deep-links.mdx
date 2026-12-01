@@ -101,7 +101,7 @@ Some details per platform:
 - **The Android build reads the fingerprint** from the app with the Android SDK's `apksigner`.
 - **Google Play signs the app with Google's key**, not your upload key. Add that key's fingerprint too, from Play Console → Test and release → App integrity → App signing.
 
-Every path on the domain opens the app. To leave some to the browser, narrow `components` in the iOS file on your site, or send those links back out with `provideDeepLinkRoute()` and [`LynxLinking.openURL()`](/api/angular-lynx/linking).
+Every path on the domain opens the app. To leave some to the browser, narrow `components` in the iOS file on your site, or send those links back out with `provideDeepLinkRoute()` and [`LynxLinking.openURL()`](/api/angular-lynx/sharing/linking).
 
 To try one, install the app and open the link from Notes or Messages on an iPhone, or with `adb` on Android. `adb shell pm verify-app-links --re-verify com.example.tickets` checks the domain again after you upload the file.
 
@@ -135,7 +135,7 @@ It gets the whole `url`, the `route` it would go to, and whether the link is the
 
 ## Read the URL yourself
 
-For a link that isn't a screen, such as an invitation to accept, read the URL with [`LynxLinking`](/api/angular-lynx/linking), the same service that opens links out of the app:
+For a link that isn't a screen, such as an invitation to accept, read the URL with [`LynxLinking`](/api/angular-lynx/sharing/linking), the same service that opens links out of the app:
 
 ```typescript title="src/app/app.ts"
 export class App {
@@ -185,7 +185,7 @@ adb shell am start -a android.intent.action.VIEW -d 'tickets://events/jazz-night
 ## In the web preview, Lynx Explorer and tests
 
 - **In the [web preview](/guide/glossary#web-preview) and in Lynx Explorer,** no link ever opens the app: `getInitialURL()` is `null`, and `onURL()` handlers aren't called. The router starts at `/`.
-- **In unit tests,** start the app with a link with the testing library's [`render()`](/api/testing-library/#rendercomponent-options) option `initialURL`, and send one while it's open with [`openLink()`](/api/testing-library/#openlink). Then check where it went:
+- **In unit tests,** start the app with a link with the testing library's [`render()`](/api/testing-library/render#rendercomponent-options) option `initialURL`, and send one while it's open with [`openLink()`](/api/testing-library/fakes/sharing#openlink). Then check where it went:
 
 ```typescript title="src/app/app.test.ts"
 import {
@@ -217,7 +217,7 @@ it('shows the event a link opens while the app is open', async () => {
 
 ## Related
 
-- [`LynxLinking` reference](/api/angular-lynx/linking)
+- [`LynxLinking` reference](/api/angular-lynx/sharing/linking)
 - [`provideDeepLinkRoute()` reference](/api/angular-lynx/routing/#providedeeplinkroute)
 - [Open links outside the app](/guide/open-links)
 - [Build options](/api/build/#native-app-options)

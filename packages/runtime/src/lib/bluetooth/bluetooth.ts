@@ -1,12 +1,15 @@
 import {
   DestroyRef,
+  effect,
   ErrorHandler,
   inject,
   Injectable,
   type Injector,
   type Signal,
   signal,
+  untracked,
 } from '@angular/core';
+import { LynxAppState } from '../app-state/app-state';
 import { callOnBackground } from '../background-call';
 import { LynxNativeModule } from '../native-module/native-module';
 import { base64ToBytes, bytesToBase64 } from '../network/base64';
@@ -647,10 +650,21 @@ export class LynxBluetooth {
   readonly #state = signal<BluetoothState>('unknown');
   /**
    * Where Bluetooth stands, kept up to date as the person turns it on or
-   * off or answers the permission prompt. Reading it never asks for
-   * permission.
+   * off or answers the permission prompt, and read again each time the app
+   * comes back to the front, since the person can allow it in Settings
+   * meanwhile. Reading it never asks for permission.
    */
   readonly state = this.#state.asReadonly();
+  /**
+   * Counts the states set from what the shell answered or sent, so a read
+   * that started before one of them can't put an older state back.
+   */
+  #stateVersion = 0;
+  /**
+   * Counts the reads started, so of two reads that overlap, such as the
+   * first one and one as the app comes back, only the newer one lands.
+   */
+  #reads = 0;
   readonly #connections = new Map<string, Connection>();
   readonly #connecting = new Map<string, Promise<BluetoothConnection>>();
   #scan?: Scan;
@@ -671,11 +685,45 @@ export class LynxBluetooth {
       .catch(() => {
         // Without a background thread there are no global events to hear.
       })
-      .then(() => callModule<{ state: string }>('getState', []))
-      .then(
-        ({ state }) => this.#state.set(toState(state)),
-        () => this.#state.set('unsupported'),
+      .then(() => this.#readState(true));
+    // The shells send `state` events only for the adapter turning on and
+    // off. A permission granted in Settings, which an app sends the person
+    // to with LynxLinking.openAppSettings(), sends nothing on Android, so the
+    // state is read again when the app comes back, as LynxGeolocation's is.
+    const appState = inject(LynxAppState);
+    let wasActive = untracked(appState.active);
+    effect(() => {
+      const active = appState.active();
+      if (active && !wasActive) untracked(() => void this.#readState());
+      wasActive = active;
+    });
+  }
+
+  /**
+   * Asks the shell where Bluetooth stands, without asking for anything.
+   * Only the `first` read can find there's no module: one that fails later,
+   * as the app comes back, leaves the state the app knows.
+   */
+  async #readState(first = false): Promise<void> {
+    const version = this.#stateVersion;
+    const read = ++this.#reads;
+    let state: BluetoothState;
+    try {
+      state = toState(
+        (await callModule<{ state: string }>('getState', [])).state,
       );
+    } catch {
+      if (!first) return;
+      state = 'unsupported';
+    }
+    if (read === this.#reads && version === this.#stateVersion) {
+      this.#setState(state);
+    }
+  }
+
+  #setState(state: BluetoothState): void {
+    this.#stateVersion++;
+    this.#state.set(state);
   }
 
   /**
@@ -693,7 +741,7 @@ export class LynxBluetooth {
       'requestPermission',
       [],
     );
-    this.#state.set(toState(state));
+    this.#setState(toState(state));
     return this.state();
   }
 
@@ -794,7 +842,7 @@ export class LynxBluetooth {
   #receive(event: NativeEvent): void {
     switch (event.type) {
       case 'state':
-        this.#state.set(toState(event.state));
+        this.#setState(toState(event.state));
         break;
       case 'device': {
         const scan = this.#running(event.scan);

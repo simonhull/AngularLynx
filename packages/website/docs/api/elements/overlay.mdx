@@ -40,9 +40,11 @@ export class Confirm {
 }
 ```
 
-Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements)).
+Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements/)).
 
-In the apps `ng build --platform` makes, an overlay covers the whole screen, under the status bar and the navigation bar or home indicator, as the page does: pad its content with `env(safe-area-inset-*)` (see [Safe area](/guide/safe-area)). In your own Android app that draws edge to edge, XElement's overlay still stops above the navigation bar unless it sets `android-adapt-edge-to-edge`, which only Android 15 and later read.
+In the apps `ng build --platform` makes, an overlay covers the whole screen, as the page does. That's under the status bar, and under the navigation bar or home indicator. Pad its content with `env(safe-area-inset-*)` (see [Safe area](/guide/safe-area)).
+
+In your own Android app that draws edge to edge, [XElement](/guide/glossary#xelement)'s overlay still stops above the navigation bar. Set `android-adapt-edge-to-edge` to change that. Only Android 15 and later read it.
 
 :::warning
 Needs [XElement](/guide/glossary#xelement) in custom native apps (see [Embedding](/guide/embedding/)).

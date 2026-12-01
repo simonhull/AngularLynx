@@ -145,7 +145,7 @@ iOS 15 to 25 has no Liquid Glass, so the glass draws one of UIKit's blur materia
 - **The Dolan components pick theirs:** `chrome` for the dock, navigation bar and toolbar, `thin` for glass buttons and button groups, and `regular` for menus, popovers and alert dialogs.
 - **It follows your app's theme** (see [Dark mode](#dark-mode)). Clear glass draws the material's dark form in either theme, as Apple's controls over photos and video did.
 - **Liquid Glass ignores it.** iOS 26 and later, Android and the web preview draw the same glass for every `material`.
-- **The materials come with the iOS app that [`ng build --platform ios`](/guide/building-for-production) builds.** Lynx's own `<blur-view>` doesn't have them, so in Lynx Explorer the glass draws Lynx's older blur instead: white, or dark in dark mode and for clear glass.
+- **The materials come with the iOS app that [`ng build --platform ios`](/guide/building-for-production) builds.** Lynx's own `<blur-view>` doesn't have them. So in [Lynx Explorer](/guide/glossary#lynx-explorer), the glass draws Lynx's older blur instead: white, or dark in dark mode and for clear glass.
 
 ### Groups
 
@@ -161,7 +161,8 @@ iOS 15 to 25 has no Liquid Glass, so the glass draws one of UIKit's blur materia
 - **Put the glass directly inside the group.** A wrapper that draws anything itself comes between them.
 - **Shapes merge on iOS 26 and in the web preview.** Android's glass doesn't merge.
 - **Moving or resizing a shape morphs the glass with it,** with a CSS transition for example.
-- **Glass that comes and goes materializes and dissolves.** A shape you add or remove (`@if`), or show and hide with `visibility`, fades in or out the way UIKit's glass does, and a change of tint or variant eases to the new one. That's on iOS 26, in the app [`ng build --platform ios`](/guide/building-for-production) builds: in Lynx Explorer, on Android and in the web preview the shape appears and disappears at once.
+- **Glass that comes and goes materializes and dissolves.** A shape you add or remove (`@if`), or show and hide with `visibility`, fades in or out the way UIKit's glass does. A change of tint or variant eases to the new one.
+- **That's on iOS 26,** in the app [`ng build --platform ios`](/guide/building-for-production) builds. In Lynx Explorer, on Android and in the web preview, the shape appears and disappears at once.
 
 ### Morphing
 
@@ -195,7 +196,7 @@ Give two shapes the same `glassId`, and when one replaces the other, the group m
 
 - **Swap them in one update:** remove or hide one shape and add or show the other, as `@if` and `@else` do.
 - **In a group,** the new shape grows out of the old one's frame and corners while the old one's glass flows into it, and the group merges the two as they move. The old content fades out and the new fades in.
-- **Across groups or windows,** such as a button in the page and a panel in an `<overlay>`, the new shape takes over where it is: it starts from the old one's corners, and the old content fades out over it. Place it where the old one was and grow it from there, as the [menus](/dolan/menu), [popovers](/dolan/popover) and [sheets](/dolan/sheet#from-the-button-that-presents-it) do with a glass button.
+- **Across groups or windows,** such as a button in the page and a panel in an `<overlay>`, the new shape takes over where it is. It starts from the old one's corners, and the old content fades out over it. Place it where the old one was and grow it from there, as the [menus](/dolan/menu), [popovers](/dolan/popover) and [sheets](/dolan/sheet#from-the-button-that-presents-it) do with a glass button.
 - **It's iOS 26, in the app `ng build --platform ios` builds.** Elsewhere one shape replaces the other at once, and under Reduce Motion the two cross-fade in place.
 
 ### Dark mode

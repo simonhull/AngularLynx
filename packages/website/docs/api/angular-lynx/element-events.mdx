@@ -53,16 +53,21 @@ type LynxEvent<Detail = unknown> = {
 };
 ```
 
-| Field                        | Description                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`                       | The event's name without its prefix, such as `'load'`.                                                                                                                                                                                                                                                                                    |
-| `timestamp`                  | When the event fired, in milliseconds. It's `timestamp`, not the DOM's `timeStamp`.                                                                                                                                                                                                                                                       |
-| `target`                     | The element the event started on.                                                                                                                                                                                                                                                                                                         |
-| `currentTarget`              | The element whose handler is running.                                                                                                                                                                                                                                                                                                     |
-| `detail`                     | The event's own data. `LynxEvent` with no `Detail` has `detail: unknown`: for events with none, such as `bindstartplay`.                                                                                                                                                                                                                  |
-| `stopPropagation()`          | Stops the event from propagating further, as on the web: no ancestor's handler runs after this one, though a `capture-` handler that ran before it has heard it. Not a pointer event on iOS and Android, whose listeners each get their own (see [Handling taps and events](/guide/elements/event-handling#stop-an-event-from-bubbling)). |
-| `stopImmediatePropagation()` | Stops the event as `stopPropagation()` does, and skips this element's handlers after this one too.                                                                                                                                                                                                                                        |
-| `preventDefault()`           | Does nothing on Lynx's events, which have no default action to prevent. A pointer event keeps its own: on iOS and Android it sets `defaultPrevented`, and in the web preview it's the browser's.                                                                                                                                          |
+| Field                        | Description                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `type`                       | The event's name without its prefix, such as `'load'`.                                             |
+| `timestamp`                  | When the event fired, in milliseconds. It's `timestamp`, not the DOM's `timeStamp`.                |
+| `target`                     | The element the event started on.                                                                  |
+| `currentTarget`              | The element whose handler is running.                                                              |
+| `detail`                     | The event's own data. `LynxEvent` with no `Detail` has `detail: unknown`, for events with none.    |
+| `stopPropagation()`          | Stops the event from propagating further, as on the web. See below.                                |
+| `stopImmediatePropagation()` | Stops the event as `stopPropagation()` does, and skips this element's handlers after this one too. |
+| `preventDefault()`           | Does nothing on Lynx's events, which have no default action to prevent. See below.                 |
+
+- **`detail` is `unknown`** for an event with no data, such as `bindstartplay`.
+- **`stopPropagation()`** works as on the web: no ancestor's handler runs after this one. A `capture-` handler that ran before it has already heard the event.
+- **A pointer event on iOS and Android doesn't stop.** Each of its listeners gets its own event, so one's `stopPropagation()` reaches none of the others. See [Handling taps and events](/guide/elements/event-handling#stop-an-event-from-bubbling).
+- **A pointer event keeps its own `preventDefault()`.** On iOS and Android it sets `defaultPrevented`. In the web preview it's the browser's.
 
 ### `LynxEventTarget`
 
@@ -74,7 +79,11 @@ type LynxEventTarget = {
 };
 ```
 
-Plain data, not the element: it has no methods. `id` is the element's `id` attribute, `uid` Lynx's internal number for it, and `dataset` its `data-*` attributes without the `data-` prefix. A `dataset` value is `unknown` because a property binding, such as `[data-item]="item"`, keeps its value's type.
+Plain data, not the element: it has no methods.
+
+- **`id`** is the element's `id` attribute.
+- **`uid`** is Lynx's internal number for the element.
+- **`dataset`** holds its `data-*` attributes, without the `data-` prefix. A value is `unknown` because a property binding, such as `[data-item]="item"`, keeps its value's type.
 
 ### `WithPrefixes`
 
@@ -85,7 +94,7 @@ type WithPrefixes<Events> = {
 };
 ```
 
-An element's events under every prefix Lynx binds them with, from their `bind` names. Use it with [`LynxTagElement`](/api/angular-lynx/elements#lynxtagelement) to type the events of a native element of your own.
+An element's events under every prefix Lynx binds them with, from their `bind` names. Use it with [`LynxTagElement`](/api/angular-lynx/elements/host-and-native#lynxtagelement) to type the events of a native element of your own.
 
 ## Events every element fires
 
@@ -99,13 +108,15 @@ An element's events under every prefix Lynx binds them with, from their `bind` n
 | `bindtransitionstart`, `bindtransitionend`, `bindtransitioncancel`                               | `TransitionEvent` from `@lynx-js/types` |
 | `bindaccessibilityaction`                                                                        | `LynxEvent<AccessibilityActionDetail>`  |
 
-`TouchEvent` has the same fields as `LynxEvent<{ x: number; y: number }>`, plus `touches` and `changedTouches`. Import it, and the other `@lynx-js/types` events, by name: without the import, TypeScript uses the DOM's `TouchEvent`. The detail types are on [`<view>`](/api/elements/view#events).
+- **`TouchEvent`** has the same fields as `LynxEvent<{ x: number; y: number }>`, plus `touches` and `changedTouches`.
+- **Import it, and the other `@lynx-js/types` events, by name.** Without the import, TypeScript uses the DOM's `TouchEvent`.
+- **The detail types' fields** are on [`<view>`](/api/elements/view#events).
 
 ### Pointer events
 
 `(pointerdown)`, `(pointermove)`, `(pointerup)`, `(pointercancel)`, `(pointerover)`, `(pointerout)`, `(pointerenter)`, `(pointerleave)`, `(gotpointercapture)` and `(lostpointercapture)` work on every element, without a `bind` prefix, as in a browser.
 
-Lynx sends only touches. So AngularLynx makes each touch into the pointer events a browser fires for one, in the same order. `$event` is a DOM `PointerEvent`:
+Lynx sends only touches, so AngularLynx turns each touch into the pointer events a browser fires for one, in the same order. `$event` is a DOM `PointerEvent`:
 
 - Each finger is a pointer (`pointerId`).
 - `pointerType` is `'touch'`.
@@ -117,14 +128,16 @@ Libraries written for the web listen for these, such as angular-three for taps o
 - **In the web preview**, they're the browser's own pointer events, including a mouse's.
 - **A `(click)` has a position.** On an element with pointer listeners, a `(click)` (Lynx's `bindtap`) has the `offsetX` and `offsetY` of where the pointer lifted.
 
-A finger keeps its `pointerId` until it lifts, at the element and at the [document](#document-window-and-body-listeners). With multi-touch off, the LynxView's default, there's one touch at a time, and its `pointerId` is `0`.
+A finger keeps its `pointerId` until it lifts, at the element and at the [document](#document-window-and-body-listeners). With multi-touch off, the [LynxView](/guide/glossary#lynxview)'s default, there's one touch at a time, and its `pointerId` is `0`.
 
 `(mouseover)`, `(mouseenter)`, `(mouseout)` and `(mouseleave)` come from the first finger too, as a phone's browser makes them from a tap:
 
 - `mouseover` and `mouseenter` when it touches the element, after `pointerenter`
 - `mouseout` and `mouseleave` when it lifts, after `pointerleave`
 
-Code written for a mouse's hover, such as Angular's [`@defer (on hover)`](/guide/defer#triggers), runs when a finger touches the element. Only the element hears them: `document:mouseover` never runs on iOS or Android. In the web preview, they're the browser's own.
+- **Hover code runs on a touch.** Code written for a mouse's hover, such as Angular's [`@defer (on hover)`](/guide/defer#triggers), runs when a finger touches the element.
+- **Only the element hears them.** `document:mouseover` never runs on iOS or Android.
+- **In the web preview**, they're the browser's own.
 
 ### `document:`, `window:` and `body:` listeners
 
@@ -145,21 +158,26 @@ export class Tilt {
 }
 ```
 
-An element's `ownerDocument` is a `document` that hears the screen's events, and `inject(DOCUMENT)` is the same object. Its `defaultView` is `window`. So `document.addEventListener()`, `window.addEventListener()` and RxJS's `fromEvent(document, 'click')` hear them too.
+An element's `ownerDocument` is a `document` that hears the screen's events. `inject(DOCUMENT)` is the same object, and its `defaultView` is `window`. So `document.addEventListener()`, `window.addEventListener()` and RxJS's `fromEvent(document, 'click')` hear them too.
 
-| Target                 | Events                                                                                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `document:`, `window:` | `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `pointerover` and `pointerout`, `touchstart`, `touchmove`, `touchend` and `touchcancel`, and `click`, for a touch anywhere on screen |
-| `window:`              | `resize`, when the LynxView changes size, as when the device rotates                                                                                                                             |
-| `body:`                | Those of the page element, which every element is in: the events that bubble up to it                                                                                                            |
+| Target                 | Events                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `document:`, `window:` | `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `pointerover` and `pointerout`, for a touch anywhere on screen |
+| `document:`, `window:` | `touchstart`, `touchmove`, `touchend`, `touchcancel` and `click`, for a touch anywhere on screen                           |
+| `window:`              | `resize`, when the LynxView changes size, as when the device rotates                                                       |
+| `body:`                | Those of the page element, which every element is in: the events that bubble up to it                                      |
 
 - **They run after the touched element's listeners and the body's**, as in a browser. A capturing listener, `{ capture: true }`, runs before them.
-- **A `stopPropagation()` hides an event from them**, as in a browser: an element's handler that calls it keeps a `click` or a touch event from their bubbling listeners, and a capturing listener that calls it keeps a `click` or a touch event from the elements. Not a pointer event on iOS and Android: the elements and the document each make their own from the touch, so one's `stopPropagation()` reaches none of the others. In the web preview, pointer events stop as in a browser.
-- **They hear a touch that a `(catchtap)` or another `catch` handler stopped,** unlike a browser's document after `stopPropagation()`, on the next timer, after every listener of that touch.
-- **A pointer event's `target` is the element touched**, the `nativeElement` of its `ElementRef`, and its `offsetX`/`offsetY` are relative to that element. A touch event and a `click` are Lynx's own event objects, as an element's listeners get them.
+- **A `stopPropagation()` hides an event from them**, as in a browser. It works both ways for a `click` or a touch event:
+  - An element's handler that calls it keeps the event from their bubbling listeners.
+  - A capturing listener that calls it keeps the event from the elements.
+- **Pointer events on iOS and Android don't stop.** The elements and the document each make their own from the touch, so one's `stopPropagation()` reaches none of the others. In the web preview, pointer events stop as in a browser.
+- **They hear a touch that a `(catchtap)` or another `catch` handler stopped,** unlike a browser's document after `stopPropagation()`. They hear it on the next timer, after every listener of that touch.
+- **A pointer event's `target` is the element touched,** the `nativeElement` of its `ElementRef`. Its `offsetX`/`offsetY` are relative to that element.
+- **A touch event and a `click` are Lynx's own event objects,** as an element's listeners get them.
 - **`window.innerWidth` and `window.innerHeight` are the LynxView's size** in CSS pixels. Until its first layout, they're the screen's, from `SystemInfo`.
 - **iOS and Android send no mouse events**, so `document:mousemove` never runs there: listen for `pointermove`.
-- **In the web preview**, they're the browser's own events inside the `<lynx-view>`, a mouse's included, and the size is the `<lynx-view>`'s. Key events are the page's.
+- **In the web preview**, they're the browser's own events inside the `<lynx-view>`, a mouse's included. The size is the `<lynx-view>`'s, and key events are the page's.
 
 ## Each element's own events
 
@@ -215,7 +233,10 @@ See [`<scroll-view>`](/api/elements/scroll-view#events).
 | `bindlayoutcomplete`                                   | `LynxEvent<ListLayoutCompleteDetail>`    |
 | `bindsnap`                                             | `LynxEvent<ListSnapDetail>`              |
 
-`ListScrollDetail` adds `<list>`'s fields to `ScrollDetail`. `ListAttachedCell` and `ListItemInfo` are the types of its item arrays. See [`<list>`](/api/elements/list#events).
+- **`ListScrollDetail`** adds `<list>`'s fields to `ScrollDetail`.
+- **`ListAttachedCell` and `ListItemInfo`** are the types of its item arrays.
+
+See [`<list>`](/api/elements/list#events).
 
 ### Other elements
 
@@ -247,5 +268,5 @@ See [`<scroll-view>`](/api/elements/scroll-view#events).
 ## Related
 
 - [Handling taps and events](/guide/elements/event-handling)
-- [Elements](/api/angular-lynx/elements): `LYNX_ELEMENTS`
+- [Elements](/api/angular-lynx/elements/): `LYNX_ELEMENTS`
 - [Testing event reference](/api/testing-library/event-reference): firing these events in tests

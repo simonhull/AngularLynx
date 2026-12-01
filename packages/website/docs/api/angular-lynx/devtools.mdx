@@ -75,7 +75,7 @@ class LynxPerformance {}
 
 Adds your own named traces and marks to the performance recording that [Lynx DevTool](/guide/glossary#lynx-devtool) (the desktop debugger app) captures. Unlike the counters, it works in every build, not only development builds, so you can trace the build you ship. Every method does nothing when Lynx's tracing API isn't available.
 
-In the web preview, the traces go to the browser's performance timeline instead: each trace becomes a User Timing measure, and each mark a User Timing mark, with the options in its `detail`. Chrome DevTools shows them in the Performance panel's **Timings** track.
+In the web preview, the traces go to the browser's performance timeline instead. Each trace becomes a User Timing measure, and each mark a User Timing mark, with the options in its `detail`. Chrome DevTools shows them in the Performance panel's **Timings** track.
 
 ### `LynxPerformance.isRecording()`
 

@@ -54,7 +54,11 @@ export class ExportButton {
 
 `share()` resolves `true` once the person has shared, and `false` when they close the sheet without sharing.
 
-Each file is a `{ blob, name }` pair rather than a `File`: Lynx has no `File` class. The name is what the person sees, in AirDrop or Files, and the extension tells the other app the file's type when the `Blob` has none. A photo from [`LynxImagePicker`](/guide/image-picker) is already this shape, so you can share it as it is: `share({ files: [picked] })`.
+Each file is a `{ blob, name }` pair rather than a `File`: Lynx has no `File` class.
+
+- **The name** is what the person sees, in AirDrop or Files.
+- **The extension** tells the other app the file's type when the `Blob` has none.
+- **A photo from [`LynxImagePicker`](/guide/image-picker)** is already this shape, so you can share it as it is: `share({ files: [picked] })`.
 
 ## Share a link or text
 
@@ -70,7 +74,9 @@ The URL must be absolute, with its scheme: there's no page for a relative one to
 
 ## Save to Photos
 
-On iOS, the share sheet has **Save Image** for a JPEG, PNG or other image, which adds it to the photo library. The first time, iOS asks the person whether to allow it, with your app's reason: "Saves the images you choose to your photo library." Give your own with `savePhotos` in angular.json's `permissions`:
+On iOS, the share sheet has **Save Image** for a JPEG, PNG or other image, which adds it to the photo library.
+
+The first time, iOS asks the person whether to allow it, with your app's reason. The default is "Saves the images you choose to your photo library." Give your own with `savePhotos` in angular.json's `permissions`:
 
 ```json title="angular.json"
 "options": {
@@ -82,7 +88,7 @@ On iOS, the share sheet has **Save Image** for a JPEG, PNG or other image, which
 
 Android's share sheet has no Save Image: there, people save a file with an app such as Files or Google Photos.
 
-To save to the photo library in one tap, without the sheet, use [`LynxPhotoLibrary`](/api/angular-lynx/photo-library).
+To save to the photo library in one tap, without the sheet, use [`LynxPhotoLibrary`](/api/angular-lynx/media/photo-library).
 
 ## Export a canvas
 
@@ -91,20 +97,25 @@ To save to the photo library in one tap, without the sheet, use [`LynxPhotoLibra
 ## What people see
 
 - **On iOS,** the system share sheet (`UIActivityViewController`), with AirDrop, Messages, Mail, Save Image, Save to Files and the other apps that take the files. `share()` resolves `true` once the person finishes, such as when the photo is saved or the message sent.
-- **On Android,** the system share sheet. Android doesn't tell an app whether the person finished sharing in the app they picked, so `share()` resolves `true` as soon as they pick an app, and `false` when they close the sheet without picking one. The sheet's own buttons, such as Copy, count as closing it: `false`.
+- **On Android,** the system share sheet. Android doesn't tell an app whether the person finished sharing in the app they picked. So `share()` resolves `true` as soon as they pick an app, and `false` when they close the sheet without picking one. The sheet's own buttons, such as Copy, count as closing it: `false`.
 - **In the [web preview](/guide/glossary#web-preview),** the browser's share sheet, from `navigator.share()`. A browser that can't share files, such as Firefox on a computer, downloads them instead, and `share()` resolves `true`. Browsers share only in answer to a tap, so call `share()` from a tap handler, with the files ready.
 
 ## When it doesn't share
 
-Closing the share sheet isn't an error: `share()` resolves `false`. It rejects with a `TypeError` when there's nothing to share, a file has no name or the URL isn't absolute, and with a `ShareError`, whose `code` says why, when the sheet can't open:
+Closing the share sheet isn't an error: `share()` resolves `false`. It rejects in two cases:
 
-| `code`        | When                                                                                                                                                     |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unavailable` | The host has no share sheet: only the apps `--platform` builds (`ng build` or `ng serve`) and the web preview do. Or a browser can't share text or links |
-| `failed`      | The sheet couldn't open, one was already open, a file couldn't be written, or the browser refused, such as when it wasn't a tap                          |
+- **With a `TypeError`** when there's nothing to share, a file has no name or the URL isn't absolute.
+- **With a `ShareError`** when the sheet can't open. Its `code` says why:
+
+| `code`        | When                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `unavailable` | The host has no share sheet, or a browser can't share text or links                                                             |
+| `failed`      | The sheet couldn't open, one was already open, a file couldn't be written, or the browser refused, such as when it wasn't a tap |
+
+Only the apps `--platform` builds (`ng build` or `ng serve`) and the web preview have a share sheet.
 
 :::info Lynx Explorer
-Lynx Explorer has no share sheet, so there `share()` rejects with `unavailable`. Try it on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps#develop-in-the-real-app-with-ng-serve), or in the web preview. To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#open-the-share-sheet).
+Lynx Explorer has no share sheet, so there `share()` rejects with `unavailable`. Try it on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps/devices), or in the web preview. To use it in your own native app, see [Embed in a Native App](/guide/embedding/app-features#open-the-share-sheet).
 :::
 
 ## Test it
@@ -145,7 +156,7 @@ Return `false` from the stand-in to test what happens when the person closes the
 
 ## Related
 
-- [`LynxShare` reference](/api/angular-lynx/share)
+- [`LynxShare` reference](/api/angular-lynx/sharing/share)
 - [`<canvas>`](/api/elements/canvas)
 - [Pick a Photo](/guide/image-picker)
-- [Run on iOS and Android](/guide/native-apps)
+- [Run on iOS and Android](/guide/native-apps/)

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -27,9 +28,10 @@ import com.lynx.react.bridge.ReadableMap
  * Lynx has no window.open or `<a href>`, so a link can't leave the app on its
  * own. `openURL` sends an ACTION_VIEW intent, which the browser, the mail app
  * or the app that claims the URL opens, and `openInApp` shows the page in a
- * Custom Tab over the app. Each method calls back once: with `{}` when it's
- * done, `{ value }` for `canOpenURL`, or `{ error: "failed", message }`, as
- * the iOS module does.
+ * Custom Tab over the app. `openAppSettings` opens the app's App info page in
+ * Settings, where the person can allow a permission they refused. Each method
+ * calls back once: with `{}` when it's done, `{ value }` for `canOpenURL`, or
+ * `{ error: "failed", message }`, as the iOS module does.
  *
  * It also hands over the links that open the app: those with one of
  * angular.json's `deepLinkSchemes`, and App Links, https links to its
@@ -134,6 +136,28 @@ class LinkingModule(context: Context, param: Any?) : LynxModule(context, param) 
             } catch (_: ActivityNotFoundException) {
                 closed(watcher)
                 callback.invoke(failed("No browser on this device can open $url."))
+            }
+        }
+    }
+
+    /**
+     * Opens the app's App info page in Settings, whose Permissions entry
+     * lists what it may use, and calls back once it's started. The app reads
+     * its permissions again as it comes back to the front.
+     */
+    @LynxMethod
+    fun openAppSettings(callback: Callback) {
+        main.post {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", activity.packageName, null),
+            )
+            try {
+                activity.startActivity(intent)
+                callback.invoke(JavaOnlyMap())
+            } catch (_: ActivityNotFoundException) {
+                // Some locked-down devices, such as kiosks, have no Settings.
+                callback.invoke(failed("This device has no Settings page for the app."))
             }
         }
     }

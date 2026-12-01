@@ -157,7 +157,7 @@ Sets up `@angular/localize` with the device's language. See [Internationalizatio
 ng generate @blotch/angular-lynx:eject --platform ios
 ```
 
-Copies the **native projects** (the source folders of the iOS and Android apps) that `ng build --platform` generates into your repo. Eject only when you need a native change that the [build options](/api/build/#native-app-options) don't cover. See [Run on iOS and Android](/guide/native-apps).
+Copies the **native projects** (the source folders of the iOS and Android apps) that `ng build --platform` generates into your repo. Eject only when you need a native change that the [build options](/api/build/#native-app-options) don't cover. See [Run on iOS and Android](/guide/native-apps/) and [Eject the native projects](/guide/native-apps/eject).
 
 **What it changes:**
 
@@ -181,7 +181,11 @@ Updates `@blotch/angular-lynx`, `@blotch/angular-lynx-build`, `@blotch/angular-l
 
 It also updates your app for changes that need one:
 
-- **22.2.3**: adds `.html` to the Tailwind `content` glob that older versions of `ng add` and `add-tailwind` wrote (`./src/**/*.ts` becomes `./src/**/*.{html,ts}`), so classes in `.html` templates get CSS. It also renames `accessibility-trait`, which Lynx ignores, to `accessibility-traits` in your templates, adds the `extract-i18n` target that `ng add` and `add-i18n` now write, so `ng extract-i18n` works, and adds `.dev-logs` to your `.gitignore`.
+- **22.2.3**:
+  - adds `.html` to the Tailwind `content` glob that older versions of `ng add` and `add-tailwind` wrote (`./src/**/*.ts` becomes `./src/**/*.{html,ts}`), so classes in `.html` templates get CSS
+  - renames `accessibility-trait`, which Lynx ignores, to `accessibility-traits` in your templates
+  - adds the `extract-i18n` target that `ng add` and `add-i18n` now write, so `ng extract-i18n` works
+  - adds `.dev-logs` to your `.gitignore`
 
 - **22.3.2**: imports `@blotch/angular-lynx/tailwind.css` after Tailwind 4's imports in your stylesheet, so the [Lynx utilities and variants](/guide/tailwindcss#lynx-utilities-and-variants), such as `linear` and `ui-open:`, get CSS. A Tailwind 3 app is left alone: its preset has them.
 

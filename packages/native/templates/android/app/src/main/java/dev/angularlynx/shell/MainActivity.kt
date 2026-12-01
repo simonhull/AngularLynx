@@ -595,6 +595,12 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
             // /angular-lynx:canvas
             // Bundled files for the main thread's fetch and Image (AssetsModule.kt).
             registerModule(AssetsModule.NAME, AssetsModule::class.java, null)
+            // angular-lynx:secure-random
+            // The secure random bytes behind the main thread's
+            // crypto.getRandomValues() (CryptoModule.kt), which an app whose
+            // code never calls it is built without.
+            registerModule(CryptoModule.NAME, CryptoModule::class.java, null)
+            // /angular-lynx:secure-random
             setEnableMTSModule(true)
             // Lynx's core has no <input>, <overlay>, <svg>, <blur-view> etc.;
             // these come from XElement (see app/build.gradle.kts). Lynx

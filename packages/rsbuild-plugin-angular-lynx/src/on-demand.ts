@@ -71,6 +71,12 @@ export const WEBGL2 = /\bwebgl2\b/;
  *   context's classes, which code checks a context against, patches, or
  *   builds a `Path2D` from, maybe before it asks for a context. No module of
  *   Angular's or rxjs's names any of them.
+ * - `structuredClone` and `EventTarget` each by name (web-globals/enable.ts).
+ *   Of Angular's modules, only TestBed's, which no app bundles, names one
+ *   (`new EventTarget()`).
+ * - `crypto.getRandomValues()` by name (web-globals/enable-random-values.ts),
+ *   as `nanoid`, `uuid` and OAuth sign-in helpers call it. No module of Angular's
+ *   names it.
  *
  * `names` count as an identifier or as a string of only the name, `strings`
  * only as a string, and `createElement` only as the tag a module passes to
@@ -138,6 +144,9 @@ const GLOBALS: readonly {
   { enable: 'ɵenableTextDecoder', names: ['TextDecoder'] },
   { enable: 'ɵenableReadableStream', names: ['ReadableStream'] },
   { enable: 'ɵenableBlob', names: ['Blob', 'toBlob', 'convertToBlob'] },
+  { enable: 'ɵenableStructuredClone', names: ['structuredClone'] },
+  { enable: 'ɵenableEventTarget', names: ['EventTarget'] },
+  { enable: 'ɵenableGetRandomValues', names: ['getRandomValues'] },
 ];
 
 /**

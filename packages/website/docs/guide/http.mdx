@@ -84,26 +84,33 @@ Angular's [HTTP guide](https://angular.dev/guide/http) covers the rest: headers,
 Lynx can make network requests only from the [background thread](/guide/concepts/threads), and your app runs on the main thread. So AngularLynx gives the main thread its own `fetch` and `XMLHttpRequest`. They pass each request to the background thread, which sends it, and bring the response back.
 
 - **Both of Angular's backends work.** `provideHttpClient()` uses `fetch`, and `provideHttpClient(withXhr())` uses `XMLHttpRequest`.
-- **`HttpClient`'s requests take a shorter way.** With the default backend, AngularLynx hands a request to the background thread itself, after your interceptors, rather than through the main thread's `fetch`, and builds the response as Angular would. That leaves out the main thread's `Request`, `Response` and body stream, which cost it about three quarters of a millisecond per request. A request with progress events, a `blob` or `ArrayBuffer` response, or a body that isn't text still goes through `fetch`, and so does every request once your app replaces `fetch` with its own.
+- **`HttpClient`'s requests take a shorter way.** With the default backend, AngularLynx hands a request to the background thread itself, after your interceptors. It skips the main thread's `fetch` and builds the response as Angular would. That leaves out the main thread's `Request`, `Response` and body stream, which cost it about three quarters of a millisecond per request. These still go through `fetch`:
+  - a request with progress events
+  - a `blob` or `ArrayBuffer` response
+  - a body that isn't text
+  - every request, once your app replaces `fetch` with its own
 - **Libraries that call `fetch` or `XMLHttpRequest` work too**, such as axios or a GraphQL client.
 - **In the [web preview](/guide/glossary#web-preview)**, requests use the browser's own `fetch`.
-- **They're in your app's bundle only when it uses them.** The build adds `fetch` where a file of your app or its libraries names it (or `Headers`, `Request`, `Response`) or provides `HttpClient` (`provideHttpClient()`, `HttpClientModule`), and `XMLHttpRequest` where one names it or `withXhr()`. Code that looks either up by a name it builds at runtime finds it missing, unless another file names it: call `ɵenableFetch()` or `ɵenableXMLHttpRequest()` from `@blotch/angular-lynx` first.
+- **They're in your app's bundle only when it uses them.** The build looks at the files of your app and its libraries:
+  - It adds `fetch` where a file names it (or `Headers`, `Request`, `Response`), or provides `HttpClient` (`provideHttpClient()`, `HttpClientModule`).
+  - It adds `XMLHttpRequest` where a file names it or `withXhr()`.
+  - Code that looks either up by a name it builds at runtime finds it missing, unless another file names it. In that case, call `ɵenableFetch()` or `ɵenableXMLHttpRequest()` from `@blotch/angular-lynx` first.
 
 ## What's different on a device
 
 - **Use absolute URLs.** A Lynx app has no page URL, so there's nothing to resolve `/api/posts` against, and the request fails. Put your server's address in a constant, or add it in an interceptor.
 - **Use HTTPS.** The apps `ng build --platform` makes block plain `http://` URLs, except to the device itself (`localhost` and `127.0.0.1`). [Lynx Explorer](/guide/glossary#lynx-explorer) allows them for development, and so does the Android development build `ng serve --platform android` makes, but the app you ship doesn't.
 - **There's no CORS.** A device isn't a browser, so a server doesn't need `Access-Control-Allow-Origin` headers. The web preview is a browser, so it still applies there.
-- **Send strings, JSON, `URLSearchParams`, `ArrayBuffer`s, typed arrays or `Blob`s.** A `Blob` is sent with its type as the `Content-Type`, unless you set one, so a photo from [`LynxImagePicker`](/guide/image-picker) uploads as it is. Lynx has no `FormData`, so send the file itself rather than a form. `responseType: 'blob'` works too.
+- **Send strings, JSON, `URLSearchParams`, `ArrayBuffer`s, typed arrays or `Blob`s.** A `Blob` is sent with its type as the `Content-Type`, unless you set one. So a photo from [`LynxImagePicker`](/guide/image-picker) uploads as it is. Lynx has no `FormData`, so send the file itself rather than a form. `responseType: 'blob'` works too.
 - **Calling Lynx's own `fetch` in a [`backgroundFn`](/api/main-thread/background-fn)? Spell `Content-Type` exactly.** Up to Lynx 4.2, header names there are case-sensitive: a request that sets `content-type` gets a second, `text/plain` one, and the server may read either. `response.headers.get()` is case-sensitive too, and a response's header names come lowercase on Android but capitalized on iOS. The `fetch` and `HttpClient` your components use take care of this.
 - **Responses arrive whole.** `response.body` is a `ReadableStream`, but it gives you the whole body in one chunk once the response has ended. So a response that stays open, such as server-sent events, never arrives. Firebase Firestore detects this and switches to long polling by itself.
 - **Progress arrives once.** With `reportProgress`, the download (and, with `withXhr()`, the upload) reports its progress once, when it's complete.
 - **A request that never reaches the server fails with status 0**, as on the web. The error says why, for example "Could not connect to the server."
-- **Lynx has no `navigator.onLine`.** Read [`LynxNetwork.online()`](/api/angular-lynx/network) to tell the person they're offline, and to load again once they're back.
+- **Lynx has no `navigator.onLine`.** Read [`LynxNetwork.online()`](/api/angular-lynx/device/network) to tell the person they're offline, and to load again once they're back.
 - **Don't rely on `statusText`.** On iOS, Lynx reports `OK` for every status. Check `status` instead.
 - **Cookies belong to the host app.** `withCredentials` has no effect: the [host app](/guide/glossary#host-app)'s networking decides which cookies are sent.
 
-The host app has to provide Lynx's HTTP service. Lynx Explorer and the apps [`ng build --platform`](/guide/native-apps) makes have it. If you [embed](/guide/embedding/) your app in a native app of your own, register it there, as Lynx's [integration guide](https://lynxjs.org/guide/start/integrate-with-existing-apps) shows.
+The host app has to provide Lynx's HTTP service. Lynx Explorer and the apps [`ng build --platform`](/guide/native-apps/) makes have it. If you [embed](/guide/embedding/) your app in a native app of your own, register it there, as Lynx's [integration guide](https://lynxjs.org/guide/start/integrate-with-existing-apps) shows.
 
 ## Test it
 

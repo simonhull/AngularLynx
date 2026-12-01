@@ -46,6 +46,57 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const aborted: boolean = signal.aborted;
   const reason: unknown = signal.reason;
 
+  class Store extends EventTarget {
+    readonly items: string[] = [];
+    add(item: string): boolean {
+      this.items.push(item);
+      return this.dispatchEvent(
+        new CustomEvent<string>('added', { detail: item, cancelable: true }),
+      );
+    }
+  }
+  const store = new Store();
+  const onAdded: EventListener = (event) => {
+    if (event.cancelable && !event.defaultPrevented) event.preventDefault();
+    events.push(event.type, String(event.timeStamp), String(event.eventPhase));
+  };
+  const listener: EventListenerObject = {
+    handleEvent: (event) => {
+      if (event instanceof CustomEvent) events.push(String(event.detail));
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    },
+  };
+  store.addEventListener('added', onAdded, { once: true, passive: false });
+  store.addEventListener('added', listener, { signal: controller.signal });
+  store.addEventListener('added', null, true);
+  const added: boolean = store.add('milk');
+  store.removeEventListener('added', onAdded, { capture: false });
+  store.removeEventListener('added', listener, false);
+  const plain = new EventTarget();
+  const event = new Event('ping', { bubbles: false, composed: false });
+  const dispatched: boolean = plain.dispatchEvent(event);
+  const eventParts = [
+    event.bubbles,
+    event.composed,
+    event.isTrusted,
+    event.target === plain,
+    event.currentTarget,
+    Event.NONE,
+    Event.CAPTURING_PHASE,
+    Event.AT_TARGET,
+    Event.BUBBLING_PHASE,
+  ];
+
+  const buffer = new ArrayBuffer(8);
+  const cloned: { at: Date; bytes: Uint8Array; tags: Set<string> } =
+    structuredClone({
+      at: new Date(),
+      bytes: new Uint8Array(buffer),
+      tags: new Set(['a']),
+    });
+  const moved: ArrayBuffer = structuredClone(buffer, { transfer: [buffer] });
+
   const url = new URL('/todos?q=1#top', 'https://example.com');
   url.hash = '';
   url.pathname = '/items';
@@ -80,6 +131,8 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const one: string | null = params.get('a');
   const entries = [...params, ...params.entries()];
   const keys = [...params.keys(), ...params.values()];
+  // An iterator that has finished has no value.
+  const firstKey: string | undefined = params.keys().next().value;
 
   const encoded: string = btoa('hi');
   const decoded: string = atob(encoded);
@@ -87,7 +140,9 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const code: number = exception.code;
 
   const encoder = new TextEncoder();
-  const bytes: Uint8Array = encoder.encode('hi');
+  // A Blob part or a request body is a view of an ArrayBuffer in the DOM's
+  // types, not of any buffer, which a bare Uint8Array may be.
+  const bytes: Uint8Array<ArrayBuffer> = encoder.encode('hi');
   const progress = encoder.encodeInto('hi', new Uint8Array(4));
   const text: string = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   // The DOM types each encoding as a string, so code may too.
@@ -95,10 +150,13 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   encoding = new TextDecoder().encoding.toUpperCase();
   parts.push(encoding);
   const id: string = crypto.randomUUID();
+  const random: Uint8Array = crypto.getRandomValues(new Uint8Array(16));
+  const words: BigUint64Array = crypto.getRandomValues(new BigUint64Array(2));
 
   const blob = new Blob(['a', bytes, new ArrayBuffer(1)], {
     type: 'text/plain',
   });
+  new Request(url, { method: 'PUT', body: bytes });
   const objectUrl: string = URL.createObjectURL(blob);
   URL.revokeObjectURL(objectUrl);
   const blobText: string = await blob.slice(0, 1, 'text/plain').text();
@@ -113,6 +171,7 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   });
   const [left, right] = stream.tee();
   const reader = left.getReader();
+  const closed: Promise<void> = reader.closed;
   const chunk = await reader.read();
   // The DOM lets a finished read carry a value, typed as the chunk's.
   let rest = chunk.done ? chunk.value : undefined;
@@ -120,6 +179,12 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   parts.push(String(rest.length));
   reader.releaseLock();
   for await (const piece of right) parts.push(String(piece.length));
+  // A finished stream's iterator has no value.
+  const closedStream = new ReadableStream<string>({
+    start: (closing) => closing.close(),
+  });
+  const nextPiece: string | undefined = (await closedStream.values().next())
+    .value;
 
   const headers = new Headers({ Accept: 'application/json' });
   new Headers([['Accept', 'text/plain']]);
@@ -184,6 +249,11 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
     aborted,
     reason,
     events,
+    added,
+    dispatched,
+    eventParts,
+    cloned,
+    moved,
     parts,
     canParse,
     parsed,
@@ -193,11 +263,16 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
     one,
     entries,
     keys,
+    firstKey,
+    closed,
+    nextPiece,
     decoded,
     code,
     progress,
     text,
     id,
+    random,
+    words,
     blobText,
     chunk,
     cookies,

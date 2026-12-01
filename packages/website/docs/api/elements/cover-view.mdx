@@ -32,11 +32,14 @@ import { LYNX_ELEMENTS } from '@blotch/angular-lynx';
 export class Browser {}
 ```
 
-Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements)).
+Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements/)).
 
 :::note
-iOS, Android and the web have no `<cover-view>`, so AngularLynx creates a [`<view>`](/api/elements/view) in its place there. Its content and layout stay the same, but it draws below a `<webview>` or `<video>` rather than above it. A CSS rule that selects the element by its tag name (`cover-view { … }`) doesn't apply there: style it with a class instead.
-:::
+iOS, Android and the web have no `<cover-view>`, so AngularLynx creates a [`<view>`](/api/elements/view) in its place there.
+
+- **Its content and layout stay the same,** but it draws below a `<webview>` or `<video>` rather than above it.
+- **A CSS rule that selects the element by its tag name** (`cover-view { … }`) doesn't apply there. Style it with a class instead.
+  :::
 
 ## Attributes
 

@@ -279,6 +279,11 @@ export const iosGenerator: PlatformGenerator = {
     if (!app.motion) {
       removeTemplateFiles(dir, [IOS_MOTION_SOURCE]);
     }
+    // An app whose code never calls crypto.getRandomValues() ships no
+    // module for it (see NativeFeatures). Registered by name, as above.
+    if (!features.secureRandom) {
+      removeTemplateFiles(dir, [IOS_CRYPTO_SOURCE]);
+    }
     if (features.webgl) return;
     if (features.canvas) {
       // A 2D canvas keeps the module and the canvas's view, without the
@@ -346,6 +351,12 @@ export const IOS_WIFI_SOURCE = 'App/WifiModule.swift';
 
 /** The module behind `LynxMotion`, which only `motion` keeps. */
 export const IOS_MOTION_SOURCE = 'App/MotionModule.swift';
+
+/**
+ * The module behind `crypto.getRandomValues()`, which only an app that calls
+ * it keeps (NativeFeatures' `secureRandom`).
+ */
+export const IOS_CRYPTO_SOURCE = 'App/CryptoModule.swift';
 
 /**
  * The module behind `LynxGeolocation`, which only `permissions.location`

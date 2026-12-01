@@ -20,8 +20,11 @@ export class TodoStore {
     return url.href;
   });
 
-  readonly remaining = computed(
-    () => this.todos.value()?.filter((todo) => !todo.done).length ?? 0,
+  // A failed request leaves no value: reading value() then throws.
+  readonly remaining = computed(() =>
+    this.todos.hasValue()
+      ? this.todos.value().filter((todo) => !todo.done).length
+      : 0,
   );
 
   search(query: string): void {
@@ -58,9 +61,10 @@ export class TodoStore {
   }
 
   latest(): Todo | undefined {
+    if (!this.todos.hasValue()) return undefined;
     return this.todos
       .value()
-      ?.toSorted((a, b) => a.title.localeCompare(b.title))
+      .toSorted((a, b) => a.title.localeCompare(b.title))
       .at(-1);
   }
 }

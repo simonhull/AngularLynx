@@ -1,6 +1,7 @@
 import type { BackgroundTreeShaking } from '../background-tree-shaking.js';
 import type { ElementChecks } from '../element-checks.js';
 import type { IntlApi } from '../intl/apis.js';
+import type { IntlChecks } from '../intl/checks.js';
 
 /** The frame rates Lynx's `preferredFps` page config takes. */
 export type PreferredFps = 'high' | 'auto' | 'low';
@@ -103,6 +104,16 @@ export type PluginAngularLynxOptions = {
    * The FormatJS packages they use must be installed.
    */
   intl?: IntlApi[] | undefined;
+  /**
+   * How the build reports code that needs an `Intl` API Lynx lacks and
+   * `intl` doesn't add, such as `new Intl.PluralRules()` (which throws on
+   * the device) or `date.toLocaleDateString('de-DE')` (whose locale Lynx
+   * ignores): `'warning'`, the default, prints the API, the files and the
+   * fix and the build passes; `'error'` fails the build; `'off'` leaves
+   * them out. The same as the `intlChecks` build option in angular.json,
+   * which this replaces when set.
+   */
+  intlChecks?: IntlChecks | undefined;
   /**
    * Build multiple angular.json projects as separate Lynx pages.
    * Each project's `browser` field becomes a named entry producing its own .lynx.bundle.
@@ -277,6 +288,10 @@ export const normalizeOptions = (
     enableSSR: false,
     //@ts-expect-error
     intl: undefined,
+    // Undefined so angular.json's `intlChecks` build option decides (see
+    // intl/checks.ts); 'warning' unless one of them says otherwise.
+    //@ts-expect-error
+    intlChecks: undefined,
     //@ts-expect-error
     pages: undefined,
     // Lynx's default, 'auto', leaves an iPhone's animations at 60 fps while

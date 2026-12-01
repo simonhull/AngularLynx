@@ -38,6 +38,7 @@ type Entry = {
   readonly callback: EventListenerLike;
   readonly capture: boolean;
   readonly once: boolean;
+  readonly passive: boolean;
   /** Stops listening to the entry's abort signal. */
   unlinkSignal: (() => void) | null;
 };
@@ -113,11 +114,18 @@ const withProperties = (
 export class GlobalEventTarget {
   readonly #entries = new Map<string, Entry[]>();
   readonly #owner: object;
+  /**
+   * Whether a passive listener's `preventDefault()` is ignored, as the DOM
+   * ignores it. Only LynxEventTarget asks for it: the `document` and
+   * `window` stand-ins keep the behavior their listeners have always had.
+   */
+  readonly #honorsPassive: boolean;
   /** Called when a type gets its first listener, and after its last goes. */
   #onTypesChange: () => void = () => {};
 
-  constructor(owner?: object) {
+  constructor(owner?: object, options: { honorsPassive?: boolean } = {}) {
     this.#owner = owner ?? this;
+    this.#honorsPassive = !!options.honorsPassive;
   }
 
   /**
@@ -146,6 +154,7 @@ export class GlobalEventTarget {
       callback,
       capture,
       once: typeof options === 'object' && !!options.once,
+      passive: typeof options === 'object' && !!options.passive,
       unlinkSignal: null,
     };
     if (signal) {
@@ -234,10 +243,13 @@ export class GlobalEventTarget {
       if (!this.#entries.get(type)?.includes(entry)) continue;
       if (entry.once) this.#remove(type, entry);
       try {
-        if (typeof entry.callback === 'function') {
-          entry.callback.call(this.#owner, event);
+        if (this.#honorsPassive && entry.passive) {
+          // A passive listener can't cancel the event.
+          withProperties(event, { preventDefault: () => {} }, () =>
+            this.#call(entry, event),
+          );
         } else {
-          entry.callback.handleEvent(event);
+          this.#call(entry, event);
         }
       } catch (error) {
         // A browser reports a listener's error and runs the next one. The
@@ -248,6 +260,14 @@ export class GlobalEventTarget {
         });
       }
       if (state.stoppedImmediately) break;
+    }
+  }
+
+  #call(entry: Entry, event: any): void {
+    if (typeof entry.callback === 'function') {
+      entry.callback.call(this.#owner, event);
+    } else {
+      entry.callback.handleEvent(event);
     }
   }
 

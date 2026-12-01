@@ -1,6 +1,9 @@
 # Dark mode
 
-Your app follows the phone's light or dark appearance with no code. While the phone is dark, AngularLynx gives the **`page`** element a `dark` class, and your stylesheet's dark values go under it, or in a `prefers-color-scheme` query as on the web. **`LynxTheme`** gives you the appearance as signals, and lets the user choose their own.
+Your app follows the phone's light or dark appearance with no code. While the phone is dark, AngularLynx gives the **`page`** element a `dark` class.
+
+- **Your stylesheet's dark values** go under that class, or in a `prefers-color-scheme` query as on the web.
+- **`LynxTheme`** gives you the appearance as signals, and lets the user choose their own.
 
 ## Switch colors with CSS variables
 
@@ -86,7 +89,10 @@ Tailwind's `dark:` variant writes the same query, so `dark:` classes work too:
 - **It works in global and component styles alike**, and with Tailwind 3 and 4. See [Tailwind CSS](/guide/tailwindcss#dark-mode).
 - **`(prefers-color-scheme: light)` becomes `page:not(.dark)`.**
 - **It follows the app's appearance, not only the phone's:** `setColorScheme('light')` keeps `dark:` classes off on a dark phone.
-- **A query with another condition is Lynx's to evaluate.** One such as `(prefers-color-scheme: dark) and (min-width: 640px)` is left as it is, and Lynx answers its color scheme from the one the host app gives it. The apps `ng build --platform` makes build the view with the phone's scheme, and send the app's appearance, the phone's or the one `setColorScheme()` chose, on every switch. A choice made at startup, such as `provideColorScheme('light')` on a dark phone, reaches Lynx once the bundle runs, so such a query can briefly answer with the phone's scheme first. Another host app answers it with the scheme it builds the view with (light if it sets none), and with later changes only if it calls Lynx's `updateColorScheme`.
+- **A query with another condition is Lynx's to evaluate.** One such as `(prefers-color-scheme: dark) and (min-width: 640px)` is left as it is. Lynx answers its color scheme from the one the host app gives it.
+  - **The apps `ng build --platform` makes** build the view with the phone's scheme. On every switch, they send the app's appearance: the phone's, or the one `setColorScheme()` chose.
+  - **A choice made at startup**, such as `provideColorScheme('light')` on a dark phone, reaches Lynx once the bundle runs. So such a query can briefly answer with the phone's scheme first.
+  - **Another host app** answers it with the scheme it builds the view with (light if it sets none). It follows later changes only if it calls Lynx's `updateColorScheme`.
 
 ## Where the appearance comes from
 
@@ -199,12 +205,12 @@ Use them for things CSS can't reach, such as picking an image or a chart palette
 
 ## Limitations
 
-- **In your own host app, a `prefers-color-scheme` query with any other condition follows the scheme the host builds the view with**, light if it sets none, and changes only when the host calls Lynx's `updateColorScheme`. See [above](#use-prefers-color-scheme-and-tailwinds-dark).
+- **In your own host app, a `prefers-color-scheme` query with another condition follows the host's scheme.** That's the one it builds the view with, light if it sets none. It changes only when the host calls Lynx's `updateColorScheme`. See [above](#use-prefers-color-scheme-and-tailwinds-dark).
 - **Your own native app has to send each change.** The app follows whatever theme the host app sends. See [Pass data from your native app](/guide/embedding/host-data#send-the-data-from-native-code).
 
 ## Related
 
-- [`LynxTheme` API](/api/angular-lynx/theme)
+- [`LynxTheme` API](/api/angular-lynx/device/theme)
 - [CSS on Lynx](/guide/styling/)
 - [Theming the UI components](/dolan/theming)
 - [Dynamic Color](/dolan/dynamic-color): the wallpaper's colors on Android

@@ -34,7 +34,7 @@ const features = [
   { label: 'i18n', link: '/guide/i18n/' },
   { label: 'Canvas & WebGL', link: '/api/elements/canvas' },
   { label: 'Main-thread scripts', link: '/guide/main-thread/' },
-  { label: 'Native modules', link: '/api/angular-lynx/native-module' },
+  { label: 'Native modules', link: '/api/angular-lynx/host/native-module' },
   { label: 'Testing', link: '/guide/testing/' },
   { label: 'Debugging', link: '/guide/debugging' },
   { label: 'iOS & Android', link: '/guide/native-apps' },

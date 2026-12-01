@@ -30,10 +30,14 @@ Use `id` unless you have a reason not to.
 - **`<text>` and `<image>` are read by default.** A `<text>` reads its own text, so most text needs nothing extra.
 - **`[accessibility-element]="true"` makes an element one stop** for the screen reader. Use it on a `<view>` that acts as a button or groups related content.
 - **`accessibility-label` is what gets read.** Give one to anything without readable text, such as an icon button.
-- **`accessibility-traits` says what kind of thing it is,** such as `button`, `image`, `link` or `header`. Note the plural: Lynx ignores `accessibility-trait`. iOS takes several, separated by commas with no spaces, such as `button,selected`; Android reads only one.
-- **A heading needs two attributes:** `accessibility-traits="header"` for iOS and `accessibility-heading` for Android, which reads only the `none`, `image` and `button` traits. Screen reader users skim a screen by jumping from heading to heading.
+- **`accessibility-traits` says what kind of thing it is,** such as `button`, `image`, `link` or `header`. Note the plural: Lynx ignores `accessibility-trait`.
+- **iOS takes several traits,** separated by commas with no spaces, such as `button,selected`. Android reads only one.
+- **A heading needs two attributes:** `accessibility-traits="header"` for iOS, and `accessibility-heading` for Android, which reads only the `none`, `image` and `button` traits. Screen reader users skim a screen by jumping from heading to heading.
+- **`accessibility-value` is a current value, read after the label,** such as a slider's position.
 - **`accessibility-status` is read before the label,** on iOS and Android: `accessibility-status="Unread"` on a row labeled `Inbox` reads "Unread, Inbox".
 - **An active `routerLinkActive` link is `selected` for you.** `LYNX_ELEMENTS` adds the trait while its route is active, after the element's own traits. See [Routing](/guide/routing/#navigate-between-screens).
+
+Every accessibility attribute, with the platforms that read it, is in the [API reference](/api/angular-lynx/accessibility#attributes).
 
 ## Use ARIA attributes
 
@@ -64,8 +68,8 @@ Lynx doesn't read ARIA, so on iOS and Android AngularLynx gives each ARIA attrib
 
 - **A Lynx attribute you set yourself wins.** With `aria-label="Close"` and `accessibility-label="Close the dialog"`, the screen reader reads "Close the dialog", whichever you set first. Your own `accessibility-traits` replace the role's, and `aria-selected` and `aria-disabled` add to whichever it has, as [`[lynxAccessibilityTraits]`](#mark-whats-selected) does.
 - **An `<img>`'s `aria-label` comes before its `alt`,** as in a browser.
-- **TalkBack doesn't hear `aria-selected` or `aria-disabled`.** Lynx 4.1's Android reads one trait per element, and has no selected or disabled state (an open Lynx pull request, [lynx-family/lynx#11000](https://github.com/lynx-family/lynx/pull/11000), would add them). VoiceOver reads both.
-- **TalkBack still reaches what's inside an `aria-hidden` element.** Lynx 4.1's Android hides the element itself, and leaves its children in TalkBack's tree, as it does for `accessibility-elements-hidden` written yourself. Hide each child that's an element of its own too, with `accessibility-element="false"`, or with `role="presentation"` on a child that doesn't set `accessibility-element` itself: a child's own `accessibility-element="true"` wins over the role, so change that one to `false`.
+- **TalkBack doesn't hear `aria-selected` or `aria-disabled`.** Lynx 4.1's Android reads one trait per element, and has no selected or disabled state. VoiceOver reads both. An open Lynx pull request, [lynx-family/lynx#11000](https://github.com/lynx-family/lynx/pull/11000), would add them.
+- **TalkBack still reaches what's inside an `aria-hidden` element,** as it does with `accessibility-elements-hidden`. See [Hide decoration](#hide-decoration).
 - **VoiceOver takes each view directly inside a `role="tablist"` for a tab.** Put it on the row whose children are the tabs.
 - **The rest of ARIA does nothing,** because Lynx has no equivalent: `aria-checked`, `aria-pressed`, `aria-expanded`, `aria-current`, `aria-valuenow`, `aria-describedby`, `aria-labelledby`, `aria-live` and every other role. Say a switch's state with `aria-valuetext` (`"On"`, `"Off"`), and announce a change with [`LynxAccessibility.announce()`](#announce-changes-and-move-focus-from-code).
 - **In the [web preview](/guide/glossary#web-preview)**, the browser reads the ARIA attributes themselves.
@@ -121,7 +125,12 @@ A test finds the chosen option with `getByRole('button', { name: 'Landscape', se
 </view>
 ```
 
-`[accessibility-elements-hidden]="true"` hides an element and everything inside it from VoiceOver. On Android, Lynx 4.1 hides only the element: TalkBack still reaches the elements inside it, so give those `[accessibility-element]="false"` too.
+`[accessibility-elements-hidden]="true"`, or `aria-hidden="true"`, hides an element and everything inside it from VoiceOver.
+
+On Android, Lynx 4.1 hides only the element itself. It leaves the children in TalkBack's tree, so hide each child that's an element of its own too:
+
+- **With `[accessibility-element]="false"`.**
+- **Or with `role="presentation"`,** on a child that doesn't set `accessibility-element` itself. A child's own `accessibility-element="true"` wins over the role, so change that one to `false`.
 
 ## Keep focus inside a dialog
 
@@ -198,7 +207,7 @@ const { getByRole } = await render(Cart);
 fireEvent.tap(getByRole('button', { name: 'Add to cart' }));
 ```
 
-`getByRole` finds a `<view>` only with `[accessibility-element]="true"`, so a missing one fails the test. See [`*ByRole`](/api/testing-library/#byrole) and [`*ByAccessibilityLabel`](/api/testing-library/#byaccessibilitylabel).
+`getByRole` finds a `<view>` only with `[accessibility-element]="true"`, so a missing one fails the test. See [`*ByRole`](/api/testing-library/queries#byrole) and [`*ByAccessibilityLabel`](/api/testing-library/queries#byaccessibilitylabel).
 
 ## Follow the user's display settings
 
@@ -227,7 +236,10 @@ The apps `ng build --platform` makes send the settings, and the web preview read
 
 ## Follow the phone's text size
 
-Apps from `ng build --platform` follow the text size the person chose: Dynamic Type on iOS (**Settings → Display & Brightness → Text Size**, and the larger sizes under **Accessibility → Display & Text Size**), and the font size on Android (**Settings → Display → Font size**). It changes while the app is open too.
+Apps from `ng build --platform` follow the text size the person chose, and change while the app is open:
+
+- **iOS:** Dynamic Type, in **Settings → Display & Brightness → Text Size**. The larger sizes are under **Accessibility → Display & Text Size**.
+- **Android:** the font size, in **Settings → Display → Font size**.
 
 The page's root font size grows by the person's scale, so everything sized in `rem` grows with it: Tailwind's `text-base`, `h-12` and `p-4`, and the [Dolan UI](/dolan/) components. A size in `px` stays as written, for the few labels that mustn't grow:
 
@@ -235,6 +247,8 @@ The page's root font size grows by the person's scale, so everything sized in `r
 <text class="text-base">Grows with the phone's text</text>
 <text style="font-size: 12px">Stays at 12px</text>
 ```
+
+A `<text>` with no font size of its own takes its parent's. That's the page's unless an element above it sets one, so it grows too. It doesn't if that size is in `px`: under a `<view>` with `font-size: 18px`, it stays 18px.
 
 To change a layout that can't simply grow, such as a row that puts its label under the icon at a large size, read `textScale()`:
 
@@ -257,8 +271,6 @@ If a screen isn't ready for the largest sizes, cap the scale, or turn it off, wi
 
 Check a screen at the largest sizes: in the iOS Simulator, with Xcode's **Environment Overrides** or `xcrun simctl ui booted content_size accessibility-extra-extra-extra-large`, and on Android with `adb shell settings put system font_scale 2.0`. Look for anything with a fixed height in `px` that the text now overflows.
 
-A `<text>` with no font size of its own takes its parent's, which is the page's unless an element above it sets one, so it grows too. It doesn't if that size is in `px`: under a `<view>` with `font-size: 18px`, it stays 18px. Give a `<text>` a size in `px` only when it mustn't grow.
-
 ## Test with a screen reader
 
 **On an iPhone:**
@@ -278,27 +290,8 @@ TalkBack also runs in the Android [emulator](/guide/glossary#emulator), the virt
 
 You can test either way in [Lynx Explorer](/guide/glossary#lynx-explorer) or in your own app. AngularLynx turns on Lynx's accessibility support in every build, so there's nothing to enable.
 
-## Common attributes
-
-| Attribute                       | Value                        | Effect                                                            |
-| ------------------------------- | ---------------------------- | ----------------------------------------------------------------- |
-| `accessibility-element`         | `true` / `false`             | Makes the element one stop for the screen reader                  |
-| `accessibility-label`           | text                         | What the screen reader reads                                      |
-| `accessibility-traits`          | `button`, `image`, `link`, … | What kind of element it is                                        |
-| `accessibility-value`           | text                         | A current value read after the label, such as a slider's position |
-| `accessibility-elements`        | comma-separated `id`s        | Reading order of the children                                     |
-| `accessibility-elements-a11y`   | comma-separated `a11y-id`s   | The same, by `a11y-id`                                            |
-| `accessibility-elements-hidden` | `true` / `false`             | Hides the element and its children                                |
-| `accessibility-exclusive-focus` | `true` / `false`             | Keeps focus inside the element                                    |
-| `accessibility-status`          | text                         | A state read before the label, such as "Unread"                   |
-| `accessibility-heading`         | `true` / `false`             | Makes the element a heading on Android                            |
-
-The ARIA attributes that give these are under [Use ARIA attributes](#use-aria-attributes).
-
-The full list, with platform support, is in the [accessibility API reference](/api/angular-lynx/accessibility).
-
 ## Related
 
-- [`LynxAccessibility` and attributes](/api/angular-lynx/accessibility)
+- [`LynxAccessibility` and every accessibility attribute](/api/angular-lynx/accessibility#attributes), with platform support
 - [Dialogs and overlays](/guide/overlays)
 - [Lynx's accessibility guide](https://lynxjs.org/guide/inclusion/accessibility.html)

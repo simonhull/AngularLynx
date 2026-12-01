@@ -71,7 +71,7 @@ const { container, getByText, queryByRole } = await render(MyComponent);
 
 | Option      | Type                                   | Description                                                                                                                              |
 | ----------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers` | `(Provider \| EnvironmentProviders)[]` | Additional providers injected into the app (services, tokens, mocks).                                                                    |
+| `providers` | `(Provider \| EnvironmentProviders)[]` | Additional providers injected into the app (services, tokens, mocks), after the `providersFile` ones, so they override them.             |
 | `queries`   | `Queries`                              | Custom queries to bind to `container`, next to the library's.                                                                            |
 | `inputs`    | `RenderInputs<C>`                      | Values for the component's inputs, keyed by the name a template binds (an aliased input's alias). Set before the first change detection. |
 
@@ -276,6 +276,26 @@ it('uses the injected value', async () => {
 });
 ```
 
+### Providers every spec needs
+
+Providers the whole app needs, such as its `provideIcons()`, go in a file that the test target names as `providersFile` in `angular.json`. `ng test` gives them to every `render()`, as it gives them to every `TestBed` test, ahead of the spec's own `providers`:
+
+```jsonc
+// angular.json, the test target
+"options": {
+  "providersFile": "src/test-providers.ts"
+}
+```
+
+```ts
+// src/test-providers.ts
+import { provideAppIcons } from './app/icons';
+
+export default [provideAppIcons()];
+```
+
+`render()` reads them from TestBed's test environment, which Angular's unit-test builder sets up with them, and leaves out `BrowserTestingModule` and `BrowserModule`, even when a module of the environment imports one (as `BrowserDynamicTestingModule` does): their DOM renderer and `ErrorHandler` would replace Lynx's. Under plain Vitest, a setup file that calls `getTestBed().initTestEnvironment()` with a module of providers does the same.
+
 ### Reactive signals
 
 Define the signal outside the component so both the component and the test can access it:
@@ -419,6 +439,7 @@ render(Component)
   └─ bootstrapApplication(Component, {
        provideZonelessChangeDetection(),
        provideRenderer(),
+       ...TestBed's environment providers (providersFile),
        ...providers
      })
        └─ LynxDocument.createRootElement()

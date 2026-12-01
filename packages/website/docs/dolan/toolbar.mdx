@@ -111,7 +111,11 @@ For an action the icon set has nothing for, pass your own icon's markup to `svg`
 
 It reads the scroll view's events itself rather than through a template listener, so it updates the bars only when they change.
 
-A long feed is a `<list>`, which takes it too. Everything in a list is a list item, so the room for the bars and the large title are items of their own, before the list's items and after them, each a whole row of a `flow` or `waterfall` list (`full-span`). Their keys are `ui-bar-scroll-top`, `ui-bar-scroll-large-title` and `ui-bar-scroll-bottom` (`BAR_SCROLL_ITEM_KEYS`), so don't give your items those. A list sends `scroll` every 200 ms by default, which would bring the large title into the bar late, so it sends it about every frame unless you set `scroll-event-throttle` yourself:
+A long feed is a `<list>`, which takes it too.
+
+- **Everything in a list is a list item.** So the room for the bars and the large title are items of their own, before the list's items and after them. Each is a whole row of a `flow` or `waterfall` list (`full-span`).
+- **Their keys are `ui-bar-scroll-top`, `ui-bar-scroll-large-title` and `ui-bar-scroll-bottom`** (`BAR_SCROLL_ITEM_KEYS`). Don't give your items those.
+- **A list sends `scroll` every 200 ms by default,** which would bring the large title into the bar late. So it sends it about every frame, unless you set `scroll-event-throttle` yourself:
 
 ```html
 <list ui-bar-scroll scroll-orientation="vertical" class="h-full w-full">

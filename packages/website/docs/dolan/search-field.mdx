@@ -85,13 +85,19 @@ openSearch(): void {
 
 ### The keyboard
 
-Lynx doesn't move a field the keyboard covers, so the field does it: when the keyboard shows, it measures where it is on screen and rises above the keyboard by however much it would be covered, and settles when the keyboard closes. A field at the top of the screen stays where it is. In the dock, the whole dock rises with it.
+Lynx doesn't move a field the keyboard covers, so the field does it.
 
-It reads the keyboard's height from its `<input>`'s `keyboardheightchange` event, which iOS measures from the bottom of the window and Android from the bottom of the Lynx view. On Android, an app whose window already shrinks above the keyboard, as the one `ng build --platform android` makes does, reports nothing to rise by. See [Forms](/guide/forms) for the keyboard elsewhere.
+- **When the keyboard shows,** the field measures where it is on screen. It rises above the keyboard by however much it would be covered, and settles when the keyboard closes.
+- **A field at the top of the screen** stays where it is.
+- **In the dock,** the whole dock rises with it.
+
+It reads the keyboard's height from its `<input>`'s `keyboardheightchange` event. iOS measures it from the bottom of the window, and Android from the bottom of the Lynx view.
+
+On Android, an app whose window already shrinks above the keyboard reports nothing to rise by. The app `ng build --platform android` makes is one. See [Forms](/guide/forms) for the keyboard elsewhere.
 
 ### Dark mode
 
-The icons draw with the light theme's colors until you say otherwise. If your app switches to dark mode, set the color scheme with [`provideIconTheme()`](/dolan/icon#dark-mode).
+The icons follow the app's appearance, as the [theme](/dolan/theming#dark-mode) does. There's nothing to set up. To change their colors, or where the color scheme comes from, use [`provideIconTheme()`](/dolan/icon#dark-mode).
 
 ## API
 

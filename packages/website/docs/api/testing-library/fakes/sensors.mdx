@@ -1,0 +1,280 @@
+# Sensor and microphone fakes
+
+Put the phone somewhere, tilt it, ask for Face ID or record audio in a unit test. `import { setLocation, emitMotion } from '@blotch/angular-lynx-testing-library';`
+
+## Location
+
+Fakes the phone behind [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation). Each test starts with permission `unknown` and no location.
+
+```typescript
+setLocationPermission('precise');
+setLocation({ latitude: 51.5007, longitude: -0.1246 });
+await render(Nearby);
+
+expect(await screen.findByText('2 shops near you')).toBeInTheDocument();
+```
+
+### `setLocation()`
+
+```typescript
+function setLocation(location: FakeLocation | null): void;
+
+type FakeLocation = {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy?: number; // meters, 5 by default
+  readonly altitude?: number | null;
+  readonly altitudeAccuracy?: number | null;
+  readonly heading?: number | null;
+  readonly speed?: number | null;
+  readonly timestamp?: number; // ms since 1970, now by default
+};
+```
+
+Puts the phone at `location`. It's what `getCurrentPosition()` resolves with, and the next position each running watch gets.
+
+- **A watch skips it** when it's nearer the last one than the watch's `distanceFilter`.
+- **Only `latitude` and `longitude` are needed.** `accuracy` is 5 meters and `timestamp` now, unless you give them.
+- **Until a spec sets one, or after `null`**, the phone can't find itself. `getCurrentPosition()` rejects with `timeout`.
+
+### `setLocationPermission()`
+
+```typescript
+function setLocationPermission(
+  permission: 'unknown' | 'denied' | 'approximate' | 'precise',
+): void;
+```
+
+Sets what the app is allowed, as if the person had answered the prompt or changed it in Settings. It's what `state()` reports.
+
+- **At `unknown`**, the first call that needs the location shows the prompt.
+- **`denied`** ends every running watch with `denied`, as it does on a phone.
+
+### `setLocationAnswer()`
+
+```typescript
+function setLocationAnswer(answer: 'denied' | 'approximate' | 'precise'): void;
+```
+
+What the person answers when the prompt shows: `precise` by default. The prompt shows only while the permission is `unknown`.
+
+### `setLocationEnabled()`
+
+```typescript
+function setLocationEnabled(enabled: boolean): void;
+```
+
+Turns Location on or off for the whole phone. Off, `state()` is `off` whatever the app is allowed. Calls reject with `off`, and every running watch ends with `off`.
+
+### `locationPrompts()`
+
+```typescript
+function locationPrompts(): number;
+```
+
+How many times the location prompt showed in this test. A spec can check the app asks at the right moment, and only once. Each test starts at 0.
+
+## Motion
+
+Stands in for a phone with every sensor, for [`LynxMotion`](/api/angular-lynx/hardware/motion). Each function sends what the iOS and Android apps send, through the [background thread](/guide/glossary#background-thread). Wait for it with `waitForUpdate()`.
+
+```typescript
+await render(Level);
+emitMotion({ orientation: { alpha: 0, beta: 0, gamma: 12 } });
+shakeDevice();
+await waitForUpdate();
+
+expect(screen.getByText('12°')).toBeInTheDocument();
+```
+
+A sensor nothing watches isn't running, so nothing reaches the app, as on a phone.
+
+### `emitMotion()`
+
+```typescript
+function emitMotion(motion: EmittedMotion): void;
+
+type EmittedMotion = {
+  acceleration?: { x: number; y: number; z: number }; // m/s², with gravity
+  rotation?: { x: number; y: number; z: number }; // rad/s
+  orientation?: { alpha: number; beta: number; gamma: number }; // degrees
+  timestamp?: number;
+};
+```
+
+Sends a sample to the app's `watchAcceleration()`, `watchRotation()` and `watchOrientation()` watches.
+
+### `setHeading()`
+
+```typescript
+function setHeading(heading: number | EmittedHeading): void;
+
+type EmittedHeading = {
+  magneticHeading: number;
+  trueHeading?: number | null;
+  accuracy?: number | null;
+  timestamp?: number;
+};
+```
+
+Sends a compass heading to the app's `watchHeading()` watches: degrees from magnetic north, or an object with the true heading and accuracy too.
+
+### `shakeDevice()`
+
+```typescript
+function shakeDevice(): void;
+```
+
+Runs the app's `onShake()` handlers.
+
+### Sample timestamps
+
+- **A sample without a `timestamp`** counts as a second after the latest one sent, of any sensor, or now, if that's later. So a watch whose `interval` is a second or less never skips it.
+- **A sample with one is stamped as given.** A watch may skip a sample stamped closer to the one before than its `interval`: `1000` and `1050` reach a 100 ms watch once.
+- **Stamp samples at least a watch's `interval` apart.** For a watch slower than a second, stamp every sample that way.
+
+## Biometrics
+
+Fakes the phone behind [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics) and [`LynxSecureStorage`](/api/angular-lynx/persistent-storage)'s `requireBiometrics`. They see it as they see the native module on a phone.
+
+Each test starts with a phone that has **Face ID set up behind a passcode**, where every prompt succeeds.
+
+```typescript
+await render(Unlock);
+queueBiometricResult('canceled');
+
+fireEvent.tap(screen.getByText('Unlock'));
+await waitForUpdate();
+
+expect(screen.getByText('Still locked')).toBeInTheDocument();
+expect(biometricPrompts()).toEqual([
+  { reason: 'Unlock your notes', allowDeviceCredential: false },
+]);
+```
+
+### `setBiometrics()`
+
+```typescript
+function setBiometrics(phone: {
+  readonly type?: BiometryType;
+  readonly enrolled?: boolean;
+  readonly deviceCredential?: boolean;
+}): void;
+```
+
+Changes the phone. What you leave out keeps its value. `{ type: 'none' }` is a phone without a sensor, or an app without `permissions.biometrics`.
+
+### `queueBiometricResult()`
+
+```typescript
+function queueBiometricResult(result: 'success' | BiometricsErrorCode): void;
+```
+
+Has the next prompt end that way, such as `'canceled'`. Results queue one per prompt. Once they run out, prompts succeed.
+
+### `biometricPrompts()`
+
+```typescript
+function biometricPrompts(): readonly {
+  readonly reason: string;
+  readonly allowDeviceCredential: boolean;
+}[];
+```
+
+Lists the prompts the app showed, oldest first: each `authenticate()`, and each read of a value kept behind biometrics.
+
+## Audio recorder
+
+Fakes [`LynxAudioRecorder`](/api/angular-lynx/hardware/audio-recorder)'s native module. Each test starts with a person who hasn't been asked for the microphone: the first `start()` asks, and they allow it.
+
+```typescript
+setRecordedAudio({ bytes: new Uint8Array([1, 2, 3]), durationMs: 4200 });
+await render(VoiceNote);
+fireEvent.tap(screen.getByText('Record'));
+await waitForUpdate();
+emitAudioLevel(0.5);
+fireEvent.tap(screen.getByText('Send'));
+await waitForUpdate();
+
+expect(screen.getByText('Sending 4 s')).toBeInTheDocument();
+```
+
+### `setMicrophonePermission()`
+
+```typescript
+function setMicrophonePermission(
+  permission: 'granted' | 'denied' | 'undetermined' | 'unsupported',
+): void;
+```
+
+Sets what the person answered. `denied` has `start()` reject with `denied`, and `unsupported` with `unavailable`.
+
+Set it before rendering: `permission()` reads it at startup, and each time the app comes back.
+
+### `setRecordedAudio()`
+
+```typescript
+function setRecordedAudio(audio: FakeRecordedAudio): void;
+```
+
+Sets what the clips hold:
+
+- **`bytes`**: what `blob()` resolves with.
+- **`mimeType`**: `audio/mp4` by default.
+- **`durationMs`**: without it, a clip is as long as it recorded by the clock, pauses left out. `vi.useFakeTimers()` moves that clock.
+
+### `emitAudioLevel()`
+
+```typescript
+function emitAudioLevel(level: number): void;
+```
+
+Sends the open recording's `level`, from 0 to 1, as a phone does about ten times a second. Once the recording is as long as its `maxDuration`, it ends instead, and `stop()` resolves with the clip.
+
+### `interruptAudioRecording()`
+
+```typescript
+function interruptAudioRecording(): void;
+```
+
+Pauses the recording, as a phone call or going to the background does.
+
+### `failAudioRecording()`
+
+```typescript
+function failAudioRecording(message?: string): void;
+```
+
+Ends the recording with a `failed` error, which `stop()` rejects with.
+
+### `audioRecording()`
+
+```typescript
+function audioRecording(): FakeAudioRecordingInfo | undefined;
+```
+
+Says what's open: its `state` (`recording` or `paused`) and `maxDuration`.
+
+## Types
+
+| Type                       | Description                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `FakeLocation`             | What `setLocation()` takes                                                                 |
+| `FakeLocationPermission`   | What `setLocationPermission()` takes                                                       |
+| `EmittedMotion`            | What `emitMotion()` takes                                                                  |
+| `EmittedHeading`           | What `setHeading()` takes, besides a number                                                |
+| `MotionVector`             | The `{ x, y, z }` of `acceleration` and `rotation`                                         |
+| `FakeBiometrics`           | What `setBiometrics()` takes: `type` (`faceID` by default), `enrolled`, `deviceCredential` |
+| `BiometricResult`          | What `queueBiometricResult()` takes: `'success'` or a `BiometricsErrorCode`                |
+| `BiometricPrompt`          | One of `biometricPrompts()`. `reason` is `''` for a guarded read that gave none            |
+| `FakeMicrophonePermission` | What `setMicrophonePermission()` takes                                                     |
+| `FakeRecordedAudio`        | What `setRecordedAudio()` takes: `bytes`, `mimeType` and `durationMs`                      |
+| `FakeAudioRecordingInfo`   | What `audioRecording()` returns: `state` and `maxDuration`                                 |
+
+## Related
+
+- [Device fakes](/api/testing-library/fakes/)
+- [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation)
+- [`LynxMotion`](/api/angular-lynx/hardware/motion)
+- [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics)
+- [`LynxAudioRecorder`](/api/angular-lynx/hardware/audio-recorder)

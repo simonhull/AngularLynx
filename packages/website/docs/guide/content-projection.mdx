@@ -114,7 +114,7 @@ registerHostElement(CardTitle, 'text');
 ```
 
 - **One element, styled once.** Angular puts `class="mb-2"` on the host whatever the component does with it. With the classes bound on the host, and no `<text>` inside, the margin applies once.
-- **`registerHostElement()` picks the element.** A host is a `<view>` otherwise; text has to be in a `<text>`. See [`registerHostElement()`](/api/angular-lynx/elements#registerhostelement).
+- **`registerHostElement()` picks the element.** A host is a `<view>` otherwise; text has to be in a `<text>`. See [`registerHostElement()`](/api/angular-lynx/elements/host-and-native#registerhostelement).
 - **A view-shaped component needs only the `host` binding.** Its host is already a view: bind the classes there and drop the wrapper `<view>`.
 - **Other attributes land on the host too.** If a `placeholder` input is meant for an inner `<input>`, remove the host's copy with `host: { '[attr.placeholder]': 'null' }`.
 

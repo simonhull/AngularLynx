@@ -22,7 +22,7 @@ import { LYNX_ELEMENTS } from '@blotch/angular-lynx';
 export class Headline {}
 ```
 
-Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements)).
+Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements/)).
 
 :::warning
 Text directly inside a `<view>` is drawn in a `<text>` of its own, which takes the text styles of its ancestors' classes. A `<text>` you write takes none: set its styles on it.
@@ -30,17 +30,19 @@ Text directly inside a `<view>` is drawn in a `<text>` of its own, which takes t
 
 ## Attributes
 
-| Attribute                         | Type                                        | Default    | Description                                                                                                                                                                                                              |
-| --------------------------------- | ------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `text-maxline`                    | `number`                                    | —          | Maximum number of lines. Pair it with `text-overflow: ellipsis`: without it, iOS cuts the text off with no "…", and Android draws the extra lines over what follows. The build warns about a `text-maxline` without one. |
-| `text-selection`                  | `boolean`                                   | `false`    | Lets the user select and copy the text. On Android, also set `flatten="false"`.                                                                                                                                          |
-| `custom-context-menu`             | `boolean`                                   | `false`    | iOS and Android. Shows your own menu, instead of the system one, after the user selects text. Needs `text-selection`.                                                                                                    |
-| `custom-text-selection`           | `boolean`                                   | `false`    | iOS and Android. Turns off the built-in selection gestures, so you drive selection with the methods below. Needs `text-selection`.                                                                                       |
-| `text-single-line-vertical-align` | `'normal' \| 'top' \| 'center' \| 'bottom'` | `'normal'` | iOS and Android. Vertical alignment of single-line text, for fonts that don't center well. It slows text measurement.                                                                                                    |
-| `tail-color-convert`              | `boolean`                                   | `false`    | Colors the truncation "…" like the outer `<text>`, not the last nested one.                                                                                                                                              |
-| `text-fake-bold`                  | `boolean`                                   | `false`    | iOS and Android. Draws a synthetic bold when the font has no bold face.                                                                                                                                                  |
-| `include-font-padding`            | `boolean`                                   | `false`    | Android only. Adds font padding above and below the text, for scripts that would otherwise be clipped.                                                                                                                   |
-| `android-emoji-compat`            | `boolean`                                   | `false`    | Android only. Draws emoji with the Emoji2 library, which the [host app](/guide/glossary#host-app) must include.                                                                                                          |
+| Attribute                         | Type                                        | Default    | Description                                                                                                                        |
+| --------------------------------- | ------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `text-maxline`                    | `number`                                    | —          | Maximum number of lines. Pair it with `text-overflow: ellipsis` (see below).                                                       |
+| `text-selection`                  | `boolean`                                   | `false`    | Lets the user select and copy the text. On Android, also set `flatten="false"`.                                                    |
+| `custom-context-menu`             | `boolean`                                   | `false`    | iOS and Android. Shows your own menu, instead of the system one, after the user selects text. Needs `text-selection`.              |
+| `custom-text-selection`           | `boolean`                                   | `false`    | iOS and Android. Turns off the built-in selection gestures, so you drive selection with the methods below. Needs `text-selection`. |
+| `text-single-line-vertical-align` | `'normal' \| 'top' \| 'center' \| 'bottom'` | `'normal'` | iOS and Android. Vertical alignment of single-line text, for fonts that don't center well. It slows text measurement.              |
+| `tail-color-convert`              | `boolean`                                   | `false`    | Colors the truncation "…" like the outer `<text>`, not the last nested one.                                                        |
+| `text-fake-bold`                  | `boolean`                                   | `false`    | iOS and Android. Draws a synthetic bold when the font has no bold face.                                                            |
+| `include-font-padding`            | `boolean`                                   | `false`    | Android only. Adds font padding above and below the text, for scripts that would otherwise be clipped.                             |
+| `android-emoji-compat`            | `boolean`                                   | `false`    | Android only. Draws emoji with the Emoji2 library, which the [host app](/guide/glossary#host-app) must include.                    |
+
+- **Pair `text-maxline` with `text-overflow: ellipsis`.** Without it, iOS cuts the text off with no "…", and Android draws the extra lines over what follows. The build warns about a `text-maxline` without one.
 
 Plus the [common attributes](/api/elements/view#attributes), such as `id`, `class` and `style`.
 

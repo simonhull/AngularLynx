@@ -1,18 +1,15 @@
 # Enter and leave transitions
 
-Animate an element as it appears and disappears in one of two ways:
+Animate an element as it appears and disappears with Angular's **`animate.enter`** and **`animate.leave`**. Write them on an element in an `@if`, `@for` or `@switch`. This is the way angular.dev teaches, and the code is the same as in a web app.
 
-- **Angular's `animate.enter` and `animate.leave`**, written on the element in an `@if`, `@for` or `@switch`. This is the way angular.dev teaches, and the code is the same as in a web app.
-- **`LynxTransition` and `LynxTransitionGroup`**, AngularLynx's components, which time the animation with a `duration` you give them.
+| You want to                                                       | Use                                                                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Animate an element in an `@if`, `@for` or `@switch`               | [`animate.enter` and `animate.leave`](#animate-with-css-classes)                                       |
+| Run your own `animate()` keyframes as an element enters or leaves | [`(animate.enter)` and `(animate.leave)`](#run-your-own-animation)                                     |
+| Set the timing in the template rather than read it from the CSS   | [`LynxTransition`](/guide/animations/lynx-transition)                                                  |
+| Run code after each item of a list has animated                   | [`LynxTransitionGroup`](/guide/animations/lynx-transition#animate-list-items-with-lynxtransitiongroup) |
 
-| You want to                                                       | Use                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Animate an element in an `@if`, `@for` or `@switch`               | [`animate.enter` and `animate.leave`](#angulars-animateenter-and-animateleave) |
-| Run your own `animate()` keyframes as an element enters or leaves | [`(animate.enter)` and `(animate.leave)`](#run-your-own-animation)             |
-| Set the timing in the template rather than read it from the CSS   | [`LynxTransition`](#lynxtransition)                                            |
-| Run code after each item of a list has animated                   | [`LynxTransitionGroup`](#animate-list-items-with-lynxtransitiongroup)          |
-
-## Angular's `animate.enter` and `animate.leave`
+## Animate with CSS classes
 
 <Go example="animations" defaultFile="src/app/app.ts" />
 
@@ -74,18 +71,27 @@ export class Card {
 
 ### How AngularLynx knows how long an animation runs
 
-In a browser, Angular reads the element's animation and transition timings with `getComputedStyle()`. Lynx has no computed styles on the main thread, where Angular runs, so the build writes down each rule's `animation-*` and `transition-*` values, and the runtime matches them to the element's classes and ancestors, as it does for text styles. That covers a rule whose selector is classes, an id, Lynx tags and `>` or descendant combinators, with plain values.
+In a browser, Angular reads the element's animation and transition timings with `getComputedStyle()`. Lynx has no computed styles on the [main thread](/guide/glossary#main-thread), where Angular runs.
 
-It can't follow a timing that's:
+So the build writes down each rule's `animation-*` and `transition-*` values. The runtime matches them to the element's classes and ancestors, as it does for text styles.
+
+That covers a rule with plain values, whose selector is made of classes, an id, Lynx tags, and `>` or descendant combinators. It can't follow a timing that's:
 
 - set from a `var()`, or with `inherit` or another CSS-wide keyword
 - inside `@media`, `@supports` or another at-rule, or in a nested rule
 - in a selector with an attribute, `:not()` or another pseudo-class, or a sibling combinator
 - set with an inline `style`
 
-For those, it answers that there's no animation: the enter class comes off a frame after it's added, and a leaving element is removed at once. The build warns about each class written in an `animate.enter="…"` or `animate.leave="…"` in your app's templates that a rule like that sets a timing for, or that two stylesheets give different timings. It can't see the classes of a bound `[animate.enter]="classes()"`, or of a library's templates, so a build without a warning doesn't vouch for those. Move the timing into a plain rule for the class, or [run your own animation](#run-your-own-animation).
+For those, it answers that there's no animation. The enter class comes off a frame after it's added, and a leaving element is removed at once. Move the timing into a plain rule for the class, or [run your own animation](#run-your-own-animation).
 
-### Run your own animation
+**The build warns** about each class written in an `animate.enter="…"` or `animate.leave="…"` in your app's templates, when:
+
+- a rule like those above sets a timing for it, or
+- two stylesheets give it different timings.
+
+It can't see the classes of a bound `[animate.enter]="classes()"`, or of a library's templates. So a build without a warning doesn't vouch for those.
+
+## Run your own animation
 
 Bind a function instead of a class. Angular calls it with the element as `$event.target`. For `(animate.leave)`, it keeps the element until you call `$event.animationComplete()`:
 
@@ -134,11 +140,19 @@ export class List {
 
 - `$event.target` is a [Lynx element](/guide/glossary#element), so its `animate()` is [Lynx's own](/guide/animations/programmatic).
 - If you never call `animationComplete()`, Angular removes the element after 4 seconds (`MAX_ANIMATION_TIMEOUT`).
-- **On iOS and Android the leave function runs twice** for an element in a block that's removed: Angular runs a view's leave animations when it's detached, and again when it's destroyed, for a renderer that has `destroyNode()`, as AngularLynx's does and Angular's DOM renderer doesn't. Each call gets an `animationComplete()` of its own: call it in each, and keep the function free of side effects that mustn't happen twice.
 
-### Turn them off
+:::warning The leave function runs twice on iOS and Android
+It runs twice for an element in a block that's removed. Each call gets an `animationComplete()` of its own:
 
-To keep `animate.enter` and `animate.leave` doing nothing on a phone, as before AngularLynx supported them (for templates shared with a web app, say), add `provideAnimateEnterLeaveDisabled()`:
+- Call `animationComplete()` in each.
+- Keep the function free of side effects that mustn't happen twice.
+
+Angular runs a view's leave animations when it's detached, and again when it's destroyed. It does that for a renderer that has `destroyNode()`, as AngularLynx's does and Angular's DOM renderer doesn't.
+:::
+
+## Turn them off
+
+Add `provideAnimateEnterLeaveDisabled()` to keep `animate.enter` and `animate.leave` doing nothing on a phone, as before AngularLynx supported them. You might want that for templates shared with a web app:
 
 ```typescript title="src/app/app.config.ts"
 import {
@@ -159,196 +173,9 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-No class is added, no function is called, and a leaving element is removed without waiting. Unit tests run with them off already: `TestBed` turns them off unless you pass `animationsEnabled: true`.
+No class is added, no function is called, and a leaving element is removed without waiting.
 
-## `LynxTransition`
-
-`LynxTransition` plays one CSS animation when content appears and another when it disappears. It keeps the content on screen for the `duration` you give it. `LynxTransitionGroup` does the same for each item in a list.
-
-<Go example="transitions" defaultFile="src/app/app.ts" />
-
-### Animate content in and out
-
-```typescript title="src/app/fade-panel.ts"
-import { Component, signal } from '@angular/core';
-import { LYNX_ELEMENTS, LynxTransition } from '@blotch/angular-lynx'; // [!code highlight]
-
-@Component({
-  selector: 'app-fade-panel',
-  imports: [LYNX_ELEMENTS, LynxTransition], // [!code highlight]
-  template: `
-    <view (bindtap)="toggle()">
-      <text>{{ visible() ? 'Hide' : 'Show' }}</text>
-    </view>
-
-    <lynx-transition [show]="visible()" name="fade" [duration]="300">
-      <view class="panel">
-        <text>Hello!</text>
-      </view>
-    </lynx-transition>
-  `,
-  styles: `
-    @keyframes fade-enter {
-      from {
-        opacity: 0;
-        transform: translateY(-16px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-    @keyframes fade-leave {
-      from {
-        opacity: 1;
-        transform: translateY(0);
-      }
-      to {
-        opacity: 0;
-        transform: translateY(-16px);
-      }
-    }
-    .fade-enter {
-      animation: fade-enter 300ms ease both;
-    }
-    .fade-leave {
-      animation: fade-leave 300ms ease both;
-    }
-  `,
-})
-export class FadePanel {
-  readonly visible = signal(false);
-
-  toggle(): void {
-    this.visible.update((v) => !v);
-  }
-}
-```
-
-- **`[show]`** controls whether the content is rendered.
-- **When `show` turns `true`**, AngularLynx renders the content and adds the `fade-enter` class.
-- **When `show` turns `false`**, it swaps `fade-enter` for `fade-leave`, waits `duration` milliseconds, then removes the content.
-- **The classes go on the `<lynx-transition>` element**, which wraps your content. Write the styles in the component that uses it.
-- **No animation on the first render.** If `show` starts as `true`, the content appears without playing `fade-enter`.
-
-### The class names
-
-`name` sets the prefix of the two classes. With `name="fade"`:
-
-| Class        | Added when             | Removed when                |
-| ------------ | ---------------------- | --------------------------- |
-| `fade-enter` | `show` becomes `true`  | `show` becomes `false`      |
-| `fade-leave` | `show` becomes `false` | `show` becomes `true` again |
-
-- The default `name` is `v`, which gives `v-enter` and `v-leave`.
-- Give each class a `@keyframes` animation, not a `transition`.
-- Use `both` in the `animation` shorthand (`animation-fill-mode: both`). The element then holds the first frame before the animation starts and the last frame after it ends. `fade-enter` stays on while the content is shown, so its last frame is the resting state.
-
-### Match `duration` to your CSS
-
-`duration` is the animation length in milliseconds, and defaults to `300`. `LynxTransition` doesn't read the CSS animation's length: it uses `duration` to know when to remove leaving content.
-
-- If `duration` is shorter than the CSS animation, the content disappears before the leave animation finishes.
-- If it's longer, the content stays on its last frame until the time is up.
-
-### Run code after an animation
-
-`(afterEnter)` and `(afterLeave)` fire when `duration` has passed:
-
-```angular-html
-<lynx-transition
-  [show]="visible()"
-  name="fade"
-  [duration]="300"
-  (afterEnter)="onShown()"
-  (afterLeave)="onHidden()"
->
-  <view class="panel"><text>Hello!</text></view>
-</lynx-transition>
-```
-
-`(afterLeave)` fires as the content is removed.
-
-## Animate list items with `LynxTransitionGroup`
-
-`LynxTransitionGroup` renders the list itself, so each item can animate in and out with the timing you give it, and tells you which item finished. For a plain `@for`, [`animate.enter` and `animate.leave`](#angulars-animateenter-and-animateleave) work on each item too.
-
-```typescript title="src/app/animated-list.ts"
-import { Component, signal } from '@angular/core';
-import { LYNX_ELEMENTS, LynxTransitionGroup } from '@blotch/angular-lynx'; // [!code highlight]
-
-type Item = { id: number; name: string };
-
-@Component({
-  selector: 'app-animated-list',
-  imports: [LYNX_ELEMENTS, LynxTransitionGroup], // [!code highlight]
-  template: `
-    <view (bindtap)="add()"><text>Add item</text></view>
-
-    <lynx-transition-group
-      [each]="items()"
-      [trackBy]="byId"
-      name="list"
-      [duration]="300"
-    >
-      <ng-template let-item>
-        <view (bindtap)="remove(item.id)">
-          <text>{{ item.name }}</text>
-        </view>
-      </ng-template>
-    </lynx-transition-group>
-  `,
-  styles: `
-    @keyframes list-enter {
-      from {
-        opacity: 0;
-        transform: translateX(30px);
-      }
-      to {
-        opacity: 1;
-        transform: translateX(0);
-      }
-    }
-    @keyframes list-leave {
-      from {
-        opacity: 1;
-        transform: translateX(0);
-      }
-      to {
-        opacity: 0;
-        transform: translateX(-30px);
-      }
-    }
-    .list-enter {
-      animation: list-enter 300ms ease both;
-    }
-    .list-leave {
-      animation: list-leave 300ms ease both;
-    }
-  `,
-})
-export class AnimatedList {
-  readonly items = signal<Item[]>([]);
-  readonly byId = (item: Item) => item.id;
-  #nextId = 1;
-
-  add(): void {
-    const id = this.#nextId++;
-    this.items.update((list) => [...list, { id, name: `Item ${id}` }]);
-  }
-
-  remove(id: number): void {
-    this.items.update((list) => list.filter((item) => item.id !== id));
-  }
-}
-```
-
-- **`[each]`** is the list, and the `<ng-template>` renders one item. `let-item` names the item.
-- **`[trackBy]`** returns a unique key per item, like `track` in `@for`. The default uses the item itself, which only works for strings, numbers and other values you don't recreate.
-- **The classes go on each item's first element**, here the `<view>` inside the template.
-- **Items in the first render don't animate.** Only items added or removed later do.
-- **A removed item stays in place** while it animates out. If it comes back before the leave animation ends, it stops leaving.
-- **`(afterEnter)` and `(afterLeave)` emit the item** that finished animating.
+Unit tests run with them off already: `TestBed` turns them off unless you pass `animationsEnabled: true`.
 
 ## Limitations
 
@@ -357,8 +184,9 @@ export class AnimatedList {
 
 ## Related
 
+- [Enter and leave with `LynxTransition`](/guide/animations/lynx-transition)
 - [Animations](/guide/animations/): choose between transitions, keyframes and code
-- [`LynxTransition` and `LynxTransitionGroup` API](/api/angular-lynx/animation)
-- [Transitions example](/examples/transitions)
+- [Animate from code](/guide/animations/programmatic): the element's `animate()` method
+- [`provideAnimateEnterLeaveDisabled()` API](/api/angular-lynx/animation#provideanimateenterleavedisabled)
 - [Animations example](/examples/animations), with `animate.enter` and `animate.leave`
 - [Animations on angular.dev](https://angular.dev/guide/animations)

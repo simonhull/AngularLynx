@@ -204,6 +204,12 @@ final class LynxViewController: UIViewController, LynxViewLifecycle {
     }
     // Bundled files for the main thread's fetch and Image (AssetsModule).
     config.register(AssetsModule.self)
+    // The secure random bytes behind the main thread's
+    // crypto.getRandomValues() (CryptoModule), by name: the generator leaves
+    // its source out of an app whose code never calls it.
+    if let crypto = NSClassFromString("AngularLynxCryptoModule") as? LynxModule.Type {
+      config.register(crypto)
+    }
     // The full collections the runtime asks for after screens go
     // (ShellModule).
     // Its param reaches this controller, for the app's color scheme.

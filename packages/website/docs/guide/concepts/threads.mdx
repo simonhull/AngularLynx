@@ -34,7 +34,7 @@ flowchart TB
 
 - **Your app draws the UI on the main thread.** Its templates become the native elements on screen.
 - **Your event handlers run on the main thread**, right when the native event fires. That's why a tap gets a response without waiting for the other thread.
-- **The background thread runs calls for your app.** Some AngularLynx services, such as [`LynxLogger`](/guide/debugging) and [`LynxNativeModule`](/api/angular-lynx/native-module), send calls there for you. Your own code gets there through a [background function](/api/main-thread/background-fn).
+- **The background thread runs calls for your app.** Some AngularLynx services, such as [`LynxLogger`](/guide/debugging) and [`LynxNativeModule`](/api/angular-lynx/host/native-module), send calls there for you. Your own code gets there through a [background function](/api/main-thread/background-fn).
 
 Constructors, `ngOnInit` and effects run once, like in a browser.
 
@@ -91,7 +91,7 @@ export class Item {
 | Make network requests                       | Background      | Use `HttpClient` or `fetch` from anywhere. AngularLynx sends the requests to the background thread. See [HTTP requests](/guide/http)                    |
 | Move an element on every frame, e.g. a drag | Main            | Use a [main-thread script](/guide/main-thread/)                                                                                                         |
 | Load a font at runtime                      | Background      | Call `LynxFont.addFont()` from anywhere. AngularLynx sends it to the background thread. See [Custom fonts](/guide/custom-fonts/#load-a-font-at-runtime) |
-| Call your host app's native code            | Background      | Use [`LynxNativeModule`](/api/angular-lynx/native-module). AngularLynx sends the calls to the background thread                                         |
+| Call your host app's native code            | Background      | Use [`LynxNativeModule`](/api/angular-lynx/host/native-module). AngularLynx sends the calls to the background thread                                    |
 
 ## Related
 

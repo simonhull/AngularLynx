@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// cspell:ignoreRegExp /_ngattr_[A-Za-z0-9_-]+/g
 // cspell:words ɵɵdefineComponent ɵɵelementStart ɵɵelement ɵɵelementEnd
 //
 // The runtime's half of the build plugin's static blocks (its
@@ -29,6 +30,7 @@ import { globalEvents } from '../global-events';
 import { LynxDocument } from '../lynx-document';
 import { getPageId, setPageElementRef } from '../lynx-document/page-ref';
 import { LynxElement } from '../lynx-element';
+import { resetAttributeSelectors } from '../lynx-element/attribute-selectors';
 import { markFirstRenderComplete } from '../lynx-render-lifecycle';
 import { LynxRendererFactory2 } from '../renderer/lynx-renderer-factory2';
 import { LYNX_DOCUMENT } from '../renderer/token';
@@ -309,6 +311,41 @@ describe('static blocks', () => {
     expect(root.children[1]!.children).toEqual([]);
     expect(root.children[1]!.attrs.get('text')).toBe('Hello there');
     expect(staticBlockSize(BLOCK)).toBe(4);
+  });
+
+  it('gives an element the classes of the attribute selectors it matches', () => {
+    // As the build plugin's style index lists `.btn[disabled]` and
+    // `[aria-expanded='true']` (see lynx-element/attribute-selectors.ts):
+    // a static element's attributes never reach LynxElement.setAttribute.
+    (
+      globalThis as { __angularLynxStyleIndex?: unknown }
+    ).__angularLynxStyleIndex = {
+      rules: [],
+      attributes: {
+        disabled: [['_ngattr_disabled']],
+        'aria-expanded': [['_ngattr_aria-expanded_Etrue', '=', 'true']],
+      },
+    };
+    resetAttributeSelectors();
+    try {
+      const block: StaticBlock = [
+        ['view', 'btn', '', ['disabled', '', 'aria-expanded', 'true'], []],
+        ['view', '', '', ['aria-expanded', 'false'], []],
+        ['view', '', '', ['disabled', ''], []],
+      ];
+      const root = makeEl('view');
+      buildStaticBlock(root as never, block, 's');
+      expect(root.children.map((child) => child.classes)).toEqual([
+        ['btn', '_ngattr_disabled', '_ngattr_aria-expanded_Etrue', 's'],
+        ['s'],
+        ['_ngattr_disabled', 's'],
+      ]);
+      expect(root.children[0]!.attrs.get('disabled')).toBe('');
+    } finally {
+      delete (globalThis as { __angularLynxStyleIndex?: unknown })
+        .__angularLynxStyleIndex;
+      resetAttributeSelectors();
+    }
   });
 
   it('makes a raw-text for a text in a <text> that is in a text', () => {

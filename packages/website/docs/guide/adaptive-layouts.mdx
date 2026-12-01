@@ -26,7 +26,7 @@ Lynx 4 lays the page out again whenever the app's size changes, as long as the [
 
 ## Change the screen with `LynxViewport`
 
-When the layout itself should change, such as showing a list and its details side by side once there's room, read [`LynxViewport`](/api/angular-lynx/viewport):
+When the layout itself should change, such as showing a list and its details side by side once there's room, read [`LynxViewport`](/api/angular-lynx/device/viewport):
 
 ```typescript title="src/app/inbox.ts"
 import { Component, computed, inject } from '@angular/core';
@@ -54,7 +54,7 @@ export class Inbox {
 - **`orientation()`** is `'portrait'` or `'landscape'`: the page's shape, not the way the phone is held. An unfolded phone held upright can be either.
 - **The values arrive before Lynx lays the page out at the new size**, so the screen changes in one step.
 
-[`LynxSystemInfo`](/api/angular-lynx/system-info)'s `screenWidth` and `screenHeight` are the screen's size when the page started, and don't follow a fold. Use `LynxViewport` instead.
+[`LynxSystemInfo`](/api/angular-lynx/device/system-info)'s `screenWidth` and `screenHeight` are the screen's size when the page started, and don't follow a fold. Use `LynxViewport` instead.
 
 ## `@media` rules
 
@@ -106,6 +106,6 @@ Without the global props, `LynxViewport` still follows the page's size, a moment
 
 ## Related
 
-- [`LynxViewport`](/api/angular-lynx/viewport)
+- [`LynxViewport`](/api/angular-lynx/device/viewport)
 - [Safe area](/guide/safe-area)
 - [What the generated apps pass](/guide/embedding/host-data#what-the-generated-apps-pass)

@@ -62,7 +62,7 @@ export class SortPicker {
 - The sheet draws in an [`<overlay>`](/api/elements/overlay), so it covers the whole screen wherever it sits in your template.
 - When it opens, a screen reader moves into the panel and stays inside it until the sheet closes.
 - Android's back button closes it.
-- On Android, a second after the first sheet in your app is drawn, it draws itself once where it opens, unseen: in a backdrop faded almost out, for a few frames, taking no touches or focus. Android draws a sheet slowly the first time in a process, so its first opening would otherwise start with late frames.
+- On Android, a second after the first sheet in your app is drawn, it draws itself once where it opens, unseen. It's in a backdrop faded almost out, for a few frames, taking no touches or focus. Android draws a sheet slowly the first time in a process, so its first opening would otherwise start with late frames.
 - It keeps moving while your app works: Core Animation runs its slides on iOS, as it does a UIKit sheet's.
 
 ### Drag to dismiss
@@ -129,7 +129,7 @@ It's `undefined` while the sheet is closed, so each open starts at the first det
 - **Below full height it floats.** The glass sheet is inset 8px from the screen's sides and bottom, so the page shows around it. Its corners are concentric with the screen's.
 - **At full height it turns opaque** and meets the edges, as iOS 26 sheets do. Dragging between the two blends from one to the other.
 - **The backdrop dims less**, as iOS dims behind a sheet.
-- **It can grow out of the button that presents it.** Mark the button with `[uiSheetSource]="sheet"` and the glass sheet grows out of it rather than sliding up, and shrinks back into it as it closes (see [Sheet](/dolan/sheet#from-the-button-that-presents-it)).
+- **It can grow out of the button that presents it.** Mark the button with `[uiSheetSource]="sheet"`. The glass sheet then grows out of it rather than sliding up, and shrinks back into it as it closes (see [Sheet](/dolan/sheet#from-the-button-that-presents-it)).
 
 What each platform draws:
 

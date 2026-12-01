@@ -10,7 +10,9 @@ Find out when an element scrolls onto or off the screen. Use it to render heavy 
 | Record impressions across the whole page, for example for analytics | The [`LynxGlobalExposure` service](#track-impressions-across-the-page): batched events for tagged elements |
 | Watch elements from code, or use a library written for the browser  | [`IntersectionObserver`](#use-intersectionobserver), as on the web                                         |
 
-All three follow the element as it scrolls and moves, not whether the app is in front. On iOS, an element stays on screen with Control Center, Notification Center or the app switcher over the app, and while the app is in the background, as it does in a browser whose window is covered.
+All three follow the element as it scrolls and moves, not whether the app is in front.
+
+On iOS, an element stays on screen while the app is in the background. It also stays on screen with Control Center, Notification Center or the app switcher over the app. A browser does the same when its window is covered.
 
 ## Watch one element
 
@@ -81,7 +83,7 @@ export class SceneFrame {
 - **It reports each element once observing starts**, as a browser does, then each time the element comes into view or leaves it. The first report waits for the element's first layout. After that, the same rules as `lynxExposure` decide what counts as visible.
 - **Entries have the browser's fields**: `isIntersecting`, `intersectionRatio`, `boundingClientRect`, `intersectionRect`, `rootBounds` and `target`. The boxes are measured when Lynx notices the change, so an element scrolling into view reports a small `intersectionRatio`.
 - **In tests**, [`fireEvent.uiappear()` and `fireEvent.uidisappear()`](/api/testing-library/event-reference#coming-into-view) bring an element into view and take it out.
-- **It's in your app's bundle only when the app uses it**: the build adds it where a file of your app or its libraries names `IntersectionObserver`, or has an `@defer (on viewport)` block. Code that looks it up by a name it builds at runtime finds it missing, unless another file names it: call `ɵenableIntersectionObserver()` from `@blotch/angular-lynx` first.
+- **It's in your app's bundle only when the app uses it.** The build adds it for a file of your app or its libraries that names `IntersectionObserver` or has an `@defer (on viewport)` block. Code that looks it up by a name it builds at runtime finds it missing, unless another file names it. In that case, call `ɵenableIntersectionObserver()` from `@blotch/angular-lynx` first.
 
 ### Thresholds, a root margin and a root
 
@@ -106,8 +108,14 @@ const nearEnd = new IntersectionObserver(
 - **`rootMargin`** grows the root's box before the element is checked against it, or shrinks it with negative values, in `px` or `%`. Percentages are of the root's height for the top and bottom, and of its width for the sides.
 - **`root`** is an element around the observed one, such as a `<scroll-view>` or `<list>`. The element is checked against the root, clipped by the scroll containers between them, and not against the screen.
 - **`rootMargin` grows only the root**, as in the browser, and not the scroll containers inside it. To load ahead in a `<scroll-view>` or `<list>`, make it the root, as `nearEnd` does above.
-- **With any of these options, the observer measures the element itself**: when it's laid out, when it comes into view or leaves, and 20 times a second while a scroll container between it and the root scrolls. That's a measurement per observed element each time, so leave the options out when all you need is to know when an element comes into view and leaves.
-- **In tests**, `fireEvent.uiappear()` brings all of the element into view (an `intersectionRatio` of 1), and `fireEvent.uidisappear()` takes all of it out, since the test environment has no layout to measure.
+- **With any of these options, the observer measures the element itself.** It measures:
+  - when the element is laid out
+  - when it comes into view or leaves
+  - 20 times a second while a scroll container between it and the root scrolls
+
+  That's a measurement per observed element each time. So leave the options out when all you need is to know when an element comes into view and leaves.
+
+- **In tests**, `fireEvent.uiappear()` brings all of the element into view (an `intersectionRatio` of 1). `fireEvent.uidisappear()` takes all of it out. It's all or nothing because the test environment has no layout to measure.
 
 ## Track impressions across the page
 

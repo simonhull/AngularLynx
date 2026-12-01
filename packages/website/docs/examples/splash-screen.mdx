@@ -6,7 +6,7 @@ Tidepool, a tide table whose first screen waits 1.2 seconds for its tides. Its l
 
 ## Key concepts
 
-- **`splash` in angular.json**: the logo, 180 points wide, on a sand color, with a white logo on a dark sea color for dark mode. `ng build --platform` makes the launch screen and the Android splash screen from them. See [The splash screen](/guide/native-apps#the-splash-screen).
+- **`splash` in angular.json**: the logo, 180 points wide, on a sand color, with a white logo on a dark sea color for dark mode. `ng build --platform` makes the launch screen and the Android splash screen from them. See [The splash screen](/guide/native-apps/app-identity#the-splash-screen).
 - **`provideSplashScreen({ hide: 'afterFirstNavigation' })`**: keeps the splash screen up until the first navigation ends, which waits for the route's resolver. Without it, the splash screen would go at Angular's first frame, and the app would show an empty screen while the tides load.
 - **The first screen starts on the splash screen's color**, in `styles.css`, so the fade shows only the tides coming in.
 
@@ -14,5 +14,5 @@ Run it with `ng serve --platform ios` or `--platform android` to see the splash 
 
 ## Related
 
-- [`LynxSplashScreen` API](/api/angular-lynx/splash-screen)
+- [`LynxSplashScreen` API](/api/angular-lynx/host/splash-screen)
 - [Run on iOS and Android](/guide/native-apps)

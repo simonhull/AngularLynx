@@ -29,7 +29,7 @@ export class ProfileCard {}
 
 - **There's no browser underneath.** iOS and Android each have their own UI toolkit, and Lynx turns each [element](/guide/glossary#element) into a piece of it. HTML tags have no meaning there, so Lynx defines its own small set.
 - **`<view>` is the box, like a `<div>`.** `<text>` holds text and `<image>` shows a picture. The [mapping table](#html-to-lynx-mapping) lists the rest.
-- **Import `LYNX_ELEMENTS`** in every component that uses Lynx elements. The template type checker and `ng test` need it. The build accepts the tags and their attributes without it, and warns about a component you use but left out of `imports`, or a mistyped input (see [Elements](/api/angular-lynx/elements)).
+- **Import `LYNX_ELEMENTS`** in every component that uses Lynx elements. The template type checker and `ng test` need it. The build accepts the tags and their attributes without it, and warns about a component you use but left out of `imports`, or a mistyped input (see [Elements](/api/angular-lynx/elements/)).
 - **Common HTML tags render as Lynx elements.** A `<div>` renders as a `<view>`, and a `<p>` as a `<text>`. That gets ported web code on screen. See [HTML tags](#html-tags).
 
 Style elements with CSS classes or `style`, as on the web. Lynx CSS has some gaps, such as no `:hover` and no `::before`. See [CSS on Lynx](/guide/styling/).
@@ -47,10 +47,10 @@ Style elements with CSS classes or `style`, as on the web. Lynx CSS has some gap
 </view>
 ```
 
-- **Only a `<text>` draws text.** A word placed straight in a `<view>` still shows: AngularLynx draws it in a `<text>` of its own, which takes the text styles of its ancestors' classes, as the [HTML tags](#html-tags) do.
+- **Only a `<text>` draws text.** A word placed straight in a `<view>` still shows, because AngularLynx wraps it in a `<text>` of its own. That `<text>` takes the text styles of its ancestors' classes, as the [HTML tags](#html-tags) do.
 - **Nest `<text>` for inline styles.** A `<text>` inside another `<text>` flows inline, like a `<span>`, and picks up text styles such as color from the outer one.
 - **Write text across lines naturally.** AngularLynx trims the leading and trailing spaces that template indentation leaves, so the text above renders flush.
-- **A `<text>` you write inherits only its font size, and more inside a `<text>`.** A `font-size` on a `<view>` reaches the `<text>` inside it, as on the web, but a `color` doesn't. Set the other text styles on the `<text>` element.
+- **From a `<view>`, a `<text>` you write inherits only its font size.** A `font-size` on the `<view>` reaches it, as on the web, but a `color` doesn't. Set the other text styles on the `<text>` itself. Inside another `<text>`, it inherits more.
 
 <Go example="element-text" defaultFile="src/app/app.ts" />
 
@@ -129,9 +129,10 @@ A template written for the browser renders: AngularLynx creates the Lynx element
 What carries over:
 
 - **Text tags hold text.** Text shows inside them, and a tag inside one runs inline, so `<p>Joined <strong>today</strong></p>` reads as one line.
-- **Text and inline tags share a line.** In a block tag or a `<view>`, text and the inline tags beside it (`span`, `a`, `strong` and the like, not `p` or `button`) run on as one line: `<div>Hi <b>there</b>, <a>friend</a></div>`. In a flex or grid container, each is an item of its own, as on the web.
+- **Text and inline tags share a line.** In a block tag or a `<view>`, text runs on as one line with the inline tags beside it: `<div>Hi <b>there</b>, <a>friend</a></div>`. Inline tags are `span`, `a`, `strong` and the like, not `p` or `button`. In a flex or grid container, each is an item of its own, as on the web.
 - **A space alone between two tags is dropped, as in any Angular app.** Angular's compiler deletes whitespace-only text by default, so `<b>Name:</b> <span>{{ name }}</span>` reads "Name:Ada" in a browser too. Write the space as `&ngsp;` (`<b>Name:</b>&ngsp;<span>…</span>`), put it inside a tag, or set `preserveWhitespaces: true` on the component.
-- **Text styles inherit.** A `color`, `font-size`, `font-weight`, `line-height` or `text-align` that an ancestor's class or stylesheet rule sets reaches the text tags and the loose text inside it, as on the web. A `<text>` you write as a Lynx element takes only its font size this way.
+- **Text styles inherit.** An ancestor's class or stylesheet rule can set `color`, `font-size`, `font-weight`, `line-height` or `text-align`. That reaches the text tags and the loose text inside it, as on the web. A `<text>` you write as a Lynx element takes only its font size this way.
+- **Inline styles inherit as rules do.** An inline `style` or `[style.x]` binding passes text styles down to HTML text tags and loose text. So `<div style="color: red">` colors the `<p>` inside it, and `<text style="font-size: 18px">` the `<b>` inside it.
 - **An `<img>` takes its picture's size,** until CSS gives it one. Its `alt` is what screen readers say.
 - **Type selectors still match.** `p { margin-bottom: 8px; }` styles every `<p>`.
 - **`hidden` hides the element,** as `[hidden]="!open()"` does on the web.
@@ -139,20 +140,56 @@ What carries over:
 
 What doesn't carry over:
 
-- **Inline styles inherit as rules do.** An inline `style` or `[style.x]` binding passes text styles down to HTML text tags and loose text: `<div style="color: red">` colors the `<p>` inside it, and `<text style="font-size: 18px">` the `<b>` inside it.
 - **An inline tag in a `<text>` you write matches that `<text>`.** That `<text>` inherits only its font size, so the tag takes the styles the `<text>` sets itself, and its size. `<text>Total: <b>{{ sum }}</b></text>` stays one size, whatever the size around it.
-- **An inline tag in a line draws no box.** On iOS and Android, a `<span>` or `<code>` in the middle of a line shows its background behind its letters, without padding, borders or rounded corners. A badge on a line of its own keeps them.
-- **Inline text tags keep their browser text styles.** The build makes `<b>` and `<strong>` bold, `<em>`, `<i>`, `<cite>`, `<dfn>` and `<var>` italic, `<u>` and `<ins>` underlined, `<s>` and `<del>` struck through, `<code>`, `<kbd>` and `<samp>` monospace, `<small>` smaller, `<sub>` and `<sup>` smaller and lowered or raised, and `<mark>` black on yellow. An `<a>` with an `href` is underlined in the link color (lighter in dark mode), and an `<abbr>` with a `title` has a dotted underline. Your own CSS for them wins, as it would in a browser. The differences:
-  - A `<u>` or `<ins>` (or a link) inside an `<s>` or `<del>`, or the other way round, gets both lines from a rule with two classes, which beats a single class of yours on either tag of the pair.
-  - An `<a routerLink>` has no `href`, so it keeps the text's own style.
-  - On iOS and Android, a `<sup>` or `<sub>` inside a tag you raise by pixels (`vertical-align: 10px`) rises by its own distance only. Lynx can't add an `em` distance to pixels. Raise the outer tag by an `em` distance instead, and the `<sup>` rises by both, or give the `<sup>` a pixel distance of its own (`style="vertical-align: 6px"`), which adds to the outer tag's. The same goes for a tag with an `em` distance in its own inline style inside a tag raised by pixels.
-  - Android draws no dotted line under an `<abbr>`, and Lynx Explorer on Android draws `<code>` in the default font, not monospace (your app's own build has it).
-- **A `<q>` draws quotation marks in its language,** as a browser does: “ ” around its text in English, and ‘ ’ inside another `<q>`; « » in French; „ “ in German. Its language is the nearest `lang` attribute on it or above it, or else the app's `LOCALE_ID` (which `provideLocale()` sets), as a localized web build sets `<html lang>` to the locale. CSS `quotes` changes the marks, as in a browser, from a rule (`q { quotes: '«' '»' '‹' '›' }`, or `none` for no marks), on the `<q>` or inherited from an element above it, or from an inline style. A rule the runtime can't tell applies to the `<q>` (a selector with an attribute, a sibling or `:first-child`, or a rule in a `@media`) leaves it its language's marks, and so does a `var()`.
+- **An inline tag in a line draws no box.** On iOS and Android, a `<span>` or `<code>` in the middle of a line shows only its background, behind its letters. It has no padding, borders or rounded corners. A badge on a line of its own keeps them.
+- **Inline text tags keep their browser text styles,** with a few differences. See [Inline tag styles](#inline-tag-styles).
+- **A `<q>` draws quotation marks in its language,** but some CSS can't change them. See [Quotation marks](#quotation-marks).
 - **There are no other browser styles.** An `<h1>` is the size of any other text and a `<button>` has no border, as with Tailwind's Preflight reset. Style them yourself.
 - **There's no browser behavior.** `<a href>` opens nothing (use `routerLink`), a `<form>` doesn't submit, and `disabled` doesn't stop a `<button>`'s taps.
 - **Other tags don't work.** A `<table>`, `<select>` or `<br>` renders as a plain `<view>`, and the build warns about it.
 
 Write Lynx elements in new code. They have their own attributes, such as `<image mode>`, and `$event` types with what each event sends.
+
+### Inline tag styles
+
+The build gives inline text tags their browser text styles:
+
+- **Bold:** `<b>` and `<strong>`
+- **Italic:** `<em>`, `<i>`, `<cite>`, `<dfn>` and `<var>`
+- **Underlined:** `<u>` and `<ins>`
+- **Struck through:** `<s>` and `<del>`
+- **Monospace:** `<code>`, `<kbd>` and `<samp>`
+- **Smaller:** `<small>`, plus `<sub>` and `<sup>`, which are also lowered or raised
+- **Black on yellow:** `<mark>`
+- **Underlined in the link color** (lighter in dark mode): an `<a>` with an `href`
+- **Dotted underline:** an `<abbr>` with a `title`
+
+Your own CSS for them wins, as it would in a browser. The differences:
+
+- **Two lines from one pair.** A `<u>` or `<ins>` (or a link) inside an `<s>` or `<del>`, or the other way round, gets both lines. They come from a rule with two classes, which beats a single class of yours on either tag of the pair.
+- **`<a routerLink>` keeps the text's style.** It has no `href`, so it isn't styled as a link.
+- **Raised tags don't add `em` to pixels.** On iOS and Android, a `<sup>` or `<sub>` inside a tag you raise by pixels (`vertical-align: 10px`) rises by its own distance only. Lynx can't add an `em` distance to pixels.
+  - Raise the outer tag by an `em` distance instead, and the `<sup>` rises by both.
+  - Or give the `<sup>` a pixel distance of its own (`style="vertical-align: 6px"`), which adds to the outer tag's.
+  - The same goes for a tag with an `em` distance in its own inline style, inside a tag raised by pixels.
+- **Android draws no dotted line under an `<abbr>`.** Lynx Explorer on Android also draws `<code>` in the default font, not monospace. Your app's own build has it.
+
+### Quotation marks
+
+A `<q>` draws quotation marks in its language, as a browser does:
+
+- “ ” around its text in English, and ‘ ’ inside another `<q>`
+- « » in French
+- „ “ in German
+
+**Its language** is the nearest `lang` attribute on it or above it. Without one, it's the app's `LOCALE_ID` (which `provideLocale()` sets), as a localized web build sets `<html lang>` to the locale.
+
+**CSS `quotes` changes the marks,** as in a browser. Set it in a rule (`q { quotes: '«' '»' '‹' '›' }`, or `none` for no marks), on the `<q>` or inherited from an element above it. An inline style works too.
+
+Some `quotes` values leave a `<q>` its language's marks:
+
+- **A rule the runtime can't tell applies to the `<q>`:** a selector with an attribute, a sibling or `:first-child`, or a rule in a `@media`
+- **A `var()`**
 
 ## HTML to Lynx mapping
 
@@ -184,4 +221,4 @@ Every element, including the ones with no HTML equivalent, has a reference page 
 - [Handling taps and events](/guide/elements/event-handling)
 - [CSS on Lynx](/guide/styling/): every CSS difference from the web
 - [Content projection](/guide/content-projection): `<ng-content>` and the `<text>` rules
-- [`LYNX_ELEMENTS`](/api/angular-lynx/elements): every element directive
+- [`LYNX_ELEMENTS`](/api/angular-lynx/elements/): every element directive

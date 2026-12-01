@@ -19,11 +19,12 @@ Give the shared library a `tsconfig.json` of its own that extends the preset:
 }
 ```
 
-Check it with `npx tsc -p libs/shared`, and in CI.
+Check it with `npx tsc -p libs/shared`, and add that command to CI or to your lint script.
 
-- **It only checks the library.** Each app still compiles the library's files with its own configuration, as before.
+- **Nothing else applies the preset.** `ng build`, `ng serve` and `ng test` compile the library's files with each app's own configuration, as before, so a browser-only API in the library only shows up when its own `tsc -p` runs. Without that step, the preset does nothing.
 - **The preset sets `lib` and `types`.** They hold only what Lynx's [main thread](/guide/glossary#main-thread), where Angular runs, has. TypeScript's `dom` library isn't in them, so `document`, `window` and `localStorage` are type errors.
-- **It needs `moduleResolution` set to `bundler`**, as above and as `ng new` sets it, so TypeScript finds the preset's types through the package's exports. `node16` works too, with `"module": "Node16"`, which it requires.
+- **It needs `moduleResolution` set to `bundler`**, as above and as `ng new` sets it, so TypeScript finds the preset's types through the package's exports. `node16` works too, with `"module": "Node16"`, which it requires. `node` (node10) finds the preset's types, but not Angular's own entry points such as `@angular/common/http`, and TypeScript 6 reports it as deprecated unless you set `"ignoreDeprecations": "6.0"`. TypeScript 7 removes it.
+- **The preset turns on `skipLibCheck`.** TypeScript then skips every declaration file, including the library's own `.d.ts` files, not just those in `node_modules`. Angular's declarations name DOM types the preset leaves out, so turning it off reports errors in them.
 - **`@blotch/angular-lynx` must resolve from the library's folder.** In a workspace, the AngularLynx app's dependency is enough.
 
 ## Write a store
@@ -48,17 +49,22 @@ export const API_URL = new InjectionToken<string>('API_URL');
 @Injectable({ providedIn: 'root' })
 export class TodoStore {
   readonly #http = inject(HttpClient);
-  readonly #api = inject(API_URL);
+  // One URL for reading and saving, with or without a slash at the end of
+  // API_URL, and keeping any path it has (https://example.com/api).
+  readonly #todosUrl = `${inject(API_URL).replace(/\/$/, '')}/todos`;
   readonly #query = signal('');
 
   readonly todos = httpResource<Todo[]>(() => {
-    const url = new URL('/todos', this.#api);
+    const url = new URL(this.#todosUrl);
     url.searchParams.set('q', this.#query());
     return url.href;
   });
 
-  readonly remaining = computed(
-    () => this.todos.value()?.filter((todo) => !todo.done).length ?? 0,
+  // A failed request leaves no value: reading value() then throws.
+  readonly remaining = computed(() =>
+    this.todos.hasValue()
+      ? this.todos.value().filter((todo) => !todo.done).length
+      : 0,
   );
 
   search(query: string): void {
@@ -67,7 +73,7 @@ export class TodoStore {
 
   add(title: string) {
     const todo: Todo = { id: crypto.randomUUID(), title, done: false };
-    return this.#http.post<Todo>(`${this.#api}/todos`, todo);
+    return this.#http.post<Todo>(this.#todosUrl, todo);
   }
 }
 ```
@@ -94,19 +100,21 @@ export const appConfig = {
 
 Everything below works on the phone and in a current browser. Where Lynx's version does less, the preset's types do less too.
 
-| API                                                                                    | On Lynx                                                                                                                             |
-| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Angular: DI, signals, `resource`, `httpResource`, `HttpClient`, RxJS                   | As on the web                                                                                                                       |
-| `console`                                                                              | `log`, `info`, `warn`, `error`, `debug`, `time`, `timeEnd`, `group`, `groupEnd`, `table` and `count`. No `trace`, `assert` or `dir` |
-| `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`                           | Return numbers. Arguments after the delay aren't passed to the callback                                                             |
-| `requestAnimationFrame`, `requestIdleCallback`, `queueMicrotask`                       | `requestIdleCallback` takes no options                                                                                              |
-| `URL`, `URLSearchParams`                                                               | As on the web, with `URL.createObjectURL()` for a `Blob`                                                                            |
-| `AbortController`, `AbortSignal`                                                       | No `AbortSignal.timeout()`, `any()` or `abort()`, and no `onabort`                                                                  |
-| `fetch`, `Headers`, `Request`, `Response`                                              | Absolute URLs. A body can't be `FormData` or a stream                                                                               |
-| `Blob`, `ReadableStream`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `DOMException` | `TextDecoder` decodes UTF-8 only. `ReadableStream` has default readers only                                                         |
-| `performance.now()`                                                                    | Can jump when the phone's clock changes                                                                                             |
-| `crypto.randomUUID()`                                                                  | Not cryptographically secure. There's no `crypto.getRandomValues()` or `crypto.subtle`                                              |
-| JavaScript built-ins up to ES2025, and `Array.fromAsync()`, `Error.isError()`          | [JavaScript language level](/guide/concepts/javascript-environment#javascript-language-level)                                       |
+| API                                                                                    | On Lynx                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Angular: DI, signals, `resource`, `httpResource`, `HttpClient`, RxJS                   | As on the web                                                                                                                                             |
+| `console`                                                                              | `log`, `info`, `warn`, `error`, `debug`, `time`, `timeEnd`, `group`, `groupEnd`, `table` and `count`. No `trace`, `assert` or `dir`                       |
+| `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`                           | Return numbers. Arguments after the delay aren't passed to the callback                                                                                   |
+| `requestAnimationFrame`, `requestIdleCallback`, `queueMicrotask`                       | `requestIdleCallback` takes no options                                                                                                                    |
+| `URL`, `URLSearchParams`                                                               | As on the web, with `URL.createObjectURL()` for a `Blob`                                                                                                  |
+| `AbortController`, `AbortSignal`                                                       | No `AbortSignal.timeout()`, `any()` or `abort()`, and no `onabort`                                                                                        |
+| `fetch`, `Headers`, `Request`, `Response`                                              | Absolute URLs. A body can't be `FormData` or a stream                                                                                                     |
+| `Blob`, `ReadableStream`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `DOMException` | `TextDecoder` decodes UTF-8 only. `ReadableStream` has default readers only                                                                               |
+| `EventTarget`, `Event`, `CustomEvent`                                                  | `new EventTarget()` and `extends EventTarget`, with the browser's listener options. A target has no parent to pass an event to                            |
+| `structuredClone()`                                                                    | A buffer in `transfer` is copied, and the original keeps its bytes. Only buffers can be transferred                                                       |
+| `performance.now()`                                                                    | Can jump when the phone's clock changes                                                                                                                   |
+| `crypto.getRandomValues()`, `crypto.randomUUID()`                                      | `getRandomValues()` fills integer arrays only, and is missing in Lynx Explorer. `randomUUID()` isn't cryptographically secure. There's no `crypto.subtle` |
+| JavaScript built-ins up to ES2025, and `Array.fromAsync()`, `Error.isError()`          | [JavaScript language level](/guide/concepts/javascript-environment#javascript-language-level)                                                             |
 
 ## What to keep out of it
 
@@ -114,10 +122,9 @@ These are type errors under the preset. Keep them in the app that has them, or p
 
 - **The DOM:** `document`, `window`, `navigator`, elements. Lynx's `document` and `window` are stand-ins, not a DOM.
 - **Storage:** `localStorage` and `sessionStorage`. Declare an abstract class in the library, and provide it from each app, with `localStorage` on the web and [`LynxLocalStorage`](/guide/persistent-storage) on the phone.
-- **`structuredClone()`:** copy plain data with `JSON.parse(JSON.stringify(value))`.
 - **`FormData` and `WebSocket`:** Lynx has neither.
-- **`EventTarget`:** use a signal or an RxJS `Subject` for your own events.
 - **`XMLHttpRequest`:** it exists, but use `HttpClient` or `fetch`.
+- **A bare `Uint8Array` as a `Blob` part or a request body:** the DOM's types take only a view of an `ArrayBuffer` there, so type it `Uint8Array<ArrayBuffer>`. `TextEncoder.encode()` returns one.
 - **Newer JavaScript the engine can't add:** `new Error(message, { cause })`, resizable `ArrayBuffer`s, `Float16Array` and `Atomics`.
 
 ### Storage behind a service
@@ -144,9 +151,10 @@ The web app provides its own class, which reads and writes `localStorage`.
 
 - **`Intl`.** TypeScript's base library declares it, so the preset can't leave it out, but Lynx has it only when you add it with the [`intl` build option](/guide/i18n/intl). Without it, `toLocaleString()` ignores the locale.
 - **The `d` and `v` regular expression flags.** TypeScript checks them against your `target`, not `lib`.
-- **A global reached by a name built at runtime,** such as `globalThis['fe' + 'tch']`. See [Added only when used](/guide/concepts/javascript-environment#added-only-when-used).
+- **Error's `cause` through loosely typed arguments.** `new Error(message, { cause })` is a type error, but `new Error(...args)` with `args: any[]` isn't.
+- **A global reached by a name built at runtime,** such as `globalThis['fe' + 'tch']` or `globalThis[name]`. See [Added only when used](/guide/concepts/javascript-environment#added-only-when-used).
 
-The app's tests can catch the first: with [`strictGlobals`](/guide/testing/#strict-globals) on, `ng test` gives the app's code, and a library it shares, only the globals this page lists, so a test that reaches for `Intl` (without the `intl` option), `structuredClone()` or `localStorage` fails as the app would on a phone.
+The app's tests can catch the first: with [`strictGlobals`](/guide/testing/#strict-globals) on, `ng test` gives the app's code, and a library it shares, only the globals this page lists, so a test that reaches for `Intl` (without the `intl` option), `FormData` or `localStorage` fails as the app would on a phone.
 
 ## Use a DOM API on purpose
 

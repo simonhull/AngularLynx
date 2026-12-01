@@ -171,7 +171,7 @@ The [UI components](/dolan/) theme works this way. Its Tailwind plugin turns `bg
 
 ## Selectors and rules
 
-- **Selectors that work:** type (`text`), class, ID, `*`, compound (`.a.b`), descendant, child (`>`), sibling (`+`, `~`), and `:not()`.
+- **Selectors that work:** type (`text`), class, ID, `*`, compound (`.a.b`), descendant, child (`>`), sibling (`+`, `~`), `:not()`, and attribute selectors such as `[disabled]`, which the build turns into classes (see [Attribute selectors](#attribute-selectors)).
 - **At-rules that work:** `@font-face`, `@keyframes`, `@import` and `@media`, against the page's size (see [Adaptive layouts](/guide/adaptive-layouts#media-rules)).
 
 | Missing                                                     | Use instead                                                         |
@@ -179,7 +179,6 @@ The [UI components](/dolan/) theme works this way. Its Tailwind plugin turns `bg
 | `:hover`, `:focus`, `:active`                               | A class bound to a signal: see [Pressed states](#pressed-states)    |
 | `::before`, `::after`                                       | A real element                                                      |
 | `:first-child`, `:nth-child()` and other structural classes | A class bound to `@for`'s `$first`, `$last` or `$index`             |
-| Attribute selectors such as `[disabled]`                    | A class                                                             |
 | `:is()`, `:where()`, `:has()`                               | Separate selectors                                                  |
 | `@supports`, `@layer`, `@container`, `@property`            | Nothing                                                             |
 | `!important`                                                | A more specific selector                                            |
@@ -190,6 +189,35 @@ The [UI components](/dolan/) theme works this way. Its Tailwind plugin turns `bg
 **Combinators restyle when a class changes**, as on the web. `.selected .label` applies as soon as an ancestor gains `selected`.
 
 To turn this off, set the `enableCSSInvalidation` [plugin option](/api/build/) to `false`. That saves Lynx some work when a class changes. A combinator then only matches when the element's own classes are set.
+
+### Attribute selectors
+
+Lynx's CSS engine matches no attribute selector, so the build turns each into a class, and the runtime gives an element that class while its attribute matches. Write them as on the web:
+
+```css title="src/styles.css"
+.btn[disabled] {
+  opacity: 0.5;
+}
+
+:root[data-theme='dark'] .card {
+  background-color: #18181b;
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+```
+
+```html
+<view class="btn" [attr.disabled]="busy() ? '' : null"></view>
+<view [attr.aria-expanded]="open()"><view class="chevron"></view></view>
+```
+
+- **Every operator works:** `[a]`, `[a=v]`, `[a~=v]`, `[a|=v]`, `[a^=v]`, `[a$=v]`, `[a*=v]` and the `i` flag, in global and component styles, and inside a `:not()` of compounds, such as `:not([disabled])`.
+- **`:root` and `html` are the page.** Bind the attribute on the root component's host, which is the page: `host: { '[attr.data-theme]': 'theme()' }`. `:root[data-theme='dark']` becomes `page` with a class, which weighs one type selector and one class (0,1,1), where on the web it weighs two classes (0,2,0). `html[…]` keeps its weight. If a rule of the same weight competes with a `:root[…]` rule, make the `:root[…]` one more specific or put it later.
+- **A changing attribute restyles at once,** with the descendants a combinator matches.
+- **A property binding of `false`** (`[disabled]="false"`) counts as no attribute, as a browser's boolean properties do.
+- **Some stay as written,** with a build warning naming the selector and the file: one inside `:is()`, `:where()` or `:has()`, one inside a `:not()` with a combinator in it (`:not(.list [hidden])`), one with a namespace, and `[class]`, `[style]` and `[id]`. Use a class there.
 
 ### Pressed states
 
@@ -211,7 +239,7 @@ The mouse events are for the [web preview](/guide/glossary#web-preview), which s
 
 ## Component styles
 
-`styles` and `styleUrl` are scoped to the component, as in Angular on the web. Lynx can't match attribute selectors, so the scoping uses classes.
+`styles` and `styleUrl` are scoped to the component, as in Angular on the web. Angular scopes them with attributes, which the build turns into classes.
 
 [Component styles](/guide/styling/component-styles) covers `:host`, `::ng-deep`, view encapsulation and type selectors.
 

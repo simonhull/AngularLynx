@@ -244,7 +244,7 @@ export const registerAppIcons = (
 export const logIconRegistration = (registration: IconRegistration): void => {
   if (registration.kind === 'written') {
     p.log.info(
-      `Registered the ${registration.names.length} icon(s) your app names (${registration.names.join(', ')}) with ${pc.bold('provideIcons()')} in ${pc.cyan(registration.file)}. An app's scripts now carry only the icons it registers. A spec that renders one of your components needs them too: add the same ${pc.bold('provideIcons()')} to its providers.`,
+      `Registered the ${registration.names.length} icon(s) your app names (${registration.names.join(', ')}) with ${pc.bold('provideIcons()')} in ${pc.cyan(registration.file)}. An app's scripts now carry only the icons it registers. Your specs need them too: export the same ${pc.bold('provideIcons()')} from the file your test target names as ${pc.bold('providersFile')} in angular.json, and ${pc.bold('ng test')} gives it to every spec.`,
     );
   } else if (registration.kind === 'no-config') {
     p.log.warn(

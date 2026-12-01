@@ -73,7 +73,12 @@ A disabled field dims and ignores typing.
 
 ### Signal Forms
 
-`UiInput` implements Angular's `FormValueControl`, so it works with the `[formField]` directive of Signal Forms (see [Forms](/guide/forms)). It emits `touch` when the field loses focus, so the field counts as touched, as a native `<input>` does, and an error can show as soon as the user leaves the field. A form's `maxLength()` and `readonly()` reach the field, and `focusBoundControl()` focuses it and opens the keyboard. For a number field, use `<input type="number">` (see [Numbers](/guide/forms#numbers)): `UiInput` holds a string.
+`UiInput` implements Angular's `FormValueControl`, so it works with the `[formField]` directive of Signal Forms (see [Forms](/guide/forms)).
+
+- **It emits `touch` when the field loses focus,** as a native `<input>` does. So the field counts as touched, and an error can show as soon as the user leaves the field.
+- **A form's `maxLength()` and `readonly()` reach the field.**
+- **`focusBoundControl()`** focuses it and opens the keyboard.
+- **For a number field, use `<input type="number">`** (see [Numbers](/guide/forms#numbers)). `UiInput` holds a string.
 
 ```typescript title="src/app/app.ts"
 import { Component, computed, signal } from '@angular/core';

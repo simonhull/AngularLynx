@@ -83,7 +83,7 @@ Switch between closely related views with the platform's segmented control:
 
 - **A thumb slides to the tab you tap,** or follows your finger when you drag it, and the panel switches where you let go.
 - **On iOS 26 the thumb lifts into Liquid Glass** while it moves, as UIKit's segmented control does. Before iOS 26 it's the control of iOS 13 to 18, and on Android Material 3 Expressive's connected button group. See [Toggle](/dolan/toggle#segmented-control) for what each platform draws.
-- **The phone ticks when the selection changes,** with [`LynxHaptics`](/api/angular-lynx/haptics), on a tap and as a dragged thumb crosses onto each tab.
+- **The phone ticks when the selection changes,** with [`LynxHaptics`](/api/angular-lynx/device/haptics), on a tap and as a dragged thumb crosses onto each tab.
 - **It fills the width it's given,** and the tabs share it equally. As in UIKit, a label gets nearly its whole tab, and one that still doesn't fit ends with "…". `class="flex-[2]"` on a trigger makes it wider.
 
 Apple's guidelines suggest a segmented control for views that belong together, and a [tab bar](/dolan/tab-bar) for separate sections of an app. Keep it to about five tabs on a phone.

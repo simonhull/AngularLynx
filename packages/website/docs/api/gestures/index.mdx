@@ -27,7 +27,7 @@ export class App {
 }
 ```
 
-- Import `LynxGestureDetector` in your component, next to `LYNX_ELEMENTS` (see [Elements](/api/angular-lynx/elements)).
+- Import `LynxGestureDetector` in your component, next to `LYNX_ELEMENTS` (see [Elements](/api/angular-lynx/elements/)).
 - Build each gesture once, as a `readonly` field. The directive re-registers every gesture when the input changes, so a getter that returns a new gesture each time re-registers on every render.
 - Each gesture class and its options are on [Gesture types](/api/gestures/gesture-types). The callbacks are on [Lifecycle](/api/gestures/lifecycle).
 

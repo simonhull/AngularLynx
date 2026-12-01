@@ -32,7 +32,10 @@ Keeps values in `UserDefaults` on iOS, `SharedPreferences` on Android and the pa
 class LynxSecureStorage {}
 ```
 
-Has the same methods as `LynxLocalStorage`, and keeps values encrypted: in the Keychain on iOS, and on Android in `SharedPreferences`, each value encrypted with AES-GCM by a key the Android Keystore holds.
+Has the same methods as `LynxLocalStorage`, and keeps values encrypted:
+
+- **iOS:** in the Keychain.
+- **Android:** in `SharedPreferences`, each value encrypted with AES-GCM by a key the Android Keystore holds.
 
 - **On the phone only.** Values are readable once the phone has been unlocked after it starts. iOS restores them from a backup only to the same phone, and Android leaves them out of its backups.
 - **iOS keeps them when the app is deleted,** so a reinstalled app finds them again.
@@ -101,7 +104,7 @@ With **`requireBiometrics`**, the platform hands the value over only after the p
 - **iOS:** a Keychain item with `.biometryCurrentSet` access, readable only while the phone has a passcode, and never leaving the phone.
 - **Android:** sealed by a Keystore key that needs a strong biometric for each use. It's left out of backups.
 - **A new face or finger locks them all for good.** Someone who learns the passcode can't add their own fingerprint and read them. `getItem()` then resolves `null`, so sign the person in again.
-- **It needs `permissions.biometrics`** in angular.json (see [`LynxBiometrics`](/api/angular-lynx/biometrics#setup)), a sensor and a passcode. Without them `setItem()` rejects with a [`BiometricsError`](/api/angular-lynx/biometrics#biometricserror) (`unavailable`), as it does in the web preview and Lynx Explorer. With no face or finger set up, it rejects with `notEnrolled`. Fall back to a plain value on those two codes only.
+- **It needs `permissions.biometrics`** in angular.json (see [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics#turn-it-on)), a sensor and a passcode. Without them `setItem()` rejects with a [`BiometricsError`](/api/angular-lynx/hardware/biometrics#biometricserror) (`unavailable`), as it does in the web preview and Lynx Explorer. With no face or finger set up, it rejects with `notEnrolled`. Fall back to a plain value on those two codes only.
 - **A read the person cancels** rejects with a `BiometricsError` (`canceled`, `lockout`, …).
 
 ```typescript
@@ -118,7 +121,7 @@ type SecureStorageGetOptions = { readonly reason?: string };
 
 ## Related
 
-- [`LynxBiometrics`](/api/angular-lynx/biometrics), to ask for Face ID, Touch ID or a fingerprint yourself
+- [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics), to ask for Face ID, Touch ID or a fingerprint yourself
 - [Keep data after the app closes](/guide/persistent-storage)
 - [`LynxSessionStorage`](/api/angular-lynx/session-storage), for values shared between pages while the app runs
 - [Storage in the JavaScript environment](/guide/concepts/javascript-environment#storage)

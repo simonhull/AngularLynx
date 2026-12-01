@@ -91,7 +91,9 @@ Returns a signal that holds the key's value. It starts as `undefined`, fills in 
 - **Injection context:** call it in a constructor or field initializer, or pass `options.injector`. The subscription ends when that injector is destroyed.
 - **Read it, don't set it.** Setting the signal doesn't write to storage. Use `setItem()`.
 
-Lynx notifies subscribers only on the [background thread](/guide/glossary#background-thread). On the main thread, which draws the UI, `subscribe()` and `watch()` subscribe through the background thread, so they hear about other pages' writes too. So a write from this page reaches its own subscribers twice: right away, and again when Lynx's notification arrives.
+**Lynx notifies subscribers only on the [background thread](/guide/glossary#background-thread).** On the main thread, which draws the UI, `subscribe()` and `watch()` subscribe through the background thread, so they hear about other pages' writes too.
+
+So a write from this page reaches its own subscribers twice: right away, and again when Lynx's notification arrives.
 
 ## Types
 

@@ -15,6 +15,13 @@ appId: ${APP_ID}
 - runFlow: open-app.yaml
 - tapOn: Open contacts
 - tapOn: Pick contact
+# On CI's iOS simulators, the picker sometimes doesn't appear at all for
+# over 30 seconds: the simulator stalls starting its process (35 seconds on
+# a PR's run of 2026-12-01, issue #1115). Reopening it doesn't help, as the
+# app asks for that process once and every picker waits for it, so when the
+# app's log shows it took over 30 seconds to start, the harness runs this
+# flow once more in a new session (slowContactsPickerLaunch in
+# src/native/maestro.ts).
 - extendedWaitUntil:
     visible: Kate Bell
     timeout: 30000
@@ -105,12 +112,27 @@ appId: ${APP_ID}
     visible: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue|Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
     timeout: 15000
 - takeScreenshot: contacts-prompt
+# Answer each prompt until getAll() answers. iOS 27 puts its share sheet up
+# only after the alert has gone, more than 8 seconds later on a slow CI
+# runner (issue #1123), so each pass waits for the next prompt or the answer
+# rather than stopping the first time no button is on screen. The tap is
+# optional because a pass can find the alert's button as it fades out.
 - repeat:
     while:
-      visible: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue'
-    times: 3
+      notVisible: 'Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
+    times: 4
     commands:
-      - tapOn: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue'
+      - extendedWaitUntil:
+          visible: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue|Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
+          timeout: 20000
+          label: Wait for the next contacts prompt or getAll()'s answer
+      - runFlow:
+          when:
+            visible: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue'
+          commands:
+            - tapOn:
+                text: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue'
+                optional: true
 - extendedWaitUntil:
     visible: 'Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
     timeout: 20000

@@ -1,18 +1,23 @@
 # Animations
 
-Animate your UI with CSS transitions, CSS `@keyframes`, an element's `animate()` method, and, for content that appears and disappears, Angular's `animate.enter` and `animate.leave` or the `LynxTransition` component.
+Animate your UI with:
+
+- CSS transitions and CSS `@keyframes`
+- an element's `animate()` method
+- for content that appears and disappears, Angular's `animate.enter` and `animate.leave`, or the `LynxTransition` component
 
 <Go example="animations" defaultFile="src/app/app.ts" />
 
 ## Choose an approach
 
-| You want to                                                    | Use                                                      | Details                                                      |
-| -------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
-| Change a color, size or position smoothly when state changes   | CSS `transition`                                         | [Below](#css-transitions)                                    |
-| Loop an animation, or play a fixed sequence (spinner, pulse)   | CSS `@keyframes`                                         | [Below](#css-keyframes)                                      |
-| Start an animation from code, with keyframes chosen at runtime | The element's `animate()` method                         | [Animate from code](/guide/animations/programmatic)          |
-| Animate content as it appears and disappears                   | `animate.enter` and `animate.leave`, or `LynxTransition` | [Enter and leave transitions](/guide/animations/enter-leave) |
-| Move an element with a finger, frame by frame                  | A main-thread script                                     | [Main-thread scripts](/guide/main-thread/)                   |
+| You want to                                                    | Use                                 | Details                                                      |
+| -------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| Change a color, size or position smoothly when state changes   | CSS `transition`                    | [Below](#css-transitions)                                    |
+| Loop an animation, or play a fixed sequence (spinner, pulse)   | CSS `@keyframes`                    | [Below](#css-keyframes)                                      |
+| Start an animation from code, with keyframes chosen at runtime | The element's `animate()` method    | [Animate from code](/guide/animations/programmatic)          |
+| Animate content as it appears and disappears                   | `animate.enter` and `animate.leave` | [Enter and leave transitions](/guide/animations/enter-leave) |
+| Animate content in and out with a timing you set               | `LynxTransition`                    | [`LynxTransition`](/guide/animations/lynx-transition)        |
+| Move an element with a finger, frame by frame                  | A main-thread script                | [Main-thread scripts](/guide/main-thread/)                   |
 
 :::info Angular's animation APIs
 Angular's `animate.enter` and `animate.leave` work, with CSS classes or with a function of your own: see [Enter and leave transitions](/guide/animations/enter-leave). Its older `@angular/animations` package (`trigger()`, `state()`, `transition()`) isn't supported. Use the approaches on this page instead.
@@ -58,13 +63,20 @@ export class Fade {
 ```
 
 - The handler only sets a signal, which is always safe in an event handler. Angular updates the class after it returns.
-- A `transition` runs when a property changes on an element that's already on screen. It doesn't run when the element first appears: use [`LynxTransition`](/guide/animations/enter-leave) for that.
+- A `transition` runs when a property changes on an element that's already on screen. It doesn't run when the element first appears: use [`animate.enter`](/guide/animations/enter-leave) or [`LynxTransition`](/guide/animations/lynx-transition) for that.
 - Only [some properties](#what-can-animate) animate.
 - Write time values with a unit: `0ms`, not `0`. Lynx ignores a bare `0`.
 
 ### Keep a transition moving while your app works
 
-Lynx works out each frame of an animation itself, on the thread your Angular code runs on, so a frame Angular spends building a screen is a frame nothing moves. Put `enable-new-animator="false"` on an element to hand its transitions and `@keyframes` to the platform instead: Core Animation on iOS, which keeps them moving whatever the app is doing, and Android's animators. Add `flatten="false"` too: Android only animates a `transform` on an element with a view of its own.
+Lynx works out each frame of an animation itself, on the thread your Angular code runs on. So a frame Angular spends building a screen is a frame nothing moves.
+
+Put `enable-new-animator="false"` on an element to hand its transitions and `@keyframes` to the platform instead:
+
+- **iOS** uses Core Animation, which keeps them moving whatever the app is doing.
+- **Android** uses its animators.
+
+Add `flatten="false"` too: Android only animates a `transform` on an element with a view of its own.
 
 ```angular-html
 <view
@@ -166,7 +178,9 @@ export class Pulse {
 
 ## Enter and leave
 
-Wrap content in `<lynx-transition>` to animate it in when `show` turns `true`, and out before it's removed:
+Give an element in an `@if` or `@for` Angular's `animate.enter` and `animate.leave` classes. See [Enter and leave transitions](/guide/animations/enter-leave).
+
+Or wrap content in `<lynx-transition>` to animate it in when `show` turns `true`, and out before it's removed:
 
 ```angular-html
 <lynx-transition [show]="visible()" name="fade" [duration]="300">
@@ -176,7 +190,7 @@ Wrap content in `<lynx-transition>` to animate it in when `show` turns `true`, a
 </lynx-transition>
 ```
 
-The `fade-enter` and `fade-leave` classes each need a `@keyframes` animation. See [Enter and leave transitions](/guide/animations/enter-leave).
+The `fade-enter` and `fade-leave` classes each need a `@keyframes` animation. See [Enter and leave with `LynxTransition`](/guide/animations/lynx-transition).
 
 ## What can animate
 
@@ -197,6 +211,7 @@ Any other property, such as `border-radius`, `font-size` or `letter-spacing`, do
 
 - [Animate from code](/guide/animations/programmatic)
 - [Enter and leave transitions](/guide/animations/enter-leave)
+- [Enter and leave with `LynxTransition`](/guide/animations/lynx-transition)
 - [Animation API reference](/api/angular-lynx/animation)
 - [CSS on Lynx](/guide/styling/)
 - [Animations example](/examples/animations)

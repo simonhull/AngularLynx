@@ -1,0 +1,51 @@
+# Layer 6, the app's own builds only: LynxLinking.openAppSettings() (issue
+# #1054). The linking page's "Settings" line opens the app's own page in the
+# phone's Settings. Seeing Settings come to the front proves the shell's
+# AngularLynxLinking module has the method and opened it, rather than the
+# app's own line saying so. Then the app comes back to the front, as the
+# person does once they've allowed what they refused, and shows
+# "Settings: opened". Lynx Explorer has no module, and shows "unavailable".
+#
+# On Android it's the app's App info page, with its "Force stop" button.
+#
+# On iOS it should be the app's page, headed "Allow <app> to Access". The
+# iOS 27.0 Simulator's Settings takes UIApplication.openSettingsURLString, and
+# its log names the app's bundle ID, but it never finishes going to the page:
+# its Apps list logs "Start
+# (AppsSettingsListViewModel.handleSettingsExperienceURL(_:))" and nothing
+# after, and Settings stays on its first screen. It does the same for the URL
+# sent from the Mac with no Maestro running, and for Apple's own Calendar, so
+# it's the Simulator's Settings, not the app's call. The flow takes either
+# screen: the first one's "General" row, or the app's page. Not "Camera",
+# which both screens have.
+appId: ${APP_ID}
+---
+- runFlow: open-app.yaml
+- tapOn: Open storage
+- tapOn: Open canvas
+- tapOn: Open linking
+- tapOn: 'Settings: tap'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: '(?i)(General|Allow .* to Access)'
+          timeout: 15000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: Force stop
+          timeout: 15000
+- takeScreenshot: app-settings
+# Back to the same process, as app-state.yaml comes back, and with
+# open-app.yaml's permission for the same reason.
+- launchApp:
+    stopApp: false
+    permissions:
+      camera: allow
+- extendedWaitUntil:
+    visible: 'Settings: opened'
+    timeout: 15000

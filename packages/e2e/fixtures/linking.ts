@@ -15,6 +15,7 @@ import {
   LynxWifi,
   WifiError,
   type GeolocationError,
+  type LinkingError,
 } from '@blotch/angular-lynx';
 
 /** A scheme no app declares or handles, for canOpenURL's "no". */
@@ -56,6 +57,12 @@ const UNDECLARED_URL = 'angularlynx-e2e-undeclared://x';
  * name, `none` off Wi-Fi, or the error's code. A host without the module
  * answers `unavailable`.
  *
+ * "Settings", beside "Tracking", opens the app's own page in the phone's
+ * Settings with openAppSettings() (issue #1054): "opened" once the shell's
+ * module has handed it over, or the error's code. app-settings.yaml checks
+ * the page shows and the app comes back. Lynx Explorer has no module:
+ * `unavailable`.
+ *
  * "Location", beside "Returns" on a row of its own, since the page's lines
  * fill the Android emulator's screen, finds the phone once with
  * LynxGeolocation (issue #916), which
@@ -93,9 +100,17 @@ const UNDECLARED_URL = 'angularlynx-e2e-undeclared://x';
         >Location: {{ location() }}</text
       >
     </view>
-    <text flatten="false" style="margin-top: 8px;" (bindtap)="requestTracking()"
-      >Tracking: {{ tracking() }}</text
-    >
+    <view style="display: flex; flex-direction: row; margin-top: 8px;">
+      <text flatten="false" (bindtap)="requestTracking()"
+        >Tracking: {{ tracking() }}</text
+      >
+      <text
+        flatten="false"
+        style="margin-left: 16px; flex: 1;"
+        (bindtap)="openSettings()"
+        >Settings: {{ settings() }}</text
+      >
+    </view>
     <text flatten="false" style="margin-top: 8px;" (bindtap)="readWifi()"
       >Wi-Fi: {{ wifi() }}</text
     >
@@ -112,6 +127,7 @@ export class LinkingRoute implements OnInit {
   readonly wifi = signal('tap');
   readonly #geolocation = inject(LynxGeolocation);
   readonly location = signal('tap');
+  readonly settings = signal('tap');
 
   constructor() {
     const appState = inject(LynxAppState);
@@ -167,6 +183,14 @@ export class LinkingRoute implements OnInit {
           this.location.set(`${latitude.toFixed(2)}, ${longitude.toFixed(2)}`),
         (error: GeolocationError) => this.location.set(error.code),
       );
+  }
+
+  openSettings(): void {
+    this.settings.set('…');
+    this.#linking.openAppSettings().then(
+      () => this.settings.set('opened'),
+      (error: LinkingError) => this.settings.set(error.code),
+    );
   }
 
   openSheet(): void {

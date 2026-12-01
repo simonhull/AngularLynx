@@ -9,6 +9,7 @@ import { LYNX_ELEMENTS, LynxLinking } from '@blotch/angular-lynx';
 import { describe, expect, it } from 'vitest';
 import {
   fireEvent,
+  openedAppSettings,
   openedURLs,
   render,
   screen,
@@ -53,6 +54,25 @@ class HelpLinks {
   }
 }
 
+@Component({
+  selector: 'bluetooth-refused',
+  imports: [LYNX_ELEMENTS],
+  template: `
+    <view (click)="openSettings()"><text>Open Settings</text></view>
+    <text>{{ status() }}</text>
+  `,
+})
+class BluetoothRefused {
+  readonly #linking = inject(LynxLinking);
+  readonly status = signal('');
+
+  openSettings(): void {
+    void this.#linking
+      .openAppSettings()
+      .then(() => this.status.set('Settings open'));
+  }
+}
+
 describe('LynxLinking under the testing library', () => {
   it('records the URLs a tap opens, and says they can open', async () => {
     await render(HelpLinks);
@@ -86,6 +106,24 @@ describe('LynxLinking under the testing library', () => {
     expect(openedURLs()).toHaveLength(1);
   });
 
+  it('counts the times the app opens its page in Settings, and resolves', async () => {
+    await render(BluetoothRefused);
+    expect(openedAppSettings()).toBe(0);
+
+    fireEvent.tap(screen.getByText('Open Settings'));
+    fireEvent.tap(screen.getByText('Open Settings'));
+    await settle();
+
+    expect(openedAppSettings()).toBe(2);
+    expect(screen.getByText('Settings open')).toBeInTheDocument();
+    // Settings isn't a link: openedURLs() keeps to the URLs.
+    expect(openedURLs()).toEqual([]);
+  });
+
+  it('starts each test with Settings not opened', () => {
+    expect(openedAppSettings()).toBe(0);
+  });
+
   it('keeps the modules the thread already has', () => {
     const bridge = {};
     const globals: { NativeModules?: Record<string, unknown> } = {
@@ -103,6 +141,7 @@ describe('LynxLinking under the testing library', () => {
     (globalThis as any).lynxTestingEnv = undefined;
     try {
       expect(openedURLs()).toEqual([]);
+      expect(openedAppSettings()).toBe(0);
     } finally {
       (globalThis as any).lynxTestingEnv = env;
     }

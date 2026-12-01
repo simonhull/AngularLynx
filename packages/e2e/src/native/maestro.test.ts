@@ -7,6 +7,7 @@ import {
   flowsFor,
   IOS_FIRST_SHARD_SECONDS,
   type NativeHost,
+  slowContactsPickerLaunch,
   splitIntoShards,
 } from './maestro.ts';
 
@@ -144,5 +145,40 @@ describe('splitIntoShards', () => {
 
   it('leaves a shard empty when there are more shards than flows', () => {
     expect(splitIntoShards([flow('a', 20)], 2)).toEqual([[flow('a', 20)], []]);
+  });
+});
+
+describe('slowContactsPickerLaunch', () => {
+  // Lines from the app's log on the iOS job of run 46613732410 (issue
+  // #1115), with their messages cut short.
+  const asked =
+    '2026-12-01 09:45:47.671631+0000 0x15140    Info        0x4edbb              27973  0    myapp: (PlugInKit) [com.apple.PlugInKit:lifecycle] [u B531325C-ED6C-489B-B6C9-36341810BA44:m (null)] [com.apple.ContactsUI.ContactsViewService(1.0)] activating plugin';
+  const waiting = (time: string) =>
+    `2026-12-01 ${time}+0000 0x15103    Default     0x0                  27973  0    myapp: (ContactsUI) Contact picker delayed appearance timed out - YES`;
+  const started = (time: string) =>
+    `2026-12-01 ${time}+0000 0x15141    Default     0x4edbb              27973  0    myapp: (PlugInKit) [com.apple.PlugInKit:lifecycle] [u B531325C-ED6C-489B-B6C9-36341810BA44:m (null)] [com.apple.ContactsUI.ContactsViewService(1.0)] got pid from ready request`;
+  const stalled = [
+    asked,
+    waiting('09:45:57.672418'),
+    waiting('09:46:07.676770'),
+    waiting('09:46:17.681501'),
+  ];
+
+  it('finds the 35s the simulator took to start the picker on that run', () => {
+    const log = [...stalled, started('09:46:22.189977')].join('\n');
+    expect(slowContactsPickerLaunch(log)).toBe(
+      "the simulator took 35s to start the contact picker's process",
+    );
+  });
+
+  it("finds a picker the simulator hadn't started by the app's last line", () => {
+    expect(slowContactsPickerLaunch(stalled.join('\n'))).toBe(
+      "the simulator hadn't started the contact picker's process 30s after the app asked for it",
+    );
+  });
+
+  it('finds nothing when the picker started in under a second, as on passing runs', () => {
+    const log = [asked, started('09:45:48.091631')].join('\n');
+    expect(slowContactsPickerLaunch(log)).toBeUndefined();
   });
 });

@@ -46,12 +46,16 @@ export const WEB_GLOBALS = Object.freeze([
   'Request',
   'Response',
   'fetch',
+  'Event',
+  'CustomEvent',
+  'EventTarget',
+  'structuredClone',
 ]);
 
 /**
  * The members of the web globals above that are objects, where Lynx's have
  * fewer than the web's: `console` has no `trace()`, `assert()` or `dir()`,
- * `performance` no `mark()`, `crypto` no `getRandomValues()` or `subtle`.
+ * `performance` no `mark()`, `crypto` no `subtle`.
  * main-thread-globals.d.ts declares the same, and a test holds the two to
  * each other.
  */
@@ -70,7 +74,7 @@ export const WEB_GLOBAL_MEMBERS = Object.freeze({
     'count',
   ]),
   performance: Object.freeze(['timeOrigin', 'now']),
-  crypto: Object.freeze(['randomUUID']),
+  crypto: Object.freeze(['getRandomValues', 'randomUUID']),
 });
 
 /**
@@ -93,8 +97,6 @@ export const STAND_IN_GLOBALS = Object.freeze([
   'history',
   'Node',
   'Element',
-  'Event',
-  'CustomEvent',
   'addEventListener',
   'removeEventListener',
   'dispatchEvent',

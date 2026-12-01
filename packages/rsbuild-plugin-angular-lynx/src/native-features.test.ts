@@ -15,6 +15,7 @@ import {
   createNativeFeaturesCollector,
   NATIVE_FEATURES_FILE,
   NativeFeaturesPlugin,
+  secureRandomNamed,
   webglNamed,
 } from './native-features.js';
 
@@ -118,9 +119,10 @@ describe('canvasNamed', () => {
   }, 60_000);
 });
 
-const NOTHING = { canvas: false, webgl: false };
-const ONLY_2D = { canvas: true, webgl: false };
-const EVERYTHING = { canvas: true, webgl: true };
+const NOTHING = { canvas: false, webgl: false, secureRandom: false };
+const ONLY_2D = { canvas: true, webgl: false, secureRandom: false };
+const WEBGL = { canvas: true, webgl: true, secureRandom: false };
+const EVERYTHING = { canvas: true, webgl: true, secureRandom: true };
 
 describe('webglNamed', () => {
   it.each([
@@ -171,6 +173,36 @@ describe('webglNamed', () => {
   });
 });
 
+describe('secureRandomNamed', () => {
+  it.each([
+    ['a call', 'crypto.getRandomValues(bytes);'],
+    ['a bound reference', 'const r = crypto.getRandomValues.bind(crypto);'],
+    ['the name as a string', "const name = 'getRandomValues';"],
+    // cspell:disable-next-line
+    ['an escaped name', "crypto['getRandom\\u0056alues'](bytes);"],
+    ['the enable function', 'ɵenableGetRandomValues();'],
+  ])('finds %s', (_, code) => {
+    expect(secureRandomNamed(code, '/app/src/id.ts')).toBe(true);
+  });
+
+  it.each([
+    ['randomUUID', 'crypto.randomUUID();'],
+    ['a comment', '// uses getRandomValues elsewhere'],
+    ['another name that contains it', 'const getRandomValuesLike = 1;'],
+  ])('ignores %s', (_, code) => {
+    expect(secureRandomNamed(code, '/app/src/id.ts')).toBe(false);
+  });
+
+  it("leaves AngularLynx's own packages out", () => {
+    expect(
+      secureRandomNamed(
+        'crypto.getRandomValues(bytes);',
+        '/app/node_modules/@blotch/angular-lynx/fesm2022/blotch-angular-lynx.mjs',
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('createNativeFeaturesCollector', () => {
   it('asks for the canvas when one of the files draws, and WebGL when one draws in 3D', () => {
     const collector = createNativeFeaturesCollector();
@@ -181,10 +213,28 @@ describe('createNativeFeaturesCollector', () => {
     expect(collector.featuresOf(['/app/src/a.ts', '/app/src/b.ts'])).toEqual(
       ONLY_2D,
     );
-    expect(collector.featuresOf(['/app/src/c.ts'])).toEqual(EVERYTHING);
+    expect(collector.featuresOf(['/app/src/c.ts'])).toEqual(WEBGL);
     expect(
       collector.featuresOf(['/app/src/a.ts', '/app/src/b.ts', '/app/src/c.ts']),
-    ).toEqual(EVERYTHING);
+    ).toEqual(WEBGL);
+  });
+
+  it('asks for the secure random source when one of the files calls getRandomValues', () => {
+    const collector = createNativeFeaturesCollector();
+    collector.record('/app/src/a.ts', 'export const a = 1;');
+    collector.record(
+      '/app/src/id.ts',
+      'export const id = () => crypto.getRandomValues(new Uint8Array(16));',
+    );
+    collector.record('/app/src/c.ts', `c.getContext('webgl2');`);
+    expect(collector.featuresOf(['/app/src/a.ts'])).toEqual(NOTHING);
+    expect(collector.featuresOf(['/app/src/a.ts', '/app/src/id.ts'])).toEqual({
+      ...NOTHING,
+      secureRandom: true,
+    });
+    expect(collector.featuresOf(['/app/src/id.ts', '/app/src/c.ts'])).toEqual(
+      EVERYTHING,
+    );
   });
 
   it('takes a module’s new code over its old, as a watch rebuild sends it', () => {
@@ -280,7 +330,7 @@ describe('NativeFeaturesPlugin', () => {
         {},
         collector,
       ),
-    ).toEqual(EVERYTHING);
+    ).toEqual(WEBGL);
   });
 
   it('leaves out a module rspack didn’t bundle, or bundled for the background thread or as a stylesheet', () => {

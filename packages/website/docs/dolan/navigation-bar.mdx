@@ -157,24 +157,30 @@ With `titleMenu`, the title is a button with a chevron after it. Use it when the
 
 ### The scroll edge effect
 
-On iOS 26 and later, content fades out as it passes under the glass bar, so the bar's controls stay legible over whatever is beneath them, as iOS's scroll edge effect does. It's a mask on the scroll view, so content fades to whatever is behind it: the screen's background, or an image. Android's scroll view takes no mask, so with the glass opt-in the bar fades content to the theme's `background` color instead.
+On iOS 26 and later, content fades out as it passes under the glass bar, as iOS's **scroll edge effect** does. So the bar's controls stay legible over whatever is beneath them.
+
+- **On iOS, it's a mask on the scroll view.** So content fades to whatever is behind it: the screen's background, or an image.
+- **Android's scroll view takes no mask.** So with the glass opt-in, the bar fades content to the theme's `background` color instead.
 
 The other designs mark the edge with the bar's own background instead: the frosted material before iOS 26, and Material's container color on Android.
 
 ### Two bars at once
 
-`ui-bar-scroll` and the bars find each other through `UiBarState`, a root service, which fits one screen at a time. Each screen of a [`<lynx-stack-outlet>`](/guide/routing/stack), which keeps the screens under the top one alive, gets its own already. When two screens with bars show at once otherwise, such as a sheet with its own navigation bar over a screen, give the sheet's component its own:
+`ui-bar-scroll` and the bars find each other through `UiBarState`, a root service, which fits one screen at a time.
+
+- **Each screen of a [`<lynx-stack-outlet>`](/guide/routing/stack)** gets its own already. The stack keeps the screens under the top one alive.
+- **When two screens with bars show at once otherwise,** such as a sheet with its own navigation bar over a screen, give the sheet's component its own:
 
 ```typescript
 @Component({ providers: [UiBarState], … })
 export class EditNoteSheet {}
 ```
 
-A bar of your own takes the state with `injectBarState()`, as these do, rather than `inject(UiBarState)`: it's the component's own when one provides it, the stack screen's on one, and otherwise the root's.
+A bar of your own takes the state with `injectBarState()`, as these do, rather than `inject(UiBarState)`. It's the component's own when one provides it, the stack screen's on one, and otherwise the root's.
 
 ### Dark mode
 
-The icons draw with the light theme's colors until you say otherwise, and the glass follows the same setting. If your app switches to dark mode, set the color scheme with [`provideIconTheme()`](/dolan/icon#dark-mode).
+The icons and the glass follow the app's appearance, as the [theme](/dolan/theming#dark-mode) does. There's nothing to set up. To change the icons' colors, or where the color scheme comes from, use [`provideIconTheme()`](/dolan/icon#dark-mode). The glass follows the same setting.
 
 ## API
 

@@ -124,15 +124,15 @@ const strictOver = (target: Record<string, any>) => {
 
 describe('createStrictGlobals', () => {
   it("gives the app's code undefined for a global the main thread lacks, and records it", () => {
-    const clone = (value: unknown) => value;
-    const target: Record<string, any> = { structuredClone: clone };
+    const form = class {};
+    const target: Record<string, any> = { FormData: form };
     const { strict, asApp } = strictOver(target);
 
-    expect(asApp(() => target['structuredClone'])).toBeUndefined();
-    expect(asApp(() => typeof target['structuredClone'])).toBe('undefined');
-    expect(target['structuredClone']).toBe(clone);
+    expect(asApp(() => target['FormData'])).toBeUndefined();
+    expect(asApp(() => typeof target['FormData'])).toBe('undefined');
+    expect(target['FormData']).toBe(form);
     expect(strict.takeReads()).toEqual(
-      new Map([['structuredClone', new Set(['/ws/src/app/x.ts:1:1'])]]),
+      new Map([['FormData', new Set(['/ws/src/app/x.ts:1:1'])]]),
     );
     expect(strict.takeReads()).toEqual(new Map());
   });
@@ -254,12 +254,15 @@ describe('createStrictGlobals', () => {
     const { strict, asApp } = strictOver(target);
     const appCrypto = asApp(() => target['crypto']);
     expect(asApp(() => typeof appCrypto.randomUUID())).toBe('string');
-    expect(asApp(() => appCrypto.getRandomValues)).toBeUndefined();
+    expect(
+      asApp(() => appCrypto.getRandomValues(new Uint8Array(4))),
+    ).toHaveLength(4);
+    expect(asApp(() => appCrypto.subtle)).toBeUndefined();
     expect(asApp(() => target['performance'].mark)).toBeUndefined();
     expect(asApp(() => typeof target['performance'].now())).toBe('number');
     expect(asApp(() => target['console'].assert)).toBeUndefined();
     expect([...strict.takeReads().keys()]).toEqual([
-      'crypto.getRandomValues',
+      'crypto.subtle',
       'performance.mark',
       'console.assert',
     ]);
@@ -310,11 +313,11 @@ describe('describeReads', () => {
     expect(describeReads(new Map())).toBeUndefined();
     const note = describeReads(
       new Map([
-        ['structuredClone', new Set(['/ws/src/app/a.ts:3:5'])],
+        ['FormData', new Set(['/ws/src/app/a.ts:3:5'])],
         ['navigator.language', new Set(['/ws/src/app/b.ts:1:1'])],
       ]),
     );
-    expect(note).toContain('  - structuredClone, read at /ws/src/app/a.ts:3:5');
+    expect(note).toContain('  - FormData, read at /ws/src/app/a.ts:3:5');
     expect(note).toContain(
       '  - navigator.language, read at /ws/src/app/b.ts:1:1',
     );

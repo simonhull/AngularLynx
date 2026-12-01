@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as OptionsModule from './utils/options.js';
 
 vi.mock('./angular.js', () => ({ applyAngularRules: vi.fn() }));
+vi.mock('./attribute-selectors.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  applyAttributeSelectors: vi.fn(),
+}));
 vi.mock('./background-entry.js', () => ({
   createBackgroundEntries: vi.fn(() => ({ _backgroundEntries: true })),
 }));
@@ -43,6 +47,7 @@ vi.mock('./utils/options.js', async (importOriginal) => ({
 }));
 
 import { applyAngularRules } from './angular.js';
+import { applyAttributeSelectors } from './attribute-selectors.js';
 import { createBackgroundEntries } from './background-entry.js';
 import { applyBackgroundMinify } from './background-minify.js';
 import { applyColorScheme } from './color-scheme.js';
@@ -168,6 +173,13 @@ describe('pluginAngularLynx', () => {
       plugin.setup(mockApi);
 
       expect(applyColorScheme).toHaveBeenCalledWith(mockApi);
+    });
+
+    it('calls applyAttributeSelectors with api', () => {
+      const plugin = pluginAngularLynx();
+      plugin.setup(mockApi);
+
+      expect(applyAttributeSelectors).toHaveBeenCalledWith(mockApi);
     });
 
     it('calls applyTypeSelectors with api', () => {

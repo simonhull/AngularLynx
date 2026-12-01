@@ -1,6 +1,11 @@
 # Open links outside the app
 
-Lynx has no `<a href>`, `window.open` or `location`, so a link can't leave your app on its own. `LynxLinking` hands it to the phone: to the browser, to the mail app, to another app, or to a browser sheet that opens over your app and brings the person back when they close it.
+Lynx has no `<a href>`, `window.open` or `location`, so a link can't leave your app on its own. **`LynxLinking`** hands it to the phone, which opens it in one of these:
+
+- the browser
+- the mail app
+- another app
+- a **browser sheet** that opens over your app and brings the person back when they close it
 
 <Go example="linking" defaultFile="src/app/app.ts" />
 
@@ -34,9 +39,9 @@ export class Account {
 The sheet is `SFSafariViewController` on iOS and a Custom Tab on Android. `openInApp()` resolves once the person is back:
 
 - **On iOS,** when they close the sheet.
-- **On Android,** when your app comes back to the front. Android doesn't say when a Custom Tab closes, so this is as close as it can tell, and it also happens when the person switches back to your app another way.
+- **On Android,** when your app comes back to the front. Android doesn't say when a Custom Tab closes, so this is as close as it can tell. It also happens when the person switches back to your app another way.
 
-That makes it the place to refresh what the page may have changed, such as the payout status after a payment provider's onboarding, whose result reaches your app through your backend.
+That makes it the place to refresh what the page may have changed. For example, refresh the payout status after a payment provider's onboarding, whose result reaches your app through your backend.
 
 `openInApp()` opens `http` and `https` URLs only. Pass `toolbarColor` to match the sheet's toolbar to your app, and `controlsColor` for its buttons on iOS:
 
@@ -48,13 +53,20 @@ The sheet isn't for signing in: it shares no sign-ins with Safari on iOS, and ca
 
 ## Open a link in the browser or another app
 
-`openURL()` opens a URL where the phone would open it if the person tapped it anywhere else: `https` in the default browser, `mailto:` in the mail app, `tel:` in the phone app, and another app's own scheme in that app. A link to a site whose app is installed, such as a shop with its own app, opens the app.
+`openURL()` opens a URL where the phone would open it if the person tapped it anywhere else:
+
+- `https` in the default browser
+- `mailto:` in the mail app
+- `tel:` in the phone app
+- another app's own scheme in that app
+
+A link to a site whose app is installed, such as a shop with its own app, opens the app.
 
 ```typescript
 await this.#linking.openURL('mailto:support@example.com?subject=Payouts');
 ```
 
-It resolves once the phone has handed the URL over, and rejects with a `LinkingError` whose `code` is `failed` when nothing on the phone opens it, such as a `mailto:` link on a phone without a mail app.
+It resolves once the phone has handed the URL over. When nothing on the phone opens it, it rejects with a `LinkingError` whose `code` is `failed`. A `mailto:` link on a phone without a mail app is one example.
 
 ## Check before you link
 
@@ -64,7 +76,9 @@ It resolves once the phone has handed the URL over, and rejects with a `LinkingE
 const hasWhatsApp = await this.#linking.canOpenURL('whatsapp://send');
 ```
 
-iOS answers only for the schemes your app declares, and Android 11 and later only for the apps it says it looks for. For any other scheme, the answer is `false`. `http`, `https`, `mailto`, `tel` and `sms` are always declared. Add the others to `canOpenURLSchemes` in angular.json, and `ng build --platform` writes them into Info.plist's `LSApplicationQueriesSchemes` and the Android manifest's `<queries>`:
+iOS answers only for the schemes your app declares, and Android 11 and later only for the apps it says it looks for. For any other scheme, the answer is `false`.
+
+`http`, `https`, `mailto`, `tel` and `sms` are always declared. Add the others to `canOpenURLSchemes` in angular.json. `ng build --platform` writes them into Info.plist's `LSApplicationQueriesSchemes` and the Android manifest's `<queries>`:
 
 ```json title="angular.json"
 "build": {
@@ -77,11 +91,58 @@ iOS answers only for the schemes your app declares, and Android 11 and later onl
 
 Give the scheme alone, without `://`. iOS reads no more than 50, the five always declared included. `openURL()` needs none of this: it opens any scheme.
 
+## Send the person to Settings
+
+Once the system stops asking for a permission, such as Bluetooth, the camera or their location, only the phone's Settings can change it. iOS stops after one refusal, and Android 11 and later after two. A service's `denied` or `unauthorized` reads the same after Android's first refusal, while the system still asks once more, so ask again with its `requestPermission()` before offering Settings. Offer a button that opens the app's own page there with `openAppSettings()`:
+
+```typescript title="src/app/find-frame.ts"
+import { Component, inject, signal } from '@angular/core';
+import {
+  LYNX_ELEMENTS,
+  LynxBluetooth,
+  LynxLinking,
+} from '@blotch/angular-lynx';
+
+@Component({
+  selector: 'app-find-frame',
+  imports: [LYNX_ELEMENTS],
+  template: `
+    @if (bluetooth.state() === 'unauthorized') {
+      <text>Blotch needs Bluetooth to find your Frame.</text>
+      @if (askedAgain()) {
+        <view (click)="linking.openAppSettings()">
+          <text>Open Settings</text>
+        </view>
+      } @else {
+        <view (click)="askAgain()">
+          <text>Allow Bluetooth</text>
+        </view>
+      }
+    }
+  `,
+})
+export class FindFrame {
+  protected readonly bluetooth = inject(LynxBluetooth);
+  protected readonly linking = inject(LynxLinking);
+  // Android asks once more after a first refusal, so ask again before
+  // offering Settings. Where the system no longer asks, as on iOS after a
+  // refusal, requestPermission() answers at once.
+  protected readonly askedAgain = signal(false);
+
+  protected async askAgain(): Promise<void> {
+    await this.bluetooth.requestPermission();
+    this.askedAgain.set(true);
+  }
+}
+```
+
+On iOS `openAppSettings()` opens the app's page in Settings, and on Android its App info page. When the person comes back, `bluetooth.state()` has already changed, since the services read their permission again as the app returns to the front, so the screen moves on by itself. iOS ends an app when the person changes some of its permissions, such as the camera's, and it then starts again with the new answer.
+
 ## In the web preview, Lynx Explorer and tests
 
-- **In the [web preview](/guide/glossary#web-preview),** `openURL()` and `openInApp()` open a new tab, and `canOpenURL()` resolves `true`, since a browser can't tell. `openInApp()` resolves when the person closes the tab or comes back to your app's tab. Browsers block a new tab that doesn't come from a tap, so call them from a tap handler, before anything is awaited.
-- **In Lynx Explorer,** which doesn't have your app's native modules, `openURL()` and `openInApp()` reject with `unavailable`, and `canOpenURL()` resolves `false`. Try links on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps#develop-in-the-real-app-with-ng-serve). To use them in your own native app, see [Embed in a Native App](/guide/embedding/app-features#open-links-outside-the-app).
-- **In unit tests,** the [testing library](/api/testing-library/#openedurls) records each URL instead of opening it, so a spec can check where a tap leads:
+- **In the [web preview](/guide/glossary#web-preview),** `openURL()` and `openInApp()` open a new tab, and `canOpenURL()` resolves `true`, since a browser can't tell. `openInApp()` resolves when the person closes the tab or comes back to your app's tab. Browsers block a new tab that doesn't come from a tap, so call them from a tap handler, before anything is awaited. A browser has no Settings page for your app, so `openAppSettings()` rejects with `unavailable`.
+- **In Lynx Explorer,** which doesn't have your app's native modules, `openURL()`, `openInApp()` and `openAppSettings()` reject with `unavailable`, and `canOpenURL()` resolves `false`. Try links on a simulator, emulator or phone with [`ng serve --platform ios` or `--platform android`](/guide/native-apps/devices). To use them in your own native app, see [Embed in a Native App](/guide/embedding/app-features#open-links-outside-the-app).
+- **In unit tests,** the [testing library](/api/testing-library/fakes/sharing#openedurls) records each URL instead of opening it, so a spec can check where a tap leads. [`openedAppSettings()`](/api/testing-library/fakes/sharing#openedappsettings) counts the times the app opened Settings:
 
 ```typescript title="src/app/account.test.ts"
 import {
@@ -105,7 +166,7 @@ it('opens the terms in a browser sheet', async () => {
 
 ## Related
 
-- [`LynxLinking` reference](/api/angular-lynx/linking)
+- [`LynxLinking` reference](/api/angular-lynx/sharing/linking)
 - [Open the app from a link](/guide/deep-links): links that come the other way
 - [Sign in with a web page](/guide/web-sign-in)
-- [Run on iOS and Android](/guide/native-apps)
+- [Run on iOS and Android](/guide/native-apps/)

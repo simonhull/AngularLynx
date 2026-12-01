@@ -4,6 +4,8 @@ Animate an element from code with `animate()`, or animate content in and out wit
 
 ## Usage
 
+Animate an element from code with `animate()`:
+
 ```typescript title="src/app/pulse.ts"
 import { Component, type ElementRef, viewChild } from '@angular/core';
 import { type BaseLynxAnimation, LYNX_ELEMENTS } from '@blotch/angular-lynx';
@@ -30,6 +32,8 @@ export class Pulse {
   }
 }
 ```
+
+Animate content in and out with `<lynx-transition>` and CSS `@keyframes`:
 
 ```typescript title="src/app/panel.ts"
 import { Component, signal } from '@angular/core';
@@ -86,7 +90,9 @@ animate(
 ): BaseLynxAnimation;
 ```
 
-A method on every element's `nativeElement`, which you get from `viewChild()` or an `ElementRef`. It starts the animation at once. A number for `options` is shorthand for `{ duration }`.
+A method on every element's `nativeElement`, which you get from `viewChild()` or an `ElementRef`. It starts the animation at once.
+
+- **A number for `options`** is shorthand for `{ duration }`.
 
 - **From an event handler,** call it directly, as on the web.
 - **On the background thread,** it returns an animation whose methods do nothing.
@@ -139,7 +145,9 @@ Stops the animation and removes its effect.
 class LynxTransition {}
 ```
 
-Mounts its projected content when `show` turns `true`, and unmounts it `duration` milliseconds after `show` turns `false`. Meanwhile it adds a class to the `<lynx-transition>` element itself: `{name}-enter` on enter and `{name}-leave` on leave.
+Mounts its projected content when `show` turns `true`. Unmounts it `duration` milliseconds after `show` turns `false`.
+
+Meanwhile, it adds a class to the `<lynx-transition>` element itself: `{name}-enter` on enter and `{name}-leave` on leave.
 
 - **Use CSS `@keyframes`,** not `transition`, in those classes. The class is applied in the same render that mounts the content, so there's no earlier frame to transition from.
 - **Match `duration`** to your CSS animation's length. Completion is timed, not read from the animation.
@@ -199,6 +207,39 @@ Renders a list from a child `<ng-template let-item>` and animates items as they'
 | -------------- | ------------------------------------------- | ------------------------------------- |
 | `itemTemplate` | `Signal<TemplateRef<unknown> \| undefined>` | The child `<ng-template>` it renders. |
 
+### `afterFrame()`
+
+```typescript
+function afterFrame(callback: () => void): () => void;
+```
+
+Runs `callback` once the screen has drawn what your app has changed so far, and the app has nothing else to do. It returns a function that cancels it.
+
+```typescript
+afterFrame(() => this.open.set(true));
+```
+
+- **When it runs:** on the turn after the next frame, or after a later frame if other work came between. It waits four frames at most.
+- **Without frames,** as in a test without `requestAnimationFrame`, it runs on the next turn.
+
+Use it to start a transition that **Core Animation**, iOS's own animator, runs after work such as building a screen. That's a transition on an element with `enable-new-animator="false"`. See [Keep a transition moving while your app works](/guide/animations/#keep-a-transition-moving-while-your-app-works).
+
+iOS begins such a transition at the time of the last frame the app saw. So one started straight after a busy moment is already partway through when it's first drawn.
+
+### `provideAnimateEnterLeaveDisabled()`
+
+```typescript
+function provideAnimateEnterLeaveDisabled(): EnvironmentProviders;
+```
+
+Turns Angular's `animate.enter` and `animate.leave` off for the app. Add it to the app's providers. They then behave as they did on iOS and Android before AngularLynx supported them:
+
+- No class is added.
+- No `(animate.enter)` or `(animate.leave)` function is called.
+- A leaving element is removed without waiting.
+
+See [Enter and leave transitions](/guide/animations/enter-leave#turn-them-off).
+
 ## Types
 
 ### `LynxAnimationOptions`
@@ -226,28 +267,6 @@ type LynxAnimationOptions = AnimationOptions & {
 | `iterationCount` | `number \| string`                                            |             | CSS-style alias for `iterations`, such as `'infinite'`.                                                        |
 | `fillMode`       | `string`                                                      |             | CSS-style alias for `fill`.                                                                                    |
 | `timingFunction` | `string`                                                      |             | CSS-style alias for `easing`.                                                                                  |
-
-### `afterFrame()`
-
-```typescript
-function afterFrame(callback: () => void): () => void;
-```
-
-Runs `callback` once the screen has drawn what your app has changed so far, and the app has nothing else to do: on the turn after the next frame, or after a later frame if other work came between, four frames at most. It returns a function that cancels it.
-
-Start a transition that Core Animation runs (an element with `enable-new-animator="false"`, see [Keep a transition moving while your app works](/guide/animations/#keep-a-transition-moving-while-your-app-works)) from it, after work such as building a screen. iOS begins such a transition at the time of the last frame the app saw, so one started straight after a busy moment is already partway through when it's first drawn. Without frames (a test without `requestAnimationFrame`), it runs on the next turn.
-
-```typescript
-afterFrame(() => this.open.set(true));
-```
-
-### `provideAnimateEnterLeaveDisabled()`
-
-```typescript
-function provideAnimateEnterLeaveDisabled(): EnvironmentProviders;
-```
-
-Turns Angular's `animate.enter` and `animate.leave` off for the app, as they were on iOS and Android before AngularLynx supported them: no class is added, no `(animate.enter)` or `(animate.leave)` function is called, and a leaving element is removed without waiting. Add it to the app's providers. See [Enter and leave transitions](/guide/animations/enter-leave#turn-them-off).
 
 ### `BaseLynxAnimation`
 

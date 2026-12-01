@@ -61,7 +61,7 @@ Calls Angular's `provideRouter()` with your routes and features, and adds the Ly
 
 #### Shortcuts
 
-A [shortcut](/guide/shortcuts) with a `route` navigates there when the person runs it, from Siri or the app icon's menu. `provideRouter()` starts [`LynxShortcuts`](/api/angular-lynx/shortcuts) with the app, so it takes no code.
+A [shortcut](/guide/shortcuts) with a `route` navigates there when the person runs it, from Siri or the app icon's menu. `provideRouter()` starts [`LynxShortcuts`](/api/angular-lynx/sharing/shortcuts) with the app, so it takes no code.
 
 #### Deep links
 
@@ -75,7 +75,7 @@ A [deep link](/guide/deep-links) with one of angular.json's `deepLinkSchemes` na
 #### The Android back button
 
 - **It calls `Location.back()`** while `LynxLocationStrategy.canGoBack()` is `true`.
-- **It leaves the app** when `canGoBack()` is `false`, unless something open on top takes it first (see [`LynxBackButton`](/api/angular-lynx/back-button)).
+- **It leaves the app** when `canGoBack()` is `false`, unless something open on top takes it first (see [`LynxBackButton`](/api/angular-lynx/host/back-button)).
 - **It works in the Android app** `ng build --platform android` makes, and in [your own app](/guide/embedding/shell-module#connect-the-android-back-button) if it sends the same event.
 - **With a `LocationStrategy` of your own,** the back button always leaves the app.
 

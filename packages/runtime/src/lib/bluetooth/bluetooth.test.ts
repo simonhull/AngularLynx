@@ -1,12 +1,30 @@
+// @vitest-environment jsdom
 import '@angular/compiler';
 import {
   createEnvironmentInjector,
   type EnvironmentInjector,
   ErrorHandler,
   Injector,
+  provideZonelessChangeDetection,
+  type ProviderToken,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import {
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from '@angular/platform-browser/testing';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { LynxAppState } from '../app-state/app-state';
 import { LynxNativeModule } from '../native-module/native-module';
 import { bytesToBase64 } from '../network/base64';
 import {
@@ -94,17 +112,44 @@ const stubEmitter = (emitter?: object | null) => {
 
 const send = (event: object) => listener?.(event);
 
-const createInjector = () =>
-  Injector.create({
+/** Whether the app is in front, as LynxAppState says. */
+const active = signal(true);
+
+/**
+ * A TestBed injector, since the service reads LynxAppState in an effect.
+ * Each get() runs the effects once, so the service is listening for the
+ * app's returns before a test moves it.
+ */
+const createInjector = () => {
+  TestBed.configureTestingModule({
     providers: [
-      LynxBluetooth,
+      provideZonelessChangeDetection(),
       LynxNativeModule,
+      { provide: LynxAppState, useValue: { active } },
       {
         provide: ErrorHandler,
         useValue: { handleError: (error: unknown) => errors.push(error) },
       },
     ],
   });
+  return {
+    get: <T>(token: ProviderToken<T>): T => {
+      const service = TestBed.inject(token);
+      TestBed.tick();
+      return service;
+    },
+  };
+};
+
+/**
+ * Sends the app to the background and back, as LynxAppState reports it.
+ */
+const leaveAndComeBack = () => {
+  active.set(false);
+  TestBed.tick();
+  active.set(true);
+  TestBed.tick();
+};
 
 /**
  * Lets the calls to the background thread, and what follows them, settle.
@@ -131,7 +176,12 @@ const sighting = (device: object = {}, scan = scanId) => ({
   },
 });
 
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
 beforeEach(() => {
+  active.set(true);
   listener = undefined;
   errors = [];
   scanId = undefined;
@@ -139,6 +189,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  TestBed.resetTestingModule();
   vi.unstubAllGlobals();
 });
 
@@ -185,6 +236,84 @@ describe('LynxBluetooth', () => {
 
       send({ type: 'state', state: 'unauthorized' });
 
+      expect(bluetooth.state()).toBe('unauthorized');
+    });
+
+    it('reads the state again when the app comes back to the front, as a grant in Settings sends nothing', async () => {
+      const module = stubModule({ getState: { state: 'unauthorized' } });
+      const bluetooth = await createBluetooth();
+      expect(bluetooth.state()).toBe('unauthorized');
+
+      module.getState.mockImplementation((done: Done) =>
+        done({ state: 'poweredOn' }),
+      );
+      active.set(false);
+      TestBed.tick();
+      await settle();
+      // Not while the app is away.
+      expect(module.getState).toHaveBeenCalledTimes(1);
+
+      active.set(true);
+      TestBed.tick();
+      await settle();
+      expect(module.getState).toHaveBeenCalledTimes(2);
+      expect(bluetooth.state()).toBe('poweredOn');
+    });
+
+    it('keeps a state the shell sent while a read on return was waiting', async () => {
+      const module = stubModule();
+      const bluetooth = await createBluetooth();
+      let answer: Done | undefined;
+      module.getState.mockImplementation((done: Done) => {
+        answer = done;
+      });
+
+      leaveAndComeBack();
+      await settle();
+      send({ type: 'state', state: 'poweredOff' });
+      answer!({ state: 'poweredOn' });
+      await settle();
+
+      expect(bluetooth.state()).toBe('poweredOff');
+    });
+
+    it.each([
+      ['the older', [0, 1]],
+      ['the newer', [1, 0]],
+    ])(
+      'keeps the newer of two reads that overlap, when %s answers first',
+      async (_first, order) => {
+        const module = stubModule();
+        const answers: Done[] = [];
+        module.getState.mockImplementation((done: Done) => {
+          answers.push(done);
+        });
+        // The first read is still waiting as the app comes back.
+        const bluetooth = createInjector().get(LynxBluetooth);
+        await settle();
+        leaveAndComeBack();
+        await settle();
+        expect(answers).toHaveLength(2);
+
+        const states = ['unauthorized', 'poweredOn'];
+        for (const read of order) answers[read]!({ state: states[read] });
+        await settle();
+
+        expect(bluetooth.state()).toBe('poweredOn');
+      },
+    );
+
+    it('keeps the state it knows when a read on return fails', async () => {
+      const module = stubModule({ getState: { state: 'unauthorized' } });
+      const bluetooth = await createBluetooth();
+      module.getState.mockImplementation(() => {
+        throw new Error('the call did not go through');
+      });
+
+      leaveAndComeBack();
+      await settle();
+
+      expect(module.getState).toHaveBeenCalledTimes(2);
       expect(bluetooth.state()).toBe('unauthorized');
     });
 

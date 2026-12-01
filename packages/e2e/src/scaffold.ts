@@ -1055,6 +1055,7 @@ const applyFixtures = (appDir: string, tailwind: '3' | '4' | false) => {
     'video-toggle.ts',
     'overlays.ts',
     'contacts.ts',
+    'globals.ts',
   ]) {
     copyFileSync(
       path.join(FIXTURES_DIR, file),
@@ -1115,6 +1116,10 @@ export const routes: Routes = [
   {
     path: 'contacts',
     loadComponent: () => import('./contacts').then((m) => m.ContactsRoute),
+  },
+  {
+    path: 'globals',
+    loadComponent: () => import('./globals').then((m) => m.GlobalsRoute),
   },
 ];
 `,

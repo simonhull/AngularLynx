@@ -4,9 +4,25 @@
 # reads the repo's own rules as review criteria (CLAUDE.md at every level,
 # .claude/rules, .github/copilot-instructions.md), so the conventions live
 # there and aren't repeated here. This file only sets what CodeRabbit can't
-# work out by itself: what's noise in this monorepo, and what to stay quiet
-# about.
+# work out by itself: what's noise in this monorepo, what to stay quiet
+# about, and what matters most.
+#
+# What matters most is that AngularLynx feels like Angular to an Angular
+# developer. The guide to judging that is a Markdown document, easier to
+# read and edit than a YAML string: .coderabbit/instructions/angular-feel.md
+# steers the review's comments, and
+# .coderabbit/pre-merge-checks/feels-like-angular.md reports a "Feels like
+# Angular" check on each PR. CodeRabbit finds that folder by itself.
 language: en-US
+
+# Every review and chat reply starts from an Angular developer's point of
+# view, so the question gets asked even of files the guide's paths miss.
+# CodeRabbit allows 250 characters here.
+tone_instructions: >-
+  Review as an experienced Angular developer meeting AngularLynx for the first
+  time. Of each change, ask first: would it surprise someone who knows
+  angular.dev? When it differs from Angular, say what Angular does, with a
+  link.
 
 reviews:
   # Only bugs and real problems, not style nits: oxlint, oxfmt and cspell
@@ -76,3 +92,10 @@ reviews:
 
 chat:
   auto_reply: true
+
+knowledge_base:
+  # The Angular-feel review compares each change with angular.dev, which
+  # CodeRabbit reads through web search. It's on by default; it's set here
+  # so nobody turns it off without seeing what depends on it.
+  web_search:
+    enabled: true

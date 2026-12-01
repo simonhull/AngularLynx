@@ -1,10 +1,8 @@
 # Tutorial: Build a todo app
 
-Build a todo list that runs in the web preview and on your phone. You'll add tasks, tick them off, delete them and scroll through them.
+Build a todo list that runs in the web preview and on your phone. You'll add tasks, tick them off, delete them and scroll through them. Below is the finished app: you'll build it in seven steps and check the result after each one.
 
 <Go example="todo-list" defaultFile="src/app/app.ts" />
-
-This is the finished app. You'll build it in seven steps and check the result after each one.
 
 ## What you'll learn
 
@@ -76,13 +74,11 @@ Replace the template with this:
 
 Tailwind classes work as on the web. The build rewrites the CSS Tailwind writes into CSS that Lynx supports. See [Tailwind CSS](/guide/tailwindcss).
 
-Layout is where Lynx differs from the browser:
+Layout is where Lynx differs from the browser. [CSS on Lynx](/guide/styling/) lists every difference from browser CSS.
 
 - **A `<view>` stacks its children vertically by default.** Lynx's default `display` is `linear`, and there's no `block` or `inline`. Children stretch to the full width.
 - **A row needs `flex`.** The card has both `flex` and `flex-row`. `flex-row` alone does nothing, because it only sets `flex-direction`, which linear layout ignores.
 - `flex-1` lets the label fill the space between the square and the ✕.
-
-[CSS on Lynx](/guide/styling/) lists every difference from browser CSS.
 
 **You should see:** a bold "Todos" heading, a gray count and a white card. The card holds an empty square, "Learn AngularLynx" and a red ✕, side by side.
 
@@ -237,8 +233,7 @@ Then add `draft`, `#nextId` and `addTodo()` to the class, around `todos`:
 - **The text is in `$event.detail.value`.** Angular knows what `<input>`'s `bindinput` sends, so a misspelt field in `$event.detail` fails the build. The web's `(input)` and `$event.target.value` work too, untyped.
 - `[value]="draft()"` writes the signal back into the field. That's how `addTodo()` clears it.
 - `#nextId` is an ES private field. It's plain state that the template never reads, so it doesn't need to be a signal.
-
-For validation and larger forms, use Angular's reactive forms instead. See [Forms](/guide/forms).
+- For validation and larger forms, use Angular's reactive forms instead. See [Forms](/guide/forms).
 
 **You should see:** a text field and an indigo "Add" button side by side. Type a task and tap "Add": it joins the bottom of the list, and the field clears.
 
@@ -288,15 +283,11 @@ Replace the outer `<view>` with a `<scroll-view>`, and wrap the content in a `<v
 ```
 
 - **Only `<scroll-view>` and `<list>` scroll.** Lynx draws each element as a native UI control. On iOS and Android, only dedicated scroll controls scroll, and a `<view>` isn't one. That's why `overflow: scroll` does nothing.
-- **A `<scroll-view>` needs a fixed height**, here `h-screen`. Without one, it grows to fit its content and has nothing to scroll.
-- `scroll-orientation="vertical"` sets the direction.
+- **A `<scroll-view>` needs a fixed height**, here `h-screen`. Without one, it grows to fit its content and has nothing to scroll. `scroll-orientation="vertical"` sets the direction.
 - **`env(safe-area-inset-top)`** is the height of the status bar and the notch. The app draws under them on a phone, as a web page with `viewport-fit=cover` does, so the title moves down by that much and scrolls under them. It's 0 in the web preview. See [Safe area](/guide/safe-area).
+- **For hundreds of rows, use [`<list>`](/api/elements/list) instead.** It reuses rows as they scroll out of view. See [`<scroll-view>`](/api/elements/scroll-view) for its other attributes.
 
-For hundreds of rows, use [`<list>`](/api/elements/list) instead. It reuses rows as they scroll out of view. See [`<scroll-view>`](/api/elements/scroll-view) for its other attributes.
-
-**You should see:** the same app, with a list that scrolls. Drag it on the phone, or scroll it with your mouse in the web preview.
-
-Your `src/app/app.ts` now matches the file in the preview at the top of this page. If something looks wrong, compare the two.
+**You should see:** the same app, with a list that scrolls. Drag it on the phone, or scroll it with your mouse in the web preview. Your `src/app/app.ts` now matches the file in the preview at the top of this page. If something looks wrong, compare the two.
 
 ## Next steps
 
@@ -305,4 +296,4 @@ You've built a complete Lynx screen with Angular. Where to go from here:
 - [Coming from web Angular](/guide/coming-from-web): what else differs from a browser app, and which Angular features work.
 - [Routing and navigation](/guide/routing/): add more screens and move between them.
 - [UI Components](/dolan/): ready-made buttons, inputs, dialogs and more, copied into your app by the `@blotch/dolan` CLI.
-- [Run on iOS and Android](/guide/native-apps): turn your app into a real iOS or Android app.
+- [Run on iOS and Android](/guide/native-apps/): turn your app into a real iOS or Android app.

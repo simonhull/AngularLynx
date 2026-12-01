@@ -110,7 +110,7 @@ export class DebugOverlay {
 
 ## Measure startup on a phone
 
-A trace shows what the app does. To time how long it takes to start, mark the moment its first screen is complete with [`reportFullyDrawn()`](/api/angular-lynx/fully-drawn):
+A trace shows what the app does. To time how long it takes to start, mark the moment its first screen is complete with [`reportFullyDrawn()`](/api/angular-lynx/host/fully-drawn):
 
 ```typescript
 effect(() => {
@@ -133,7 +133,7 @@ AngularLynx's own profiling code is removed from production builds:
 ## Related
 
 - [`LynxPerformance` and `LynxDevTools` API](/api/angular-lynx/devtools)
-- [`reportFullyDrawn()`](/api/angular-lynx/fully-drawn)
+- [`reportFullyDrawn()`](/api/angular-lynx/host/fully-drawn)
 - [Debugging](/guide/debugging)
 - [Production and development builds](/guide/building-for-production#production-and-development-builds)
 - [Trace guide](https://lynxjs.org/guide/devtool/trace) on lynxjs.org

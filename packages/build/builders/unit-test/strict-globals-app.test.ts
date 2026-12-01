@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 // Runs `ng test` on a small app (test-fixtures/strict-globals-app), through
 // the compiled builder, with and without `strictGlobals`: one of its files
-// copies with `structuredClone()`, which Lynx's main thread lacks; the others
+// makes a `FormData`, which Lynx's main thread lacks; the others
 // use only the main thread's globals, render with the testing library and
 // with TestBed, and have a spec that uses jsdom itself.
 
@@ -46,17 +46,17 @@ describe('strictGlobals in ng test', () => {
     expect(passed).toBe(true);
   }, 120_000);
 
-  it("fails the test whose code calls structuredClone(), naming it and where it's read", async () => {
+  it("fails the test whose code makes a FormData, naming it and where it's read", async () => {
     const { passed, output } = await ngTest('--strict-globals');
     expect(passed).toBe(false);
     expect(output).toMatch(
-      /FAIL .*src\/app\/todo-copy\.test\.ts > copies a todo/,
+      /FAIL .*src\/app\/todo-form\.test\.ts > makes a form of a todo/,
     );
-    expect(output).toContain('TypeError: structuredClone is not a function');
+    expect(output).toContain('TypeError: FormData is not a constructor');
     expect(output).toContain(
       [
         "strictGlobals: this test's code read globals that Lynx's main thread doesn't have:",
-        '  - structuredClone, read at src/app/todo-copy.ts:7:51',
+        '  - FormData, read at src/app/todo-form.ts:8:16',
         'Each reads as `undefined` here. On the phone, code that needs one fails.',
         'See https://angularlynx.js.org/guide/testing/#strict-globals',
       ].join('\n'),

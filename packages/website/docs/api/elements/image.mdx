@@ -30,14 +30,19 @@ export class Avatar {
 }
 ```
 
-Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements)).
+Import `LYNX_ELEMENTS` in your component (see [Elements](/api/angular-lynx/elements/)).
 
 :::warning
 Give every `<image>` a width and height, or `auto-size`. Unlike `<img>`, it has no size of its own, and Lynx doesn't load an image whose box is 0×0. An `<img>` in a template renders as an `<image auto-size>`.
 :::
 
 :::info
-On an Android phone with 16 KB memory pages, a GIF or animated WebP shows its first frame and sends no `bindstartplay` or loop events, and `blur-radius` ends the app. Lynx's image service is built against Fresco 2.3, whose native libraries for those don't load with 16 KB pages. Phones with 4 KB pages, almost all of them today, animate and blur as usual.
+On an Android phone with 16 KB memory pages:
+
+- a GIF or animated WebP shows its first frame, and sends no `bindstartplay` or loop events
+- `blur-radius` ends the app
+
+Lynx's image service is built against Fresco 2.3, whose native libraries for those don't load with 16 KB pages. Phones with 4 KB pages, almost all of them today, animate and blur as usual.
 :::
 
 ## Attributes

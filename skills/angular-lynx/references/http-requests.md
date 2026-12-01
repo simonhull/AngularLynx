@@ -107,10 +107,11 @@ async emailSupport(): Promise<void> {
 - **`openURL(url)`** opens the URL where the phone opens it: `https` in the browser (or the app that claims the link), `mailto:` in the mail app, `tel:` in the phone app, another app's scheme in that app. Resolves once handed over; rejects with `LinkingError` `failed` when nothing opens it.
 - **`openInApp(url, { toolbarColor?, controlsColor? })`** shows an `http`/`https` page in `SFSafariViewController` (iOS) or a Custom Tab (Android). It resolves when the sheet closes on iOS, and when the app comes back to the front on Android (Android doesn't report a Custom Tab closing). Any other scheme rejects with a `TypeError`. Colors are hex or comma `rgb()`/`rgba()`; `controlsColor` is iOS only. Not for sign-in: use `LynxWebAuthSession`, which returns the redirect.
 - **`canOpenURL(url)`** resolves whether something on the phone opens the URL. iOS and Android 11+ answer only for schemes the app declares: list them in `canOpenURLSchemes` in the `build` target's options (`["whatsapp"]`, scheme alone, at most 50 with the built-in ones), which `ng build --platform` writes into `LSApplicationQueriesSchemes` and the manifest's `<queries>`. `http`, `https`, `mailto`, `tel` and `sms` are always declared. `openURL()` needs no declaration.
+- **`openAppSettings()`** opens the app's own page in the phone's Settings (iOS's page for the app, Android's App info), for a permission the system no longer asks for (iOS after one refusal, Android 11+ after two), which only Settings can change: put it behind an "Open Settings" button. A service's `denied` or `unauthorized` doesn't say the system stopped asking: on Android it reads the same after a first refusal, when the system still asks once more, so ask again with the service's `requestPermission()` before offering Settings. Resolves once Settings is opening, not when the person returns; the services re-read their permission as the app comes back to the front, so the screen updates by itself (iOS ends the app when some permissions change, such as the camera's, and it restarts with the new answer). Rejects with `LinkingError` `failed` when Settings doesn't open.
 - **Relative URLs throw a `TypeError`**: give the scheme.
-- **Web preview:** both open a new tab (call them from a tap handler, before any `await`, or the browser blocks the tab); `openInApp()` resolves when the tab closes or the app's tab is shown again; `canOpenURL()` resolves `true`.
-- **Lynx Explorer:** no native module, so `openURL()`/`openInApp()` reject with `LinkingError` `unavailable`, and `canOpenURL()` resolves `false`. Your own native app registers an `AngularLynxLinking` module itself (website's "Embed in a Native App" guide).
-- **Specs:** the testing library records each URL instead of opening it: `openedURLs()` returns `[{ url, inApp }]` for the current test, and `canOpenURL()` resolves `true`.
+- **Web preview:** both open a new tab (call them from a tap handler, before any `await`, or the browser blocks the tab); `openInApp()` resolves when the tab closes or the app's tab is shown again; `canOpenURL()` resolves `true`; `openAppSettings()` rejects with `unavailable` (a browser has no Settings page for the app).
+- **Lynx Explorer:** no native module, so `openURL()`/`openInApp()`/`openAppSettings()` reject with `LinkingError` `unavailable`, and `canOpenURL()` resolves `false`. Your own native app registers an `AngularLynxLinking` module itself (website's "Embed in a Native App" guide).
+- **Specs:** the testing library records each URL instead of opening it: `openedURLs()` returns `[{ url, inApp }]` for the current test, `openedAppSettings()` counts the `openAppSettings()` calls, and `canOpenURL()` resolves `true`.
 
 ## Pick a photo to upload
 
@@ -235,15 +236,17 @@ Lynx has no photo library API. `LynxPhotoLibrary.save()` adds an image or a vide
 import { LynxPhotoLibrary, PhotoLibraryError } from '@blotch/angular-lynx';
 
 readonly photos = inject(LynxPhotoLibrary);
+// Shows an "Open Settings" button (LynxLinking.openAppSettings()). Computed from
+// addPermission, so it goes once the person allows the library in Settings.
+readonly askForSettings = computed(() => this.photos.addPermission() === 'denied');
 
 async saveEdit(blob: Blob): Promise<void> {
   try {
     await this.photos.save({ blob, name: 'edit.jpg' });
   } catch (error) {
     if (error instanceof PhotoLibraryError && error.code === 'permission-denied') {
-      // Only Settings can change a 'denied'; on Android 7 to 9 a refusal without
-      // "Don't ask again" stays 'undetermined', and the next save asks again.
-      if (this.photos.addPermission() === 'denied') this.askForSettings.set(true);
+      // A 'denied' shows askForSettings' button; on Android 7 to 9 a refusal
+      // without "Don't ask again" stays 'undetermined', and the next save asks again.
       return;
     }
     throw error;
@@ -254,7 +257,7 @@ async saveEdit(blob: Blob): Promise<void> {
 - **What it takes:** `{ blob, name? }`, an image or a video by the Blob's `type`, or the name's extension when the Blob has none. A `PickedImage` and a canvas's `toBlob()` Blob both work. Anything else rejects with `unsupported-type`.
 - **iOS** asks for add-only access the first time, with the `savePhotos` reason; the app can't read the library with it. The ID is the `PHAsset`'s local identifier.
 - **Android 10 and later** need no permission: it goes into `Pictures/<app name>` or `Movies/<app name>`, and the ID is a `content://` URI. **Android 7 to 9** need `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`, which `savePhotos` declares for them only: the first `save()` asks with Android's prompt, then writes into the same folders. A refusal they can still change their mind on leaves `addPermission` `undetermined`, so the next save asks again; it's `denied` after "Don't ask again".
-- **`addPermission`** is a signal of `granted`, `limited`, `denied`, `undetermined` or `unsupported`, read when the service is first injected and after each save. Use it to show a Settings hint after a no; `save()` asks by itself when it's `undetermined`.
+- **`addPermission`** is a signal of `granted`, `limited`, `denied`, `undetermined` or `unsupported`, read when the service is first injected, after each save, and each time the app comes back to the front. Use it to show an "Open Settings" button (`LynxLinking.openAppSettings()`) after a no; `save()` asks by itself when it's `undetermined`.
 - **Rejects with `PhotoLibraryError`**, `code` `permission-denied`, `unsupported-type`, `unavailable` (no `savePhotos`, Lynx Explorer) or `failed` (couldn't write, such as a full phone).
 - **Web preview:** downloads the file. Call it from a tap handler.
 - **Specs:** the testing library's `savedPhotos()` lists what was saved (`{ id, name, type, bytes }`), and `setPhotoLibraryPermission('denied')`, before `render()`, makes the person say no. Each test starts `undetermined`, and the first save is allowed.

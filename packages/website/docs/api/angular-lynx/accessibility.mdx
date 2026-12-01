@@ -105,7 +105,7 @@ Adds traits to the element's own `accessibility-traits` while a binding says so.
 - **A trait that's `true` is added** after the element's own: `button` reads `button,selected` on iOS.
 - **A trait that turns `false`, or that the map leaves out, is taken away.** Only the traits the binding added are: the element's own `accessibility-traits` stay.
 - **Android keeps the element's own trait.** It reads a single trait and has no selected or disabled trait, so a list would read as no trait at all. Writing `accessibility-traits="button,selected"` yourself stops the element being a button there; this doesn't.
-- **On a component's own host,** which its template can't bind, call `setAccessibilityTrait(trait, on)` on the host's [`BaseLynxElement`](/api/angular-lynx/elements#baselynxelement) instead. It merges the trait the same way.
+- **On a component's own host,** which its template can't bind, call `setAccessibilityTrait(trait, on)` on the host's [`BaseLynxElement`](/api/angular-lynx/elements/#baselynxelement) instead. It merges the trait the same way.
 
 ### `LynxAccessibilitySettings`
 
@@ -131,7 +131,7 @@ readonly duration = computed(() => (this.#settings.reduceMotion() ? 0 : 300));
 - **`reduceMotion()`:** the user asked for less motion. Replace slides and bounces with a fade or an instant change.
 - **`reduceTransparency()`:** the user asked for less transparency. Draw blurred and translucent surfaces opaque.
 - **`increaseContrast()`:** the user asked for more contrast. Strengthen edges and use full-strength text colors.
-- **`textScale()`:** how much larger than the system's default the user's text is: `1` at the default, `1.5` for text half as large again, and below `1` at iOS's smaller sizes. The app's text already follows it (see [Follow the phone's text size](/guide/accessibility#follow-the-phones-text-size)), so read it only to change a layout that can't simply grow.
+- **`textScale()`:** how much larger than the system's default the user's text is. It's `1` at the default, `1.5` for text half as large again, and below `1` at iOS's smaller sizes. The app's text already follows it (see [Follow the phone's text size](/guide/accessibility#follow-the-phones-text-size)), so read it only to change a layout that can't simply grow.
 
 Lynx has no API for these, so they come from the [host app](/guide/glossary#host-app), as the theme does, in the `reduceMotion`, `reduceTransparency`, `increaseContrast` and `textScale` [global props](/guide/embedding/host-data). Each switch is off unless it's `true`, and `textScale` is `1` unless it's a positive number.
 
@@ -171,9 +171,12 @@ Some are read on one platform only:
 | `accessibility-auto-scroll-if-focused` | `boolean` | `false` | iOS          | Scrolls the element into view when code moves VoiceOver's focus to it.                                                                                                                              |
 | `android-accessibility-keep-focused`   | `boolean` | `false` | Android      | Keeps TalkBack's focus on the element when the elements around it change.                                                                                                                           |
 
-`accessibility-traits` takes one of `'text'`, `'image'`, `'button'`, `'link'`, `'header'`, `'search'`, `'selected'`, `'playable'`, `'keyboard'`, `'summary'`, `'disabled'`, `'updating'`, `'adjustable'`, `'tabbar'` or `'none'`. iOS also takes several, separated by commas with no spaces, such as `'button,selected'`. Android reads a single `'none'`, `'image'` or `'button'`, and ignores the rest. An active [`routerLinkActive`](/api/angular-lynx/routing/#lynxrouterlinkactive) element gets `selected` added to its own traits. To add one from your own state, use [`LynxAccessibilityTraits`](#lynxaccessibilitytraits).
+`accessibility-traits` takes one of `'text'`, `'image'`, `'button'`, `'link'`, `'header'`, `'search'`, `'selected'`, `'playable'`, `'keyboard'`, `'summary'`, `'disabled'`, `'updating'`, `'adjustable'`, `'tabbar'` or `'none'`.
 
-HarmonyOS, like Android, reads a single trait: `'button'`, `'image'` or `'text'`.
+- **iOS also takes several,** separated by commas with no spaces, such as `'button,selected'`.
+- **Android reads a single `'none'`, `'image'` or `'button'`,** and ignores the rest.
+- **HarmonyOS, like Android, reads a single trait:** `'button'`, `'image'` or `'text'`.
+- **An active [`routerLinkActive`](/api/angular-lynx/routing/#lynxrouterlinkactive) element** gets `selected` added to its own traits. To add one from your own state, use [`LynxAccessibilityTraits`](#lynxaccessibilitytraits).
 
 Write the plural: Lynx ignores `accessibility-trait`. `ng update` renames it in apps written before 22.2.3, when `LYNX_ELEMENTS` declared the singular.
 
@@ -219,5 +222,5 @@ What `[lynxAccessibilityTraits]` takes: each trait to add, by name, with whether
 ## Related
 
 - [Accessibility](/guide/accessibility): labeling, grouping and focus traps.
-- [Elements](/api/angular-lynx/elements#attributes-on-every-element): the other attributes every element accepts.
+- [Elements](/api/angular-lynx/elements/#attributes-on-every-element): the other attributes every element accepts.
 - [Lynx accessibility docs](https://lynxjs.org/guide/inclusion/accessibility.html)
