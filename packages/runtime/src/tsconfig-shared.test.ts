@@ -156,6 +156,10 @@ const DISALLOWED: Record<string, { code: string; error: string }> = {
     code: `new TextDecoder('utf-16le');`,
     error: `'"utf-16le"' is not assignable`,
   },
+  'the TextDecoder label type': {
+    code: `const label: TextDecoderLabel = 'utf-8';`,
+    error: `Cannot find name 'TextDecoderLabel'`,
+  },
   'a Map for URLSearchParams': {
     code: `new URLSearchParams(new Map([['a', '1']]));`,
     error: `is not assignable to parameter of type`,

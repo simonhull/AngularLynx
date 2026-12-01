@@ -90,6 +90,10 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const bytes: Uint8Array = encoder.encode('hi');
   const progress = encoder.encodeInto('hi', new Uint8Array(4));
   const text: string = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  // The DOM types each encoding as a string, so code may too.
+  let encoding = encoder.encoding;
+  encoding = new TextDecoder().encoding.toUpperCase();
+  parts.push(encoding);
   const id: string = crypto.randomUUID();
 
   const blob = new Blob(['a', bytes, new ArrayBuffer(1)], {
@@ -110,6 +114,10 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   const [left, right] = stream.tee();
   const reader = left.getReader();
   const chunk = await reader.read();
+  // The DOM lets a finished read carry a value, typed as the chunk's.
+  let rest = chunk.done ? chunk.value : undefined;
+  rest = bytes;
+  parts.push(String(rest.length));
   reader.releaseLock();
   for await (const piece of right) parts.push(String(piece.length));
 
@@ -142,6 +150,10 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
     referrerPolicy: 'no-referrer',
   });
   const copy: Request = request.clone();
+  // The DOM types a request's destination as every kind it has.
+  let destination = request.destination;
+  destination = 'image';
+  parts.push(destination);
   const response: Response = await fetch(copy, {
     method: 'POST',
     body: params,
