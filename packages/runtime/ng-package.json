@@ -13,6 +13,7 @@
     },
     { "glob": "tailwind.css", "input": ".", "output": "." },
     { "glob": "main-thread-globals.d.ts", "input": ".", "output": "." },
+    { "glob": "main-thread-globals-list.*", "input": ".", "output": "." },
     { "glob": "tsconfig.shared.json", "input": ".", "output": "." }
   ]
 }

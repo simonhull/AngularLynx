@@ -36,7 +36,8 @@
  *   dispatch them on.
  *
  * Checked on Lynx 4.1's main thread, on iOS and Android, with `typeof` for
- * each name.
+ * each name. main-thread-globals-list.mjs lists the same globals by name, for
+ * `ng test`'s `strictGlobals` option, and a test holds the two to each other.
  */
 
 // The globals are interfaces with a `declare var` for each constructor, the

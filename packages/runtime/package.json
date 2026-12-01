@@ -28,6 +28,10 @@
     "./main-thread-globals": {
       "types": "./main-thread-globals.d.ts"
     },
+    "./main-thread-globals-list": {
+      "types": "./main-thread-globals-list.d.mts",
+      "default": "./main-thread-globals-list.mjs"
+    },
     "./tsconfig.shared.json": "./tsconfig.shared.json"
   },
   "scripts": {

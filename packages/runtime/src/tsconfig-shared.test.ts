@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  ECMASCRIPT_GLOBALS,
+  WEB_GLOBAL_MEMBERS,
+  WEB_GLOBALS,
+} from '../main-thread-globals-list.mjs';
+
 // `@blotch/angular-lynx/tsconfig.shared.json` is for a library of stores and
 // services that a web app and an AngularLynx app both import. It types that
 // library against what Lynx's main thread has (main-thread-globals.d.ts)
@@ -185,6 +191,11 @@ const presetLib = (): string[] =>
 const snippetFile = (name: string): string =>
   `${name.replaceAll(/\W/g, '-')}.ts`;
 
+/**
+ * The file that names every ECMAScript global of main-thread-globals-list.mjs.
+ */
+const ECMASCRIPT_FILE = 'ecmascript-globals.ts';
+
 describe('tsconfig.shared.json', () => {
   // Each program loads Angular's and TypeScript's declarations, which takes
   // seconds on CI, so each configuration is checked once, with every snippet
@@ -193,14 +204,16 @@ describe('tsconfig.shared.json', () => {
   let web: ReturnType<typeof typeCheck>;
 
   beforeAll(() => {
-    preset = typeCheck(
-      Object.fromEntries(
+    preset = typeCheck({
+      ...Object.fromEntries(
         Object.entries(DISALLOWED).map(([name, { code }]) => [
           snippetFile(name),
           `export {};\n${code}\n`,
         ]),
       ),
-    );
+      // Every ECMAScript global strictGlobals leaves an app's code, named.
+      [ECMASCRIPT_FILE]: `export const globals = [${ECMASCRIPT_GLOBALS.join(', ')}];\n`,
+    });
     // A web app's compile: the DOM's own declarations, as `ng new`'s target
     // brings them in, with the same ECMAScript libraries.
     // It's also the way back to typing a library against the DOM: `types`
@@ -219,6 +232,7 @@ describe('tsconfig.shared.json', () => {
     const snippets = new Set(
       Object.keys(DISALLOWED).map((name) => `src/${snippetFile(name)}`),
     );
+    snippets.add(`src/${ECMASCRIPT_FILE}`);
     const others = [...preset.byFile].filter(([file]) => !snippets.has(file));
 
     expect(Object.fromEntries(others)).toEqual({});
@@ -239,13 +253,18 @@ describe('tsconfig.shared.json', () => {
     },
   );
 
+  it('declares every ECMAScript global the strictGlobals list has', () => {
+    expect(preset.byFile.get(`src/${ECMASCRIPT_FILE}`)).toBeUndefined();
+  });
+
   it('leaves the DOM to a library that sets its own lib and types', () => {
     expect(web.byFile.get('src/dom.ts')).toBeUndefined();
   });
 
   it('declares the globals checked on the main thread and nothing else', () => {
-    // Each name here was checked with `typeof` on Lynx 4.1's main thread, on
-    // iOS and Android. A global added to the declaration file needs the same
+    // WEB_GLOBALS is the list `ng test`'s strictGlobals mode reads too. Each
+    // name in it was checked with `typeof` on Lynx 4.1's main thread, on iOS
+    // and Android. A global added to the declaration file needs the same
     // check before it's listed.
     const source = ts.createSourceFile(
       'main-thread-globals.d.ts',
@@ -264,36 +283,27 @@ describe('tsconfig.shared.json', () => {
       return [];
     });
 
-    expect(new Set(globals)).toEqual(
-      new Set([
-        'console',
-        'setTimeout',
-        'setInterval',
-        'clearTimeout',
-        'clearInterval',
-        'requestAnimationFrame',
-        'cancelAnimationFrame',
-        'requestIdleCallback',
-        'cancelIdleCallback',
-        'queueMicrotask',
-        'performance',
-        'AbortSignal',
-        'AbortController',
-        'URL',
-        'URLSearchParams',
-        'atob',
-        'btoa',
-        'DOMException',
-        'TextEncoder',
-        'TextDecoder',
-        'crypto',
-        'Blob',
-        'ReadableStream',
-        'Headers',
-        'Request',
-        'Response',
-        'fetch',
-      ]),
+    expect(new Set(globals)).toEqual(new Set(WEB_GLOBALS));
+  });
+
+  it("declares console's, performance's and crypto's members as the strictGlobals list has them", () => {
+    const source = ts.createSourceFile(
+      'main-thread-globals.d.ts',
+      readFileSync(join(runtime, 'main-thread-globals.d.ts'), 'utf8'),
+      ts.ScriptTarget.Latest,
     );
+    const membersOf = (name: string) =>
+      source.statements
+        .filter(ts.isInterfaceDeclaration)
+        .filter((statement) => statement.name.text === name)
+        .flatMap((statement) =>
+          statement.members.map((member) => member.name?.getText(source)),
+        );
+
+    expect({
+      console: membersOf('Console'),
+      performance: membersOf('Performance'),
+      crypto: membersOf('Crypto'),
+    }).toEqual(WEB_GLOBAL_MEMBERS);
   });
 });
