@@ -1,0 +1,25 @@
+MT typeof structuredClone: function
+MT typeof EventTarget: function
+MT typeof getRandomValues: function
+MT clone nested: true true [1,{"b":2}] 5 x+/gi
+MT clone cycle: true
+MT clone map/set: true true true true v
+MT clone buffers: true true 2 1,2,3,4 true 1,-1
+MT clone error: true boom string
+MT clone function: THROWS DataCloneError: function f could not be cloned.
+MT clone symbol: THROWS DataCloneError: Symbol(s) could not be cloned.
+MT clone weakmap: THROWS DataCloneError: #<WeakMap> could not be cloned.
+MT DataCloneError instanceof DOMException: true
+MT clone transfer: 1,2,3 orig byteLength=3
+MT clone 1000 objects ms: 25
+MT EventTarget subclass: true true,4,true 4
+MT EventTarget once/signal/dup: a=2 b=1 c=1
+MT EventTarget cancel: false
+MT window listener still works: hit=1
+MT getRandomValues u8: 143,105,213,115,185,21,117,192
+MT getRandomValues u32: 1400686898,1748974631
+MT getRandomValues float: THROWS TypeMismatchError: The provided ArrayBufferView is of type 'Float32Array', which is not an integer array type.
+MT getRandomValues quota: THROWS QuotaExceededError: The ArrayBufferView's byte length (65537) exceeds the number of bytes of entropy available via this API (65536).
+MT getRandomValues 64k mean: 127.57
+MT getRandomValues 1000x16 ms: 5
+MT getRandomValues distinct: 200

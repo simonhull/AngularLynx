@@ -1,0 +1,70 @@
+MT structuredClone: undefined
+MT EventTarget: undefined
+MT newEventTarget: THROWS not a function
+MT Event: function
+MT CustomEvent: function
+MT DOMException: function
+MT crypto: object
+MT crypto.keys: randomUUID,toString,toLocaleString,valueOf,hasOwnProperty,isPrototypeOf,propertyIsEnumerable,__proto__,__defineGetter__,__defineSetter__,__lookupGetter__,__lookupSetter__,constructor
+MT getRandomValues: undefined
+MT getRandomValuesSrc: undefined
+MT getRandomValuesCall: THROWS not a function
+MT randomUUID: function
+MT randomUUIDSrc: function randomUUID() {
+MT subtle: undefined
+MT ArrayBuffer.transfer: undefined
+MT ArrayBuffer.resize: undefined
+MT SharedArrayBuffer: function
+MT BigInt: function
+MT BigInt64Array: function
+MT Float16Array: undefined
+MT WeakRef: function
+MT FinalizationRegistry: function
+MT AggregateError: function
+MT errorCause: undefined
+MT errorStack: string
+MT regexpFlags: THROWS invalid regular expression flags
+MT regexpV: THROWS invalid regular expression flags
+MT AbortSignal: function
+MT AbortSignal.timeout: undefined
+MT lynx.module: function
+MT shellModule: object invoke=function
+MT NativeModules: none
+MT mathRandom: function random() {
+MT randomish: __CloneElement,__SerializeElementTemplate,crypto
+MT lynxKeys: getTextInfo,setTimeout,clearTimeout,setInterval,clearInterval,_TriggerLepusBridge,_TriggerLepusBridgeSync,_TriggerComponentEvent,getDevtool,getCoreContext,getJSContext,getUIContext,getNative,getEngine,requestAnimationFrame,cancelAnimationFrame,getCustomSectionSync,setSessionStorageItem,getSessionStorageItem,__addReporterCustomInfo,reportError,loadScript,fetchBundle,module,stopExposure,resumeExposure,targetSdkVersion,performance,SystemInfo,triggerReadyWhenReload,postDataBeforeUpdate,enableSignalAPI,enableOnLayoutReady,__globalProps,loadLazyBundle,__initData
+BG structuredClone: undefined
+BG EventTarget: undefined
+BG newEventTarget: THROWS r[((...r)=>r.join(""))("Event","Target")] is not a function
+BG Event: undefined
+BG CustomEvent: undefined
+BG DOMException: function
+BG crypto: undefined
+BG crypto.keys: undefined
+BG getRandomValues: undefined
+BG getRandomValuesSrc: undefined
+BG getRandomValuesCall: THROWS cannot read property 'getRandomValues' of undefined
+BG randomUUID: undefined
+BG randomUUIDSrc: undefined
+BG subtle: undefined
+BG ArrayBuffer.transfer: undefined
+BG ArrayBuffer.resize: undefined
+BG SharedArrayBuffer: function
+BG BigInt: function
+BG BigInt64Array: function
+BG Float16Array: undefined
+BG WeakRef: function
+BG FinalizationRegistry: function
+BG AggregateError: function
+BG errorCause: undefined
+BG errorStack: string
+BG regexpFlags: THROWS invalid regular expression flags
+BG regexpV: THROWS invalid regular expression flags
+BG AbortSignal: function
+BG AbortSignal.timeout: undefined
+BG lynx.module: undefined
+BG shellModule: THROWS cannot read property 'module' of undefined
+BG NativeModules: none
+BG mathRandom: function random() {
+BG randomish: 
+BG lynxKeys: none
