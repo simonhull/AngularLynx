@@ -1081,9 +1081,15 @@ describe('androidGenerator', () => {
     // The camera's file is kept, not read, until recover() asks for it.
     expect(withCamera).toContain('settleLost(Taken(file, request))');
     // The photos to delete are listed when the activity starts, so a photo
-    // the camera writes after that isn't one of them.
+    // the camera writes after that isn't one of them, and deleted on the
+    // worker, which owns what's kept.
     expect(withCamera).toMatch(
-      /val unused = cameraFolder\([^\n]*\.listFiles\(\)[\s\S]{0,200}\n\s*worker\.execute \{ unused\.forEach \{ it\.delete\(\) \} \}/,
+      /val listed = cameraFolder\([^\n]*\.listFiles\(\)[\s\S]{0,200}\n\s*worker\.execute \{[\s\S]{0,200}listed\.filter/,
+    );
+    // A photo taken with the camera while nothing went missing replaces what
+    // an older request kept, as a pick does.
+    expect(withCamera).toMatch(
+      /host\.takePicture\([\s\S]*?if \(opened\) forgetLost\(\) else callback\.invoke\(failed\(/,
     );
     expect(readFileSync(paths, 'utf8')).toContain('angular-lynx-camera/');
 
@@ -1104,35 +1110,46 @@ describe('androidGenerator', () => {
       'Picked(context.applicationContext, it, request)',
     );
     expect(keepLost).not.toMatch(/prepare\(|worker\./);
-    // A runtime that ends stops waiting, so the photo goes to a live one.
+    // A runtime that ends stops waiting, so the photo goes to a live one,
+    // and the check and the answer are one step its destroy() can't come
+    // between.
     expect(kept).toMatch(
-      /override fun destroy\(\) \{[\s\S]*?forgetWaiters\(this\)[\s\S]*?super\.destroy\(\)/,
+      /override fun destroy\(\) \{\s*synchronized\(this\) \{ destroyed = true \}[\s\S]*?lostWaiting\.removeAll \{ it\.owner === this \}[\s\S]*?super\.destroy\(\)/,
     );
-    expect(kept).toContain('lostWaiting.removeAll { it.owner === module }');
-    // A newer restored request replaces what an older one kept, and what
-    // nobody asks for goes after LOST_FOR_MS.
     expect(kept).toMatch(
-      /fun expectLost\(\) \{[\s\S]*?lostExpected = true[\s\S]*?drop\(\)/,
+      /fun answer\(answer: JavaOnlyMap\): Boolean =\s*synchronized\(owner\) \{/,
+    );
+    // One owner, the worker, holds what's kept and who's waiting: no lock,
+    // generation or reading flag to keep in step.
+    expect(kept).not.toMatch(/synchronized\(lost\)|lostGeneration|lostReading/);
+    expect(kept).toMatch(
+      /fun expectLost\(\) =\s*worker\.execute \{\s*lostExpected = true\s*replaceLost\(null\)/,
+    );
+    expect(kept).toMatch(
+      /fun settleLost\(found: Lost\?\) =\s*worker\.execute \{\s*lostExpected = false\s*replaceLost\(found\)\s*handOver\(\)/,
     );
     expect(kept).toMatch(/const val LOST_FOR_MS = /);
-    // A recover() that asks while a photo is being read waits for the read,
-    // rather than get { canceled: true } while nothing is kept, and the
-    // photo goes to it when the runtime it was read for has ended.
-    expect(kept).toContain(
-      'if (lostExpected || lostReading != null || lostWaiting.isEmpty()) return',
+    // An ordinary pick replaces what an older request kept, so a later
+    // recover() can't get the earlier photo.
+    expect(kept).toMatch(
+      /host\.pickImage\([\s\S]*?if \(opened\) forgetLost\(\) else callback\.invoke\(failed\(/,
     );
     expect(kept).toMatch(
-      /!first\.owner\.destroyed -> first\n\s*!current -> \{[\s\S]*?found\.drop\(\)[\s\S]*?lostWaiting\.isNotEmpty\(\) -> lostWaiting\.removeAt\(0\)/,
+      /fun forgetLost\(\) = worker\.execute \{ replaceLost\(null\) \}/,
     );
-    // A newer request or result, even one that came to nothing, replaces a
-    // photo whose runtime ended while it was read.
-    expect(kept).toMatch(
-      /fun expectLost\(\) \{\s*synchronized\(lost\) \{[^}]*lostGeneration\+\+/,
+    // The photo goes to the first runtime still running; only then are the
+    // others told there's none, and when every one has ended, it's kept for
+    // the next to ask, still checked for freshness when that one does.
+    const handOver = /private fun handOver\(\) \{[\s\S]*?\n {8}\}/.exec(
+      kept,
+    )?.[0];
+    expect(handOver).toContain('val found = fresh()');
+    expect(handOver).toMatch(
+      /removeFirstOrNull\(\) \}\.any \{ it\.answer\(answer\) \}\s*if \(!taken\) return/,
     );
-    expect(kept).toMatch(
-      /fun settleLost\(found: Lost\?\) \{\s*synchronized\(lost\) \{[^}]*lostGeneration\+\+/,
+    expect(handOver).toMatch(
+      /if \(!taken\) return\s*replaceLost\(null\)[\s\S]*?lostWaiting\.forEach \{ it\.answer\(canceled\(\)\) \}/,
     );
-    expect(kept).toContain('val current = lostGeneration == generation');
     const activityKept = readFileSync(activity, 'utf8');
     expect(activityKept).not.toMatch(
       /TakePicture|takePicture|keepLostPhoto|deleteUnusedPhotos|\/\/ angular-lynx:image-picker-camera/,
@@ -1142,6 +1159,15 @@ describe('androidGenerator', () => {
       'ImagePickerModule.keepLost(this, lost, uri)',
     );
     expect(activityKept).toContain('?.save(outState)');
+    // A recreated activity that ends before its result comes, or before it's
+    // on top again, stops recover() waiting for it; its camera file goes
+    // only when the activity won't be recreated to wait for it again.
+    expect(activityKept).toMatch(
+      /override fun onDestroy\(\) \{[\s\S]*?lostImageRequest\?\.let \{ ImagePickerModule\.lostLeft\(it, isFinishing\) \}[\s\S]*?super\.onDestroy\(\)/,
+    );
+    expect(kept).toMatch(
+      /fun lostLeft\(request: Request, finishing: Boolean\) \{\s*if \(finishing\) nothingLost\(request\) else settleLost\(null\)/,
+    );
     const pathsKept = readFileSync(paths, 'utf8');
     expect(pathsKept).not.toContain('angular-lynx-camera/');
     expect(pathsKept).toContain('angular-lynx-share/');

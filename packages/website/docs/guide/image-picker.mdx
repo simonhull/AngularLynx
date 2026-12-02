@@ -183,7 +183,7 @@ export class Receipt {
 - **It waits for a photo that's on its way:** the app may start before Android hands it the result.
 - **It's prepared as the lost `pick()` asked,** with its `maxDimension` and `quality`. The Android app reads the photo only when you call `recover()`, so an app that doesn't call it never reads it.
 - **It rejects with an `ImagePickerError`** with `failed` when the photo can't be read or decoded, as `pick()` does.
-- **Call it as the app starts.** A photo nobody asks for is dropped after a minute, or when the person picks again and Android restarts the app again.
+- **Call it as the app starts.** A photo nobody asks for within a minute isn't handed over, and one is dropped when the person picks or takes another photo.
 - **The app restarts on the screen it starts on,** not the one that opened the picker. Save where the person was, such as with `LynxLocalStorage`, before calling `pick()`, to take them back there.
 - **On iOS, in the web preview and in Lynx Explorer** it resolves with `null`: iOS doesn't end an app's screen while a picker is open.
 

@@ -1153,6 +1153,9 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
     }
 
     override fun onDestroy() {
+        // A recreated activity that ends before the result it restored came
+        // (see noImageLost) stops the runtime's recover() waiting for it.
+        lostImageRequest?.let { ImagePickerModule.lostLeft(it, isFinishing) }
         // angular-lynx:share-target
         // Only this activity's own: a recreated one has set its own already.
         if (ShareTargetModule.arrived === shareArrived) ShareTargetModule.arrived = null

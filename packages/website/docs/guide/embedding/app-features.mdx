@@ -148,7 +148,7 @@ The generated apps have it in an app with `permissions.camera`:
 
 Without `takePhoto`, the camera rejects with `unavailable`.
 
-On Android, a `recover(callback)` method gives `LynxImagePicker.recover()` the photo picked or taken while Android recreated your activity, which no `pick()` was left to answer. Call `callback` once with the same answers as `pick`, or `{ canceled: true }` when there's none. The generated Android app keeps the request in the activity's saved state and the result, as the picked URI or the camera's file, in `ImagePickerModule.kt` until it's asked for, for up to a minute, and reads it only then. Without `recover`, as on iOS, `recover()` resolves with `null`.
+On Android, a `recover(callback)` method gives `LynxImagePicker.recover()` the photo picked or taken while Android recreated your activity, which no `pick()` was left to answer. Call `callback` once with the same answers as `pick`, or `{ canceled: true }` when there's none. The generated Android app keeps the request in the activity's saved state and the result, as the picked URI or the camera's file, in `ImagePickerModule.kt` until it's asked for, and reads it only then, handing it over only within a minute of keeping it. Without `recover`, as on iOS, `recover()` resolves with `null`.
 
 ## Open the share sheet
 
