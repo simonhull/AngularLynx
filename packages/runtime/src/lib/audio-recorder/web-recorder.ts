@@ -1,3 +1,4 @@
+import type { DestroyRef } from '@angular/core';
 import type { PlatformType } from '../system-info/system-info';
 import {
   AudioRecorderError,
@@ -153,11 +154,14 @@ export type WebRecorderHost = RecorderHost;
 
 /**
  * The web preview's recorder, with the browser's `MediaRecorder`, or
- * undefined outside the web preview.
+ * undefined outside the web preview. It lets go of the page once
+ * `destroyRef` is destroyed (see {@link browserHost}).
  */
-export const webRecorderHost = (): WebRecorderHost | undefined => {
+export const webRecorderHost = (
+  destroyRef: Pick<DestroyRef, 'onDestroy'>,
+): WebRecorderHost | undefined => {
   const web = webWindow();
-  return web ? browserHost(web) : undefined;
+  return web ? browserHost(web, destroyRef) : undefined;
 };
 
 /** A recording in the page, from its microphone to its clip. */
@@ -187,8 +191,19 @@ type Session = {
   readonly hidden: () => void;
 };
 
-/** The recorder of the page `web` is, exported for its tests. */
-export const browserHost = (web: WebWindow): RecorderHost => {
+/**
+ * The recorder of the page `web` is, exported for its tests.
+ *
+ * Once `destroyRef` is destroyed, such as when the testing library renders
+ * another app, or a host starts the app again in the same LynxView, it stops
+ * watching the page's visibility and tells the old app's recording nothing
+ * more. The recording itself carries on until its maxDuration, as the
+ * shells' does: only the app ends what it started.
+ */
+export const browserHost = (
+  web: WebWindow,
+  destroyRef: Pick<DestroyRef, 'onDestroy'>,
+): RecorderHost => {
   const unavailable = () =>
     new AudioRecorderError(
       'unavailable',
@@ -202,6 +217,14 @@ export const browserHost = (web: WebWindow): RecorderHost => {
    */
   let refused = false;
   let session: Session | undefined;
+  /** Set once the injector that made this recorder is destroyed. */
+  let destroyed = false;
+  destroyRef.onDestroy(() => {
+    destroyed = true;
+    if (session) {
+      web.document?.removeEventListener('visibilitychange', session.hidden);
+    }
+  });
 
   /** The clips' bytes, by their blob: URL. */
   const blobs = new Map<string, Blob>();
@@ -329,7 +352,17 @@ export const browserHost = (web: WebWindow): RecorderHost => {
       stream,
       context,
       chunks: [],
-      sink,
+      // Nothing reaches the old app's recording once it's destroyed. Only
+      // hidden() says it paused, and it checks that itself.
+      sink: {
+        level: (level, durationMs) => {
+          if (!destroyed) sink.level(level, durationMs);
+        },
+        paused: () => sink.paused(),
+        ended: (result) => {
+          if (!destroyed) sink.ended(result);
+        },
+      },
       maxDuration,
       timer: undefined,
       recorded: 0,
@@ -343,7 +376,7 @@ export const browserHost = (web: WebWindow): RecorderHost => {
       // The page going to the background, as the app does on a phone: the
       // recording pauses, and the person resumes it.
       hidden: () => {
-        if (!web.document?.hidden) return;
+        if (destroyed || !web.document?.hidden) return;
         // A recording that ends instead tells its handle through ended.
         if (pause(s) === 'paused') s.sink.paused();
       },
@@ -413,7 +446,10 @@ export const browserHost = (web: WebWindow): RecorderHost => {
       }
       s.sink.level(level, durationMs);
     }, LEVEL_INTERVAL);
-    web.document?.addEventListener('visibilitychange', s.hidden);
+    // Started as its app was destroyed: there's no app left to resume it.
+    if (!destroyed) {
+      web.document?.addEventListener('visibilitychange', s.hidden);
+    }
     return s;
   };
 

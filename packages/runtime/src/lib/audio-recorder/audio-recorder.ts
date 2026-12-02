@@ -478,14 +478,15 @@ export class LynxAudioRecorder {
   #recordings = 0;
 
   constructor() {
-    const web: WebRecorderHost | undefined = webRecorderHost();
+    const destroyRef = inject(DestroyRef);
+    const web: WebRecorderHost | undefined = webRecorderHost(destroyRef);
     this.#host =
       web ??
       nativeHost(
         inject(LynxNativeModule).getJSModule<GlobalEventEmitter>(
           'GlobalEventEmitter',
         ),
-        inject(DestroyRef),
+        destroyRef,
       );
     const appState = inject(LynxAppState);
     effect(() => {

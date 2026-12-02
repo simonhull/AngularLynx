@@ -495,6 +495,59 @@ describe('LynxAudioRecorder', () => {
     expect(listener).toBeUndefined();
   });
 
+  it("lets go of the web preview's page once its injector is destroyed, and keeps recording", async () => {
+    // The page showing the app in Lynx for Web, as web-recorder.test.ts
+    // fakes it in full.
+    const visibility = new Set<() => void>();
+    const meters: (() => void)[] = [];
+    let time = 0;
+    let state = 'inactive';
+    const page = {
+      navigator: {
+        mediaDevices: {
+          getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }),
+        },
+        permissions: { query: async () => ({ state: 'granted' }) },
+      },
+      MediaRecorder: class {
+        mimeType = 'audio/mp4';
+        get state() {
+          return state;
+        }
+        start() {
+          state = 'recording';
+        }
+        pause() {
+          state = 'paused';
+        }
+      },
+      URL: { createObjectURL: () => 'blob:recording' },
+      performance: { now: () => time },
+      document: {
+        hidden: false,
+        addEventListener: (_type: string, fn: () => void) =>
+          void visibility.add(fn),
+        removeEventListener: (_type: string, fn: () => void) =>
+          void visibility.delete(fn),
+      },
+      setInterval: (fn: () => void) => meters.push(fn),
+      clearInterval: () => {},
+    };
+    vi.stubGlobal('SystemInfo', { platform: 'web' });
+    vi.stubGlobal('frameElement', { ownerDocument: { defaultView: page } });
+    const recorder = await createRecorder();
+    const recording = await recorder.start();
+    expect(visibility.size).toBe(1);
+
+    TestBed.resetTestingModule();
+    time = 500;
+    for (const meter of meters) meter();
+
+    expect(visibility.size).toBe(0);
+    expect(recording.durationMs()).toBe(0);
+    expect(state).toBe('recording');
+  });
+
   it('records without global events', async () => {
     stubEmitter(null);
     stubModule();

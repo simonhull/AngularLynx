@@ -127,6 +127,9 @@ const fakeWindow = (
   };
 };
 
+/** The injector that made the recorder a spec uses, unless it makes its own. */
+let app: ReturnType<typeof destroyable>;
+
 /** The page's document, whose visibility a spec changes with hide(). */
 let page: {
   hidden: boolean;
@@ -144,6 +147,25 @@ const tick = () => {
   for (const handler of intervals.values()) handler();
 };
 
+/**
+ * A stand-in for the DestroyRef of the injector that made the recorder, which
+ * a spec destroys with destroy().
+ */
+const destroyable = () => {
+  const callbacks: (() => void)[] = [];
+  return {
+    ref: {
+      onDestroy: (callback: () => void) => {
+        callbacks.push(callback);
+        return () => {};
+      },
+    },
+    destroy: () => {
+      for (const callback of callbacks) callback();
+    },
+  };
+};
+
 const sink = () => {
   const events: unknown[] = [];
   const value: RecordingSink = {
@@ -155,6 +177,7 @@ const sink = () => {
 };
 
 beforeEach(() => {
+  app = destroyable();
   page = {
     hidden: false,
     listeners: new Set(),
@@ -197,9 +220,9 @@ describe('levelOf', () => {
 
 describe('webRecorderHost', () => {
   it('is only for the web preview', () => {
-    expect(webRecorderHost()).toBeUndefined();
+    expect(webRecorderHost(app.ref)).toBeUndefined();
     vi.stubGlobal('SystemInfo', { platform: 'iOS' });
-    expect(webRecorderHost()).toBeUndefined();
+    expect(webRecorderHost(app.ref)).toBeUndefined();
   });
 
   it("records in the page's window, through the iframe's frameElement", () => {
@@ -207,16 +230,31 @@ describe('webRecorderHost', () => {
     vi.stubGlobal('frameElement', {
       ownerDocument: { defaultView: fakeWindow() },
     });
-    expect(webRecorderHost()).toBeDefined();
+    expect(webRecorderHost(app.ref)).toBeDefined();
+  });
+
+  it('lets go of the page once the injector that made it is destroyed', async () => {
+    vi.stubGlobal('SystemInfo', { platform: 'web' });
+    vi.stubGlobal('frameElement', {
+      ownerDocument: { defaultView: fakeWindow() },
+    });
+    const injector = destroyable();
+    const host = webRecorderHost(injector.ref)!;
+    await host.start(1, {}, sink().sink);
+    expect(page.listeners.size).toBe(1);
+
+    injector.destroy();
+
+    expect(page.listeners.size).toBe(0);
   });
 
   it("falls back on the iframe's own window", () => {
     vi.stubGlobal('SystemInfo', { platform: 'web' });
     vi.stubGlobal('frameElement', null);
     vi.stubGlobal('document', { defaultView: fakeWindow() });
-    expect(webRecorderHost()).toBeDefined();
+    expect(webRecorderHost(app.ref)).toBeDefined();
     vi.stubGlobal('document', { defaultView: null });
-    expect(webRecorderHost()).toBeUndefined();
+    expect(webRecorderHost(app.ref)).toBeUndefined();
   });
 
   it("falls back on the iframe's own window for a page of another origin", () => {
@@ -229,9 +267,9 @@ describe('webRecorderHost', () => {
     });
     try {
       vi.stubGlobal('document', { defaultView: fakeWindow() });
-      expect(webRecorderHost()).toBeDefined();
+      expect(webRecorderHost(app.ref)).toBeDefined();
       vi.stubGlobal('document', undefined);
-      expect(webRecorderHost()).toBeUndefined();
+      expect(webRecorderHost(app.ref)).toBeUndefined();
     } finally {
       delete (globalThis as { frameElement?: unknown }).frameElement;
     }
@@ -240,7 +278,7 @@ describe('webRecorderHost', () => {
 
 describe('the web preview recorder', () => {
   it('records, follows the level, and stops into a clip', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     expect(recorders[0]!.options).toEqual({ mimeType: 'audio/mp4' });
@@ -270,7 +308,7 @@ describe('the web preview recorder', () => {
   });
 
   it('leaves the pauses out of the length', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     vi.setSystemTime(400);
@@ -292,7 +330,7 @@ describe('the web preview recorder', () => {
   });
 
   it('stops while paused, at the length it had', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     await host.start(1, {}, sink().sink);
     vi.setSystemTime(700);
     await host.pause();
@@ -301,7 +339,7 @@ describe('the web preview recorder', () => {
   });
 
   it('ends by itself at maxDuration', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 500 }, s);
     vi.setSystemTime(600);
@@ -322,7 +360,7 @@ describe('the web preview recorder', () => {
       recorder.onerror?.({});
       recorder.onstop?.();
     };
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 100 }, s);
     vi.setSystemTime(200);
@@ -341,7 +379,7 @@ describe('the web preview recorder', () => {
       recorder.onerror?.({ error: { message: 'Disk full' } });
       recorder.onstop?.();
     };
-    const other = browserHost(fakeWindow() as never);
+    const other = browserHost(fakeWindow() as never, app.ref);
     await other.start(1, {}, sink().sink);
     await expect(other.stop()).rejects.toMatchObject({ message: 'Disk full' });
   });
@@ -349,6 +387,7 @@ describe('the web preview recorder', () => {
   it('takes the type the browser chose, and its own extension', async () => {
     const host = browserHost(
       fakeWindow({ supported: ['audio/webm;codecs=opus'] }) as never,
+      app.ref,
     );
     stopRecorder = (recorder) => recorder.onstop?.();
     await host.start(1, {}, sink().sink);
@@ -360,7 +399,10 @@ describe('the web preview recorder', () => {
   });
 
   it("takes the chunks' type when the recorder has none", async () => {
-    const host = browserHost(fakeWindow({ noIsTypeSupported: true }) as never);
+    const host = browserHost(
+      fakeWindow({ noIsTypeSupported: true }) as never,
+      app.ref,
+    );
     stopRecorder = (recorder) => {
       recorder.ondataavailable?.({
         data: new Blob([new Uint8Array([1])], { type: 'audio/ogg' }),
@@ -376,7 +418,7 @@ describe('the web preview recorder', () => {
   });
 
   it('names a clip of an unknown type as WebM, and records WebM without any type', async () => {
-    const host = browserHost(fakeWindow({ supported: [] }) as never);
+    const host = browserHost(fakeWindow({ supported: [] }) as never, app.ref);
     stopRecorder = (recorder) => {
       recorder.ondataavailable?.({
         data: new Blob([new Uint8Array([1])], { type: 'audio/x-odd' }),
@@ -399,7 +441,7 @@ describe('the web preview recorder', () => {
       { brokenAudioContext: true },
       { failingClose: true },
     ]) {
-      const host = browserHost(fakeWindow(overrides) as never);
+      const host = browserHost(fakeWindow(overrides) as never, app.ref);
       const { sink: s, events } = sink();
       await host.start(1, {}, s);
       tick();
@@ -414,7 +456,7 @@ describe('the web preview recorder', () => {
   });
 
   it('refuses a second recording while one is open', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     await host.start(1, {}, sink().sink);
     await expect(host.start(2, {}, sink().sink)).rejects.toMatchObject({
       code: 'busy',
@@ -422,7 +464,7 @@ describe('the web preview recorder', () => {
   });
 
   it('cancels, letting go of the microphone', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     await host.start(1, {}, sink().sink);
     await host.cancel();
     expect(tracksStopped).toBe(1);
@@ -436,7 +478,10 @@ describe('the web preview recorder', () => {
   });
 
   it('is unsupported without MediaRecorder or a microphone', async () => {
-    const host = browserHost(fakeWindow({ noMediaRecorder: true }) as never);
+    const host = browserHost(
+      fakeWindow({ noMediaRecorder: true }) as never,
+      app.ref,
+    );
     expect(await host.permission()).toBe('unsupported');
     expect(await host.requestPermission()).toBe('unsupported');
     await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
@@ -452,6 +497,7 @@ describe('the web preview recorder', () => {
     ]) {
       const host = browserHost(
         fakeWindow({ permission: async () => ({ state: state! }) }) as never,
+        app.ref,
       );
       expect(await host.permission()).toBe(permission);
     }
@@ -459,14 +505,18 @@ describe('the web preview recorder', () => {
       fakeWindow({
         permission: () => Promise.reject(new TypeError('microphone?')),
       }) as never,
+      app.ref,
     );
     expect(await firefox.permission()).toBe('undetermined');
-    const old = browserHost(fakeWindow({ noPermissions: true }) as never);
+    const old = browserHost(
+      fakeWindow({ noPermissions: true }) as never,
+      app.ref,
+    );
     expect(await old.permission()).toBe('undetermined');
   });
 
   it('asks for the microphone, and remembers a refusal', async () => {
-    const granted = browserHost(fakeWindow() as never);
+    const granted = browserHost(fakeWindow() as never, app.ref);
     expect(await granted.requestPermission()).toBe('granted');
     expect(tracksStopped).toBe(1);
     const refused = browserHost(
@@ -476,6 +526,7 @@ describe('the web preview recorder', () => {
             Object.assign(new Error('no'), { name: 'NotAllowedError' }),
           ),
       }) as never,
+      app.ref,
     );
     expect(await refused.requestPermission()).toBe('denied');
     // The browser's own answer wins, since the person can change it there.
@@ -488,6 +539,7 @@ describe('the web preview recorder', () => {
             Object.assign(new Error('no'), { name: 'NotAllowedError' }),
           ),
       }) as never,
+      app.ref,
     );
     expect(await firefox.requestPermission()).toBe('denied');
     expect(await firefox.permission()).toBe('denied');
@@ -505,6 +557,7 @@ describe('the web preview recorder', () => {
       allow = false;
       const host = browserHost(
         fakeWindow({ noPermissions: true, getUserMedia }) as never,
+        app.ref,
       );
       expect(await host.requestPermission()).toBe('denied');
       allow = true;
@@ -523,6 +576,7 @@ describe('the web preview recorder', () => {
             Object.assign(new Error('In use'), { name: 'NotReadableError' }),
           ),
       }) as never,
+      app.ref,
     );
     expect(await host.requestPermission()).toBe('undetermined');
     await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
@@ -535,7 +589,10 @@ describe('the web preview recorder', () => {
     for (const brokenRecorder of ['constructor', 'start'] as const) {
       tracksStopped = 0;
       contextsClosed = 0;
-      const host = browserHost(fakeWindow({ brokenRecorder }) as never);
+      const host = browserHost(
+        fakeWindow({ brokenRecorder }) as never,
+        app.ref,
+      );
       await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
         code: 'failed',
         message: brokenRecorder === 'start' ? 'No encoder' : 'Not this stream',
@@ -548,6 +605,7 @@ describe('the web preview recorder', () => {
     }
     const silent = browserHost(
       fakeWindow({ brokenRecorder: 'silent' }) as never,
+      app.ref,
     );
     await expect(silent.start(1, {}, sink().sink)).rejects.toMatchObject({
       message: "The browser couldn't start recording.",
@@ -557,6 +615,7 @@ describe('the web preview recorder', () => {
   it("rejects with the recorder's error when its context won't close either", async () => {
     const host = browserHost(
       fakeWindow({ brokenRecorder: 'start', failingClose: true }) as never,
+      app.ref,
     );
     await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
       message: 'No encoder',
@@ -565,7 +624,7 @@ describe('the web preview recorder', () => {
   });
 
   it('pauses when the page goes to the background, and resumes when asked', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     vi.setSystemTime(300);
@@ -585,7 +644,7 @@ describe('the web preview recorder', () => {
   });
 
   it("doesn't resume while the page is in the background", async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     await host.start(1, {}, sink().sink);
     hide();
     await expect(host.resume()).rejects.toMatchObject({ code: 'failed' });
@@ -596,7 +655,7 @@ describe('the web preview recorder', () => {
   });
 
   it('ends a recording paused past its maxDuration, rather than pausing it', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 500 }, s);
     vi.setSystemTime(520);
@@ -611,7 +670,7 @@ describe('the web preview recorder', () => {
   });
 
   it('waits for a recording the tick began ending before a pause came', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 500 }, s);
     let stopNow: (() => void) | undefined;
@@ -635,7 +694,7 @@ describe('the web preview recorder', () => {
   });
 
   it("ends a recording hidden past its maxDuration, without saying it's paused", async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 500 }, s);
     vi.setSystemTime(520);
@@ -648,7 +707,7 @@ describe('the web preview recorder', () => {
 
   it('starts paused in a page that went to the background meanwhile', async () => {
     page.hidden = true;
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     expect(events).toEqual(['paused']);
@@ -656,13 +715,16 @@ describe('the web preview recorder', () => {
   });
 
   it('records without a page document to watch', async () => {
-    const host = browserHost(fakeWindow({ noDocument: true }) as never);
+    const host = browserHost(
+      fakeWindow({ noDocument: true }) as never,
+      app.ref,
+    );
     await host.start(1, {}, sink().sink);
     expect((await host.stop()).mimeType).toBe('audio/mp4');
   });
 
   it('ends when the browser stops the recorder by itself', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     vi.setSystemTime(700);
@@ -680,7 +742,7 @@ describe('the web preview recorder', () => {
   });
 
   it('ends with the error the recorder gave, whether asked to stop or not', async () => {
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, {}, s);
     recorders[0]!.onerror?.({ error: { message: 'Encoder failed' } });
@@ -702,7 +764,7 @@ describe('the web preview recorder', () => {
         recorder.onstop?.();
       };
     };
-    const host = browserHost(fakeWindow() as never);
+    const host = browserHost(fakeWindow() as never, app.ref);
     const { sink: s, events } = sink();
     await host.start(1, { maxDuration: 100 }, s);
     vi.setSystemTime(200);
@@ -731,6 +793,7 @@ describe('the web preview recorder', () => {
           getUserMedia: () =>
             Promise.reject(Object.assign(new Error('no'), { name })),
         }) as never,
+        app.ref,
       );
       await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
         code: 'denied',
@@ -747,6 +810,7 @@ describe('the web preview recorder', () => {
             Object.assign(new Error('In use'), { name: 'NotReadableError' }),
           ),
       }) as never,
+      app.ref,
     );
     await expect(host.start(1, {}, sink().sink)).rejects.toMatchObject({
       code: 'failed',
@@ -754,9 +818,82 @@ describe('the web preview recorder', () => {
     });
     const silent = browserHost(
       fakeWindow({ getUserMedia: () => Promise.reject(undefined) }) as never,
+      app.ref,
     );
     await expect(silent.start(1, {}, sink().sink)).rejects.toMatchObject({
       message: "The browser couldn't open the microphone.",
     });
+  });
+
+  it("lets go of the page's visibility once its injector is destroyed, and keeps recording", async () => {
+    const injector = destroyable();
+    const host = browserHost(fakeWindow() as never, injector.ref);
+    const { sink: s, events } = sink();
+    await host.start(1, {}, s);
+
+    injector.destroy();
+
+    expect(page.listeners.size).toBe(0);
+    // The app started it: going away doesn't end it.
+    hide();
+    expect(recorders[0]!.state).toBe('recording');
+    expect(tracksStopped).toBe(0);
+    expect(events).toEqual([]);
+  });
+
+  it('watches no page for a recording started once its injector is destroyed', async () => {
+    const injector = destroyable();
+    const host = browserHost(fakeWindow() as never, injector.ref);
+    injector.destroy();
+    page.hidden = true;
+
+    await host.start(1, {}, sink().sink);
+
+    expect(page.listeners.size).toBe(0);
+    expect(recorders[0]!.state).toBe('recording');
+  });
+
+  it("tells a destroyed app's recording nothing more", async () => {
+    const injector = destroyable();
+    const host = browserHost(fakeWindow() as never, injector.ref);
+    const { sink: s, events } = sink();
+    await host.start(1, { maxDuration: 500 }, s);
+
+    injector.destroy();
+    vi.setSystemTime(250);
+    tick();
+    // Its maxDuration still ends it, as the shells' does.
+    vi.setSystemTime(600);
+    tick();
+    await Promise.resolve();
+
+    expect(recorders[0]!.state).toBe('inactive');
+    expect(tracksStopped).toBe(1);
+    expect(events).toEqual([]);
+  });
+
+  it('watches no page for a recording whose injector is destroyed as it starts', async () => {
+    let open!: () => void;
+    const injector = destroyable();
+    const host = browserHost(
+      fakeWindow({
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            open = () => resolve(stream());
+          }),
+      }) as never,
+      injector.ref,
+    );
+    const { sink: s, events } = sink();
+    const starting = host.start(1, {}, s);
+    await Promise.resolve();
+    injector.destroy();
+    page.hidden = true;
+    open();
+    await starting;
+
+    expect(page.listeners.size).toBe(0);
+    expect(recorders[0]!.state).toBe('recording');
+    expect(events).toEqual([]);
   });
 });
