@@ -287,8 +287,8 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
          * not to when the worker gets to it, so one that asked in time gets
          * the photo however long it waited behind a photo being read. An
          * older one is let go when a `recover` that asked later is answered,
-         * when something replaces it, or, for the camera's file, when the
-         * next activity starts.
+         * when something replaces it, or when an activity finishes or starts
+         * afresh.
          */
         private const val LOST_FOR_MS = 60_000L
 
@@ -307,11 +307,13 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
             }
 
         /**
-         * Called as `pick` or `takePhoto` opens the picker or the camera:
-         * what an older request left, which no runtime asked for, is
-         * dropped, so a later `recover` can't get the earlier photo.
+         * Drops what an older request left, which no runtime asked for, so a
+         * later `recover` can't get the earlier photo. Called as `pick` or
+         * `takePhoto` opens the picker or the camera, and by an activity
+         * that isn't the one Android recreated for that request: one that
+         * starts afresh, or one that's finishing, which nothing replaces.
          */
-        private fun forgetLost() = worker.execute { replaceLost(null) }
+        fun forgetLost() = worker.execute { replaceLost(null) }
 
         /**
          * Keeps the image the Photo Picker gave for [request], which an
@@ -472,27 +474,21 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
 
         /**
          * Deletes the camera's photos that nothing will read, but [keep]'s
-         * and the one kept for `recover`: a photo is deleted once it's read,
-         * but one whose activity and process Android ended before the camera
-         * closed, and the person never went back to, stays until Android
-         * clears the cache. They're listed now, as the activity starts, so a
-         * photo the camera takes later isn't one of them, and deleted on the
-         * worker, after any photo still being read there.
+         * and the one kept for `recover`, however long it has been kept: a
+         * `recover` that asked in time may be waiting for it behind a read,
+         * and [handOver] decides whether it's too old. A photo is deleted
+         * once it's read, but one whose activity and process Android ended
+         * before the camera closed, and the person never went back to, stays
+         * until Android clears the cache. They're listed now, as the activity
+         * starts, so a photo the camera takes later isn't one of them, and
+         * deleted on the worker, after any photo still being read there.
          */
         fun deleteUnusedPhotos(context: Context, keep: String?) {
             val listed = cameraFolder(context.applicationContext).listFiles().orEmpty()
             worker.execute {
-                val kept = setOfNotNull(keep, fresh()?.photo)
+                val kept = setOfNotNull(keep, lostKept?.photo)
                 listed.filter { it.path !in kept }.forEach { it.delete() }
             }
-        }
-
-        /** [lostKept], unless it has been kept longer than [LOST_FOR_MS] by now. On the worker. */
-        private fun fresh(): Lost? {
-            val kept = lostKept ?: return null
-            if (SystemClock.elapsedRealtime() - kept.at < LOST_FOR_MS) return kept
-            replaceLost(null)
-            return null
         }
 
         /** The camera's photo in [file], which goes once it's read or replaced. */

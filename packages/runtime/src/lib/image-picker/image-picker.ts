@@ -500,8 +500,8 @@ export class LynxImagePicker {
    * `pick()` has gone. The shell keeps what came back until the app calls
    * this, so call it as the app starts, such as from the component that
    * picks the photo. A photo nobody asks for is dropped when another
-   * picker or camera opens, even if the person cancels it, and when the app
-   * ends.
+   * picker or camera opens, even if the person cancels it, when the person
+   * closes the app, and when the app ends.
    *
    * iOS doesn't end an app's screen while a picker is open, so there, as in
    * the web preview, Lynx Explorer and tests, it resolves with `null`.

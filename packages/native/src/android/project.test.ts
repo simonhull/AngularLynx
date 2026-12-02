@@ -1138,6 +1138,13 @@ describe('androidGenerator', () => {
     expect(withCamera).toMatch(
       /val listed = cameraFolder\([^\n]*\.listFiles\(\)[\s\S]{0,200}\n\s*worker\.execute \{[\s\S]{0,200}listed\.filter/,
     );
+    // The cleanup leaves the file of whatever is kept, however long it has
+    // been kept: a recover() that asked in time may be waiting for it behind
+    // a read, and handOver(), not the cleanup, decides whether it's too old.
+    expect(withCamera).toContain(
+      'val kept = setOfNotNull(keep, lostKept?.photo)',
+    );
+    expect(withCamera).not.toMatch(/fun fresh\(|fresh\(\)/);
     // A photo taken with the camera while nothing went missing replaces what
     // an older request kept, as a pick does.
     expect(withCamera).toMatch(
@@ -1232,6 +1239,17 @@ describe('androidGenerator', () => {
     expect(activityKept).toMatch(
       /override fun onDestroy\(\) \{[\s\S]*?lostImageRequest\?\.let \{ ImagePickerModule\.lostLeft\(it, isFinishing\) \}[\s\S]*?super\.onDestroy\(\)/,
     );
+    // A result that came and that no runtime has taken goes only to the
+    // activity Android recreates in place of the one it reached: it's
+    // retired when that activity finishes, and when the app starts afresh,
+    // so a later launch in the same process can't recover() it.
+    expect(activityKept).toMatch(
+      /override fun onDestroy\(\) \{[\s\S]*?if \(isFinishing\) ImagePickerModule\.forgetLost\(\)[\s\S]*?super\.onDestroy\(\)/,
+    );
+    expect(activityKept).toMatch(
+      /if \(savedInstanceState == null\) ImagePickerModule\.forgetLost\(\)/,
+    );
+    expect(kept).not.toContain('private fun forgetLost');
     expect(kept).toMatch(
       /fun lostLeft\(request: Request, finishing: Boolean\) \{\s*if \(finishing\) request\.photo\?\.let \{ path -> worker\.execute \{ File\(path\)\.delete\(\) \} \}\s*settleLost\(null\)/,
     );

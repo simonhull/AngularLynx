@@ -429,6 +429,11 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         lostImageRequest = ImagePickerModule.Request.restore(savedInstanceState)?.also {
             ImagePickerModule.expectLost()
         }
+        // A result an earlier activity kept, which no runtime has taken, is
+        // only for the activity Android recreates in that one's place. An
+        // app started afresh, with no saved state, isn't that one, so it
+        // can't recover() the earlier photo.
+        if (savedInstanceState == null) ImagePickerModule.forgetLost()
         // angular-lynx:image-picker-camera
         ImagePickerModule.deleteUnusedPhotos(this, lostImageRequest?.photo)
         // /angular-lynx:image-picker-camera
@@ -1138,6 +1143,11 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         // angular-lynx:calendar
         if (lostCalendarEditor) CalendarModule.lostLeft()
         // /angular-lynx:calendar
+        // A result that came, and that no runtime has taken yet, waits only
+        // for the activity Android recreates in this one's place. When this
+        // one is finishing, none will be, so it's let go, and a later launch
+        // in the same process can't recover() it.
+        if (isFinishing) ImagePickerModule.forgetLost()
         // angular-lynx:share-target
         // Only this activity's own: a recreated one has set its own already.
         if (ShareTargetModule.arrived === shareArrived) ShareTargetModule.arrived = null
