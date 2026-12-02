@@ -180,7 +180,11 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
                 callback.invoke(failed("This phone has no document picker."))
                 return@post
             }
-            if (!opened) {
+            if (opened) {
+                // The person is choosing again, so what an older request
+                // left goes.
+                lost.forget()
+            } else {
                 notOpened()
                 callback.invoke(failed("A picker is already open."))
             }
@@ -317,6 +321,19 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
         fun nothingLost(request: Request) {
             if (request is Request.Save) worker.execute { File(request.path).delete() }
             lost.settle(null)
+        }
+
+        /**
+         * Called by a recreated activity that ends before the result of the
+         * [request] it restored came, or before it was the top activity
+         * again, so `recover` stops waiting for it. When it's [finishing],
+         * nothing will hand it the result, and it's [nothingLost];
+         * otherwise the activity Android recreates in its place restores
+         * the request, and expects the result and keeps a save's bytes,
+         * itself.
+         */
+        fun lostLeft(request: Request, finishing: Boolean) {
+            if (finishing) nothingLost(request) else lost.settle(null)
         }
 
         /**

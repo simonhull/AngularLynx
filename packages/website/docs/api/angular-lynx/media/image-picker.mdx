@@ -90,7 +90,7 @@ if (lost) this.attach(lost);
 - **It resolves with the photo once,** prepared with the `maxDimension` and `quality` the lost `pick()` asked for.
 - **It waits** while Android still has to hand the restarted app the result.
 - **It reads the photo only when it's called,** so an app that never calls it doesn't read it.
-- **A photo nobody asks for** is dropped after a minute, when the person picks again and Android restarts the app again, or when the app ends.
+- **A photo nobody asks for** within a minute isn't handed over, and one is dropped when the person picks or takes another photo, or when the app ends.
 
 | Platform                                                                                                    | `recover()`                                                    |
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |

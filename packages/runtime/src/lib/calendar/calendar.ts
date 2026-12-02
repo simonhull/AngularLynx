@@ -369,8 +369,9 @@ export class LynxCalendar {
    * the event or not either way; only the answer is lost, and on Android
    * it's usually `unknown`, since calendar apps needn't say. Call this as
    * the app starts, such as from the component that adds events, to know
-   * the editor closed. An answer nobody asks for within a minute, or
-   * before the app ends, is dropped. It never rejects.
+   * the editor closed. An answer nobody asks for within a minute isn't
+   * handed over, and one is dropped when the app opens the editor again or
+   * ends. It never rejects.
    *
    * iOS doesn't end an app's screen while the editor is open, so there, as
    * in the web preview, Lynx Explorer and tests, it resolves with `null`.

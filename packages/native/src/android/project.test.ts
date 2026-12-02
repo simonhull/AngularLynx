@@ -405,25 +405,62 @@ describe('androidGenerator and the file picker', () => {
     expect(lostFor('LostResult.kt')).toBe(lostFor('ImagePickerModule.kt'));
   });
 
-  it('hands over what was lost as the image picker does, while it is read and once something newer replaces it', () => {
+  it('hands over what was lost as the image picker does, from one owner, to a runtime still running', () => {
     const lost = read(path.join(shell, 'LostResult.kt'));
-    // A recover() that asks while the answer is read waits for the read,
-    // and gets it when the runtime it was read for has ended.
-    expect(lost).toContain(
-      'if (expected || reading || waiting.isEmpty()) return',
+    // One owner, the executor the module gives it, holds what's kept and
+    // who's waiting: no lock, generation or reading flag to keep in step.
+    expect(lost).not.toMatch(
+      /synchronized\(this@LostResult\)|generation|reading/,
     );
     expect(lost).toMatch(
-      /!first\.asker\.hasEnded\(\) -> first\n\s*!current -> \{[\s\S]*?found\.drop\(\)[\s\S]*?waiting\.isNotEmpty\(\) -> waiting\.removeAt\(0\)/,
-    );
-    // A newer request or result, even one that came to nothing, replaces an
-    // answer whose runtime ended while it was read.
-    expect(lost).toMatch(
-      /fun expect\(\) \{\s*synchronized\(this\) \{[^}]*generation\+\+/,
+      /fun expect\(\) =\s*owner\.execute \{\s*expected = true\s*replace\(null\)/,
     );
     expect(lost).toMatch(
-      /fun settle\(found: Lost\?\) \{\s*synchronized\(this\) \{[^}]*generation\+\+/,
+      /fun settle\(found: Lost\?\) =\s*owner\.execute \{\s*expected = false\s*replace\(found\)\s*handOver\(\)/,
     );
-    expect(lost).toContain('val current = generation == asked');
+    // A new request replaces what an older one kept.
+    expect(lost).toMatch(
+      /fun forget\(\) = owner\.execute \{ replace\(null\) \}/,
+    );
+    // The check that the runtime is running and the answer are one step
+    // its end() can't come between.
+    expect(lost).toMatch(
+      /fun end\(\) \{\s*synchronized\(this\) \{ ended = true \}/,
+    );
+    expect(lost).toMatch(
+      /fun answer\(answer: JavaOnlyMap\): Boolean =\s*synchronized\(asker\) \{/,
+    );
+    // The answer goes to the first runtime still running; only then are the
+    // others told there's none, and when every one has ended, it's kept for
+    // the next to ask, still checked for freshness when that one does.
+    const handOver = /private fun handOver\(\) \{[\s\S]*?\n {4}\}/.exec(
+      lost,
+    )?.[0];
+    expect(handOver).toContain('val found = fresh()');
+    expect(handOver).toMatch(
+      /removeFirstOrNull\(\) \}\.any \{ it\.answer\(answer\) \}\s*if \(!taken\) return\s*replace\(null\)[\s\S]*?waiting\.forEach \{ it\.answer\(none\(\)\) \}/,
+    );
+    // Each module retires what was kept when it opens its screen again, and
+    // gives LostResult an executor that runs one thing at a time.
+    const filePicker = read(path.join(shell, 'FilePickerModule.kt'));
+    expect(filePicker).toMatch(/if \(opened\) \{[^}]*?lost\.forget\(\)/);
+    expect(filePicker).toContain('LostResult(::canceled, worker)');
+    expect(filePicker).toContain(
+      'private val worker = Executors.newSingleThreadExecutor()',
+    );
+    const calendar = read(path.join(shell, 'CalendarModule.kt'));
+    expect(calendar).toMatch(/if \(opened\) \{[^}]*?lost\.forget\(\)/);
+    expect(calendar).toMatch(
+      /LostResult\(\{ JavaOnlyMap\(\) \}, ExecutorCompat\.create\(Handler\(Looper\.getMainLooper\(\)\)\)\)/,
+    );
+    // A recreated activity that ends while it waits stops recover() waiting.
+    const activity = read(path.join(shell, 'MainActivity.kt'));
+    expect(activity).toMatch(
+      /override fun onDestroy\(\) \{[\s\S]*?lostDocumentRequest\?\.let \{ FilePickerModule\.lostLeft\(it, isFinishing\) \}[\s\S]*?if \(lostCalendarEditor\) CalendarModule\.nothingLost\(\)[\s\S]*?super\.onDestroy\(\)/,
+    );
+    expect(filePicker).toMatch(
+      /fun lostLeft\(request: Request, finishing: Boolean\) \{\s*if \(finishing\) nothingLost\(request\) else lost\.settle\(null\)/,
+    );
   });
 
   it('takes them all out of an app without filePicker', () => {

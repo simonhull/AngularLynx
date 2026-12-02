@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
+import androidx.core.os.ExecutorCompat
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
@@ -15,7 +16,6 @@ import com.lynx.react.bridge.ReadableMap
 import com.lynx.react.bridge.ReadableType
 import java.util.Calendar
 import java.util.TimeZone
-import java.util.concurrent.Executor
 
 /**
  * The native module behind the runtime's `LynxCalendar`, which calls it as
@@ -100,7 +100,11 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
                 val opened = host.openCalendarEditor(intent) { code ->
                     callback.invoke(answer(code))
                 }
-                if (!opened) {
+                if (opened) {
+                    // The person is adding an event again, so what an older
+                    // editor left goes.
+                    lost.forget()
+                } else {
                     callback.invoke(error("failed", "The event editor is already open."))
                 }
             } catch (_: android.content.ActivityNotFoundException) {
@@ -163,9 +167,9 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
          * How the editor closed for an activity Android has since recreated,
          * kept for the new runtime's `recover`; `{}` when none was open.
          */
-        // Reading an answer kept as its result code takes no time, so it's
-        // read where it's asked for.
-        private val lost = LostResult({ JavaOnlyMap() }, Executor { it.run() })
+        // Reading an answer kept as its result code takes no time, so the
+        // main thread, which runs one task at a time, is its owner.
+        private val lost = LostResult({ JavaOnlyMap() }, ExecutorCompat.create(Handler(Looper.getMainLooper())))
 
         /**
          * `addEvent`'s answer for the editor's result [code]: calendar apps
@@ -196,7 +200,9 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
 
         /**
          * Called by a recreated activity that became the top activity
-         * without the result of the editor it restored: none is coming.
+         * without the result of the editor it restored, or that ended
+         * before then: none is coming to it. One Android recreates in its
+         * place restores the editor, and expects its result, again.
          */
         fun nothingLost() = lost.settle(null)
 
