@@ -134,7 +134,7 @@ try {
 
 - **It resolves with the files once.** The next call resolves with `[]`.
 - **It waits** while Android still has to hand the restarted app the result.
-- **The files are read when it's called,** so an app that never calls it doesn't read them. Files nobody asks for within 5 minutes, or before the app ends, are dropped.
+- **The files are read when it's called,** so an app that never calls it doesn't read them. Files nobody asks for within a minute, or before the app ends, are dropped.
 - **The app restarts on the screen it starts on,** not the one that opened the picker. Save where the person was before calling `pick()` to take them back there.
 
 | Platform                                                                                                    | `recover()`                                                  |

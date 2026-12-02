@@ -21,7 +21,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -55,6 +54,9 @@ import java.util.concurrent.Executors
 class FilePickerModule(context: Context, param: Any?) : LynxModule(context, param) {
     private val host = param as Host
     private val main = Handler(Looper.getMainLooper())
+
+    // How this module's runtime asks for what was lost ([recover]).
+    private val asker = lost.Asker()
 
     interface Host {
         /**
@@ -98,13 +100,13 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
      */
     @LynxMethod
     fun recover(callback: Callback) {
-        lost.take(this) { callback.invoke(it) }
+        asker.take { callback.invoke(it) }
     }
 
     // The runtime that called recover has ended: an answer still on its way
     // goes to the next one's.
     override fun destroy() {
-        lost.forget(this)
+        asker.end()
         super.destroy()
     }
 
@@ -216,22 +218,18 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
      * result that reaches the activity after Android recreated it is still
      * read as the app asked, or the file still written.
      */
-    sealed class Request(
-        /** Tells this request's result from another's ([LostResult.expect]). */
-        val id: String,
-    ) {
+    sealed class Request {
         /** A `pick`, with the most bytes the runtime can carry. */
-        class Pick(val maxBytes: Long, id: String = UUID.randomUUID().toString()) : Request(id)
+        class Pick(val maxBytes: Long) : Request()
 
         /** A `save`, whose bytes wait in the file at [path]. */
-        class Save(val path: String, id: String = UUID.randomUUID().toString()) : Request(id)
+        class Save(val path: String) : Request()
 
         /** Puts it in the activity's saved [state], for [restore]. */
         fun save(state: Bundle) {
             state.putBundle(
                 STATE_KEY,
                 Bundle().apply {
-                    putString(ID, id)
                     when (this@Request) {
                         is Pick -> putLong(MAX_BYTES, maxBytes)
                         is Save -> putString(PATH, path)
@@ -244,14 +242,12 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
             private const val STATE_KEY = "angularLynxFilePicker"
             private const val MAX_BYTES = "maxBytes"
             private const val PATH = "path"
-            private const val ID = "id"
 
             /** The request [save] put in the activity's saved [state], if any. */
             fun restore(state: Bundle?): Request? {
                 val saved = state?.getBundle(STATE_KEY) ?: return null
-                val id = saved.getString(ID) ?: return null
-                saved.getString(PATH)?.let { return Save(it, id) }
-                return Pick(saved.getLong(MAX_BYTES, Long.MAX_VALUE), id)
+                saved.getString(PATH)?.let { return Save(it) }
+                return Pick(saved.getLong(MAX_BYTES, Long.MAX_VALUE))
             }
         }
     }
@@ -269,7 +265,7 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
          * The documents picked for a request an activity Android has since
          * recreated opened, kept for the new runtime's `recover`.
          */
-        private val lost = LostResult(::canceled)
+        private val lost = LostResult(::canceled, worker)
 
         // In files, not the cache: Android may clear the cache while the
         // save screen is open, and the bytes are the only copy.
@@ -280,26 +276,37 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
          * state, before its LynxView starts: Android hands it the result
          * soon, and `recover` waits for it until then.
          */
-        fun expectLost(request: Request) = lost.expect(request.id)
+        fun expectLost() = lost.expect()
 
         /**
          * Finishes [request], which an earlier activity opened, with the
-         * result that reached this one. The documents picked are kept until
-         * the runtime asks for them with `recover`, and read then: this
-         * activity holds the grant to read them while it lives, as the
-         * runtime does. A save's file is written now, since the person chose
-         * where; it leaves nothing to recover.
+         * result that reached this one. Only the URIs of the documents
+         * picked are kept until the runtime asks for them with `recover`,
+         * and they're read then: this activity holds the grant to read them
+         * while it lives, as the runtime does. A save's file is written now,
+         * since the person chose where; it leaves nothing to recover.
          */
         fun keepLost(context: Context, request: Request, resultCode: Int, data: Intent?) {
             val app = context.applicationContext
             when (request) {
-                is Request.Pick -> lost.settle(request.id) { done ->
-                    finishPick(app, resultCode, data, request.maxBytes, done)
+                is Request.Pick -> {
+                    val uris = if (resultCode == Activity.RESULT_OK) picked(data) else emptyList()
+                    lost.settle(if (uris.isEmpty()) null else Picked(app, uris, request.maxBytes))
                 }
-                is Request.Save -> finishSave(app, File(request.path), resultCode, data) {
-                    lost.settleNone(request.id)
+                is Request.Save -> {
+                    lost.settle(null)
+                    finishSave(app, File(request.path), resultCode, data) {}
                 }
             }
+        }
+
+        /** The documents picked for a lost `pick`, read with this activity's grant. */
+        private class Picked(
+            private val app: Context,
+            private val uris: List<Uri>,
+            private val maxBytes: Long,
+        ) : LostResult.Lost() {
+            override fun read() = readDocuments(app, uris, maxBytes)
         }
 
         /**
@@ -309,7 +316,7 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
          */
         fun nothingLost(request: Request) {
             if (request is Request.Save) worker.execute { File(request.path).delete() }
-            lost.settleNone(request.id)
+            lost.settle(null)
         }
 
         /**
@@ -341,7 +348,7 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
                 done(canceled())
             } else {
                 // Reading a large document takes a moment: off the main thread.
-                worker.execute { done(read(context, uris, maxBytes)) }
+                worker.execute { done(readDocuments(context, uris, maxBytes)) }
             }
         }
 
@@ -385,7 +392,7 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
          * checked from the sizes their providers give before anything is read,
          * and again as each is read.
          */
-        private fun read(context: Context, uris: List<Uri>, maxBytes: Long): JavaOnlyMap {
+        private fun readDocuments(context: Context, uris: List<Uri>, maxBytes: Long): JavaOnlyMap {
             val resolver = context.contentResolver
             val documents = uris.map { uri -> Triple(uri, displayName(context, uri) ?: "file", size(context, uri)) }
             if (documents.sumOf { it.third ?: 0L } > maxBytes) return tooLarge()

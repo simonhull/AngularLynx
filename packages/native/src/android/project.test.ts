@@ -385,6 +385,24 @@ describe('androidGenerator and the file picker', () => {
     );
     expect(activity).toContain('FilePickerModule.nothingLost(');
     expect(activity).toContain('FilePickerModule.deleteUnusedSaves(');
+    // The module keeps a lost pick in LostResult, as its URIs, read only
+    // for recover(), and a runtime that ends stops waiting for it.
+    const module = read(`${shell}/FilePickerModule.kt`);
+    const keepLost = /fun keepLost\([\s\S]*?\n {8}\}/.exec(module)?.[0];
+    expect(keepLost).toContain('Picked(app, uris, request.maxBytes)');
+    expect(keepLost).not.toMatch(/readDocuments\(|worker\./);
+    expect(module).toMatch(
+      /override fun destroy\(\) \{[\s\S]*?asker\.end\(\)[\s\S]*?super\.destroy\(\)/,
+    );
+  });
+
+  it('keeps what was lost as long as the image picker does', () => {
+    const lostFor = (file: string) =>
+      /const val LOST_FOR_MS = ([\d_]+)L/.exec(
+        read(path.join(shell, file)),
+      )?.[1];
+    expect(lostFor('LostResult.kt')).toBe('60_000');
+    expect(lostFor('LostResult.kt')).toBe(lostFor('ImagePickerModule.kt'));
   });
 
   it('takes them all out of an app without filePicker', () => {
@@ -908,19 +926,22 @@ describe('androidGenerator', () => {
     // How the editor closed while Android recreated the activity is kept
     // for LynxCalendar.recover().
     expect(withCalendar).toContain(
-      'CalendarModule.keepLost(lost, result.resultCode)',
+      'CalendarModule.keepLost(result.resultCode)',
     );
     expect(withCalendar).toContain(
       'CalendarModule.restore(savedInstanceState)',
     );
-    expect(withCalendar).toContain('CalendarModule.saveOpen(outState, it)');
-    expect(withCalendar).toContain('CalendarModule.nothingLost(it)');
+    expect(withCalendar).toContain('CalendarModule.saveOpen(outState)');
+    expect(withCalendar).toContain('CalendarModule.nothingLost()');
+    expect(readFileSync(module, 'utf8')).toMatch(
+      /override fun destroy\(\) \{[\s\S]*?asker\.end\(\)[\s\S]*?super\.destroy\(\)/,
+    );
 
     generate({});
     expect(existsSync(module)).toBe(false);
     const kept = readFileSync(activity, 'utf8');
     expect(kept).not.toContain('CalendarModule');
-    expect(kept).not.toMatch(/calendarEditorRequest|lostCalendarEditor/);
+    expect(kept).not.toMatch(/calendarEditorOpen|lostCalendarEditor/);
     expect(kept).not.toContain('angular-lynx:calendar');
     expect(kept).toContain('// angular-lynx:canvas');
   });

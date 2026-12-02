@@ -400,7 +400,7 @@ export class LynxFilePicker {
    * JavaScript that called `pick()` has gone. The shell keeps what came back
    * until the app calls this, so call it as the app starts, such as from the
    * component that picks files. The shell reads them only then, and drops
-   * files nobody asks for within 5 minutes or before the app ends.
+   * files nobody asks for within a minute or before the app ends.
    *
    * A `save()` whose app Android restarted needs no call: the shell keeps
    * the file's bytes on disk while the save screen is open, and writes them

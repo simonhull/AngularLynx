@@ -355,29 +355,29 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
     // lines and the module (@blotch/angular-lynx-native's android/project.ts).
     private var calendarEditorClosed: ((Int) -> Unit)? = null
     private val calendarEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        calendarEditorRequest = null
+        calendarEditorOpen = false
         val done = calendarEditorClosed
         calendarEditorClosed = null
         if (done != null) {
             done(result.resultCode)
             return@registerForActivityResult
         }
-        val lost = lostCalendarEditor ?: return@registerForActivityResult
-        lostCalendarEditor = null
-        CalendarModule.keepLost(lost, result.resultCode)
+        if (!lostCalendarEditor) return@registerForActivityResult
+        lostCalendarEditor = false
+        CalendarModule.keepLost(result.resultCode)
     }
-    // The open editor's id, kept in the saved state as imageRequest is, for
-    // LynxCalendar.recover().
-    private var calendarEditorRequest: String? = null
-    private var lostCalendarEditor: String? = null
+    // Whether the editor is open, kept in the saved state as imageRequest
+    // is, for LynxCalendar.recover().
+    private var calendarEditorOpen = false
+    private var lostCalendarEditor = false
     private val calendarHost = object : CalendarModule.Host {
-        override fun openCalendarEditor(intent: Intent, request: String, done: (Int) -> Unit): Boolean {
-            if (calendarEditorRequest != null || lostCalendarEditor != null) return false
+        override fun openCalendarEditor(intent: Intent, done: (Int) -> Unit): Boolean {
+            if (calendarEditorOpen || lostCalendarEditor) return false
             // Throws ActivityNotFoundException before anything is kept, so a
             // phone without a calendar app can try again.
             calendarEditor.launch(intent)
             calendarEditorClosed = done
-            calendarEditorRequest = request
+            calendarEditorOpen = true
             return true
         }
     }
@@ -434,14 +434,13 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         // /angular-lynx:image-picker-camera
         // angular-lynx:file-picker
         lostDocumentRequest = FilePickerModule.Request.restore(savedInstanceState)?.also {
-            FilePickerModule.expectLost(it)
+            FilePickerModule.expectLost()
         }
         FilePickerModule.deleteUnusedSaves(this, (lostDocumentRequest as? FilePickerModule.Request.Save)?.path)
         // /angular-lynx:file-picker
         // angular-lynx:calendar
-        lostCalendarEditor = CalendarModule.restore(savedInstanceState)?.also {
-            CalendarModule.expectLost(it)
-        }
+        lostCalendarEditor = CalendarModule.restore(savedInstanceState)
+        if (lostCalendarEditor) CalendarModule.expectLost()
         // /angular-lynx:calendar
 
         // A shortcut that started the app waits for the runtime to take it.
@@ -1130,9 +1129,9 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         }
         // /angular-lynx:file-picker
         // angular-lynx:calendar
-        lostCalendarEditor?.let {
-            lostCalendarEditor = null
-            CalendarModule.nothingLost(it)
+        if (lostCalendarEditor) {
+            lostCalendarEditor = false
+            CalendarModule.nothingLost()
         }
         // /angular-lynx:calendar
     }
@@ -1144,7 +1143,7 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         (documentRequest ?: lostDocumentRequest)?.save(outState)
         // /angular-lynx:file-picker
         // angular-lynx:calendar
-        (calendarEditorRequest ?: lostCalendarEditor)?.let { CalendarModule.saveOpen(outState, it) }
+        if (calendarEditorOpen || lostCalendarEditor) CalendarModule.saveOpen(outState)
         // /angular-lynx:calendar
     }
 

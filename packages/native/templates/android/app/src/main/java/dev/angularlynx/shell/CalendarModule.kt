@@ -15,7 +15,7 @@ import com.lynx.react.bridge.ReadableMap
 import com.lynx.react.bridge.ReadableType
 import java.util.Calendar
 import java.util.TimeZone
-import java.util.UUID
+import java.util.concurrent.Executor
 
 /**
  * The native module behind the runtime's `LynxCalendar`, which calls it as
@@ -37,7 +37,7 @@ import java.util.UUID
  * when it needs the memory or with "Don't keep activities", and the LynxView
  * and the JavaScript that called `addEvent` end with it. The calendar app
  * saves the event or not either way; only the answer is lost. The activity
- * keeps the open editor's id in its saved state ([saveOpen]), and the
+ * keeps that an editor is open in its saved state ([saveOpen]), and the
  * answer that reaches the recreated activity waits here ([keepLost]) until
  * the new runtime asks for it with `recover`, which only Android's module
  * has.
@@ -53,15 +53,18 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
          * thread, with the activity's result code. Returns false, without
          * starting it, while an editor is already open. Throws
          * `ActivityNotFoundException` when no app takes the intent. Must be
-         * called on the main thread. The activity keeps [request], the
-         * editor's id, while it's open, for a result that reaches it after
-         * it's recreated.
+         * called on the main thread. The activity keeps that it's open in
+         * its saved state, for a result that reaches it after it's
+         * recreated.
          */
-        fun openCalendarEditor(intent: Intent, request: String, done: (Int) -> Unit): Boolean
+        fun openCalendarEditor(intent: Intent, done: (Int) -> Unit): Boolean
     }
 
     private val host = param as Host
     private val main = Handler(Looper.getMainLooper())
+
+    // How this module's runtime asks for what was lost ([recover]).
+    private val asker = lost.Asker()
 
     /**
      * Opens the editor with [event]: `{ title, start, end, allDay, location?,
@@ -94,7 +97,7 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
         // Lynx calls modules off the main thread, and activities start from it.
         main.post {
             try {
-                val opened = host.openCalendarEditor(intent, UUID.randomUUID().toString()) { code ->
+                val opened = host.openCalendarEditor(intent) { code ->
                     callback.invoke(answer(code))
                 }
                 if (!opened) {
@@ -115,13 +118,13 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
      */
     @LynxMethod
     fun recover(callback: Callback) {
-        lost.take(this) { callback.invoke(it) }
+        asker.take { callback.invoke(it) }
     }
 
     // The runtime that called recover has ended: an answer still on its way
     // goes to the next one's.
     override fun destroy() {
-        lost.forget(this)
+        asker.end()
         super.destroy()
     }
 
@@ -160,7 +163,9 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
          * How the editor closed for an activity Android has since recreated,
          * kept for the new runtime's `recover`; `{}` when none was open.
          */
-        private val lost = LostResult { JavaOnlyMap() }
+        // Reading an answer kept as its result code takes no time, so it's
+        // read where it's asked for.
+        private val lost = LostResult({ JavaOnlyMap() }, Executor { it.run() })
 
         /**
          * `addEvent`'s answer for the editor's result [code]: calendar apps
@@ -170,31 +175,34 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
             putString("result", if (code == Activity.RESULT_OK) "saved" else "unknown")
         }
 
-        /** Puts the open editor's id, [request], in the activity's saved [state], for [restore]. */
-        fun saveOpen(state: Bundle, request: String) = state.putString(STATE_KEY, request)
+        /** Puts in the activity's saved [state] that an editor is open, for [restore]. */
+        fun saveOpen(state: Bundle) = state.putBoolean(STATE_KEY, true)
 
-        /** The id of the editor [saveOpen] put in the activity's saved [state], if any. */
-        fun restore(state: Bundle?): String? = state?.getString(STATE_KEY)
-
-        /**
-         * Called by an activity that restored an open editor, [request], from
-         * its saved state, before its LynxView starts: Android hands it the
-         * result soon, and `recover` waits for it until then.
-         */
-        fun expectLost(request: String) = lost.expect(request)
+        /** Whether [saveOpen] put an open editor in the activity's saved [state]. */
+        fun restore(state: Bundle?): Boolean = state?.getBoolean(STATE_KEY) == true
 
         /**
-         * Keeps how the editor [request], which an earlier activity opened,
-         * closed, with result [code], until the runtime asks for it with
-         * `recover`.
+         * Called by an activity that restored an open editor from its saved
+         * state, before its LynxView starts: Android hands it the result
+         * soon, and `recover` waits for it until then.
          */
-        fun keepLost(request: String, code: Int) = lost.settle(request) { it(answer(code)) }
+        fun expectLost() = lost.expect()
+
+        /**
+         * Keeps how the editor an earlier activity opened closed, with result
+         * [code], until the runtime asks for it with `recover`.
+         */
+        fun keepLost(code: Int) = lost.settle(Closed(code))
 
         /**
          * Called by a recreated activity that became the top activity
-         * without the result of the editor [request] it restored: none is
-         * coming.
+         * without the result of the editor it restored: none is coming.
          */
-        fun nothingLost(request: String) = lost.settleNone(request)
+        fun nothingLost() = lost.settle(null)
+
+        /** How a lost editor closed, as its result [code]. */
+        private class Closed(private val code: Int) : LostResult.Lost() {
+            override fun read() = answer(code)
+        }
     }
 }

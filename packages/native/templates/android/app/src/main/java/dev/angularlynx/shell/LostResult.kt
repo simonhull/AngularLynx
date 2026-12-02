@@ -2,115 +2,193 @@ package dev.angularlynx.shell
 
 import android.os.SystemClock
 import com.lynx.react.bridge.JavaOnlyMap
+import java.util.concurrent.Executor
 
 /**
  * The answer to a request whose runtime ended before it came back, kept for
- * the new runtime's `recover`: the file picker's and the calendar's.
+ * the new runtime's `recover`: the file picker's and the calendar's. It works
+ * as ImagePickerModule's own does for photos.
  *
  * Android may end the activity while another app's screen is in front (the
  * document picker, its save screen or the calendar app's editor), when it
  * needs the memory or with "Don't keep activities". The LynxView and the
  * JavaScript waiting for the answer end with it. The activity keeps what was
- * asked in its saved state, with an id of its own, and the recreated one
- * hands the result that reaches it here. A module, like the LynxView, lasts
- * only as long as its activity, so each module keeps its [LostResult] in its
- * companion.
+ * asked in its saved state, and the recreated one hands the result that
+ * reaches it here. A module, like the LynxView, lasts only as long as its
+ * activity, so each module keeps its [LostResult] in its companion.
  *
- * - **Only the newest request counts.** [expect] names the request whose
- *   result is on its way, and drops an answer kept for an older one; a
- *   result for any other request is ignored.
- * - **A waiting `recover` belongs to its module.** The module calls [forget]
- *   when Lynx destroys it, so a runtime that ended while it waited can't
- *   take the answer from the one that replaced it.
- * - **The answer is made when it's asked for.** What's kept is how to make
- *   it, such as the documents' URIs, so an app that never calls `recover`
- *   doesn't pay for reading them. A kept answer nobody asks for within
- *   [KEPT_FOR_MS] is dropped.
+ * - **The newest result replaces what was kept.** [expect] drops what an
+ *   older request left that no runtime asked for, and [settle] replaces
+ *   anything kept before.
+ * - **A waiting `recover` belongs to its runtime.** Each module asks through
+ *   its own [Asker], which it ends when Lynx destroys it, so a runtime that
+ *   ended while it waited can't take the answer from the one that replaced
+ *   it. When the asking runtime ends while its answer is read, the answer is
+ *   kept for the next.
+ * - **The answer is read when it's asked for.** What's kept is a [Lost], as
+ *   little as it takes to read it, such as the documents' URIs, so an app
+ *   that never calls `recover` doesn't read them. One nobody asks for within
+ *   [LOST_FOR_MS] is dropped.
  *
  * [none] is the module's answer when nothing was lost, such as
  * `{ canceled: true }`, the same as the lost call's when the person closed
- * the screen without choosing.
+ * the screen without choosing. A [Lost] is read on [worker].
  */
-class LostResult(private val none: () -> JavaOnlyMap) {
-    /** Makes the answer and calls back with it, once. */
-    fun interface Answer {
-        fun make(done: (JavaOnlyMap) -> Unit)
+class LostResult(private val none: () -> JavaOnlyMap, private val worker: Executor) {
+    /**
+     * A result kept for `recover`: as little as it takes to read it, which
+     * happens only when it's asked for.
+     */
+    abstract class Lost {
+        /** When it was kept, for [LOST_FOR_MS]. */
+        val at = SystemClock.elapsedRealtime()
+
+        /** Reads it, as the lost call would have. On the worker. */
+        abstract fun read(): JavaOnlyMap
+
+        /** Lets it go, once it's been answered or replaced. */
+        open fun drop() {}
     }
 
-    private class Waiter(val owner: Any, val done: (JavaOnlyMap) -> Unit)
+    /**
+     * How one module, and so one runtime, asks for what was lost. The module
+     * calls [end] when Lynx destroys it.
+     */
+    inner class Asker {
+        // Set, under the LostResult, once the runtime has ended.
+        private var ended = false
 
-    private class Kept(val answer: Answer, val at: Long)
+        /**
+         * Calls [done] once with what [settle] kept, or `none` when there's
+         * nothing, waiting while the recreated activity still expects its
+         * result. Never, once [end] has been called.
+         */
+        fun take(done: (JavaOnlyMap) -> Unit) {
+            synchronized(this@LostResult) {
+                // A runtime that has ended has nobody to answer.
+                if (ended) return
+                waiting.add(Waiter(this, done))
+            }
+            handOver()
+        }
+
+        /**
+         * Stops this runtime's `recover` waiting: it has ended, and the
+         * answer goes to the next runtime that asks instead.
+         */
+        fun end() {
+            synchronized(this@LostResult) {
+                ended = true
+                waiting.removeAll { it.asker === this }
+            }
+        }
+
+        /** Whether [end] has been called. Under the LostResult. */
+        internal fun hasEnded() = ended
+    }
+
+    private class Waiter(val asker: LostResult.Asker, val done: (JavaOnlyMap) -> Unit)
 
     // All three are guarded by this.
-    /** The id of the request whose result is on its way, if any. */
-    private var pending: String? = null
-    private var kept: Kept? = null
+    /**
+     * The recreated activity is waiting for its result, so `recover` waits
+     * for it too, rather than answer that there's none.
+     */
+    private var expected = false
+    private var kept: Lost? = null
     private val waiting = mutableListOf<Waiter>()
 
     /**
-     * Called by an activity that restored [request] from its saved state,
+     * Called by an activity that restored a request from its saved state,
      * before its LynxView starts: Android hands it the result soon, and
-     * [take] waits for it until then. An answer kept for an earlier request
-     * is dropped: this one is newer.
+     * `recover` waits for it until then. What an older request left, which
+     * no runtime asked for, is dropped: the person has asked again since.
      */
-    fun expect(request: String) {
+    fun expect() {
         synchronized(this) {
-            pending = request
+            expected = true
+            kept?.drop()
             kept = null
         }
     }
 
     /**
-     * Hands [answer], the result of [request], to the `recover` waiting for
-     * it, or keeps it for the next one. Only one gets it: as the lost call's,
-     * it's answered once. Ignored unless [request] is the one [expect] named.
+     * Keeps [found], or nothing when the screen closed without a result or
+     * none came, in place of anything kept before, and hands it to a
+     * `recover` waiting for it. Called on the main thread, as the result
+     * reaches the activity, so a later result can't overtake it.
      */
-    fun settle(request: String, answer: Answer) {
-        val callbacks = synchronized(this) {
-            if (request != pending) return
-            pending = null
-            val callbacks = waiting.toList()
+    fun settle(found: Lost?) {
+        synchronized(this) {
+            expected = false
+            kept?.drop()
+            kept = found
+        }
+        handOver()
+    }
+
+    /** [kept], unless it has been kept longer than [LOST_FOR_MS]. Under this. */
+    private fun fresh(): Lost? {
+        val lost = kept ?: return null
+        if (SystemClock.elapsedRealtime() - lost.at < LOST_FOR_MS) return lost
+        lost.drop()
+        kept = null
+        return null
+    }
+
+    /**
+     * Answers the waiting `recover`s once the result is in: the first gets
+     * it, read on the worker, and the others `none`, as the lost call's is
+     * answered once. When the first's runtime ends while it's read, it's
+     * kept for the next.
+     */
+    private fun handOver() {
+        val (found, waiters) = synchronized(this) {
+            if (expected || waiting.isEmpty()) return
+            val found = fresh()
+            kept = null
+            val waiters = waiting.toList()
             waiting.clear()
-            if (callbacks.isEmpty()) kept = Kept(answer, SystemClock.elapsedRealtime())
-            callbacks
+            found to waiters
         }
-        callbacks.firstOrNull()?.let { answer.make(it.done) }
-        callbacks.drop(1).forEach { it.done(none()) }
-    }
-
-    /**
-     * Called by a recreated activity that became the top activity without
-     * the result of [request]: none is coming.
-     */
-    fun settleNone(request: String) = settle(request) { it(none()) }
-
-    /**
-     * Calls [done] with what [settle] kept, or once it has come. [owner] is
-     * the module asking, which calls [forget] when Lynx destroys it.
-     */
-    fun take(owner: Any, done: (JavaOnlyMap) -> Unit) {
-        val answer = synchronized(this) {
-            val answer = kept?.takeIf { SystemClock.elapsedRealtime() - it.at < KEPT_FOR_MS }?.answer
-            kept = null
-            if (answer == null && pending != null) {
-                waiting.add(Waiter(owner, done))
-                return
+        val first = waiters.first()
+        waiters.drop(1).forEach { it.done(none()) }
+        if (found == null) {
+            first.done(none())
+            return
+        }
+        worker.execute {
+            val answer = found.read()
+            val live = synchronized(this) {
+                when {
+                    !first.asker.hasEnded() -> true
+                    // A newer result, or a newer request, replaces it.
+                    kept == null && !expected -> {
+                        kept = found
+                        false
+                    }
+                    else -> {
+                        found.drop()
+                        false
+                    }
+                }
             }
-            answer
+            if (live) {
+                first.done(answer)
+                found.drop()
+            } else {
+                handOver()
+            }
         }
-        if (answer != null) answer.make(done) else done(none())
-    }
-
-    /** Drops the `recover`s [owner] is waiting with: its runtime has ended. */
-    fun forget(owner: Any) {
-        synchronized(this) { waiting.removeAll { it.owner === owner } }
     }
 
     companion object {
         /**
-         * How long an answer nobody has asked for is kept: long enough for
-         * the app to start again and call `recover`.
+         * How long a result nobody has asked for is kept, as long as
+         * ImagePickerModule keeps a photo. The runtime that started with the
+         * recreated activity asks for it as it starts, so a later `recover`
+         * is for something else, and mustn't get an old answer.
          */
-        const val KEPT_FOR_MS = 5 * 60 * 1000L
+        const val LOST_FOR_MS = 60_000L
     }
 }
