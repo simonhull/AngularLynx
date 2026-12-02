@@ -1094,6 +1094,24 @@ describe('androidGenerator', () => {
       /fun expectLost\(\) \{[\s\S]*?lostExpected = true[\s\S]*?drop\(\)/,
     );
     expect(kept).toMatch(/const val LOST_FOR_MS = /);
+    // A recover() that asks while a photo is being read waits for the read,
+    // rather than get { canceled: true } while nothing is kept, and the
+    // photo goes to it when the runtime it was read for has ended.
+    expect(kept).toContain(
+      'if (lostExpected || lostReading != null || lostWaiting.isEmpty()) return',
+    );
+    expect(kept).toMatch(
+      /!first\.owner\.destroyed -> first\n\s*!current -> \{[\s\S]*?found\.drop\(\)[\s\S]*?lostWaiting\.isNotEmpty\(\) -> lostWaiting\.removeAt\(0\)/,
+    );
+    // A newer request or result, even one that came to nothing, replaces a
+    // photo whose runtime ended while it was read.
+    expect(kept).toMatch(
+      /fun expectLost\(\) \{\s*synchronized\(lost\) \{[^}]*lostGeneration\+\+/,
+    );
+    expect(kept).toMatch(
+      /fun settleLost\(found: Lost\?\) \{\s*synchronized\(lost\) \{[^}]*lostGeneration\+\+/,
+    );
+    expect(kept).toContain('val current = lostGeneration == generation');
     const activityKept = readFileSync(activity, 'utf8');
     expect(activityKept).not.toMatch(
       /TakePicture|takePicture|keepLostPhoto|deleteUnusedPhotos|\/\/ angular-lynx:image-picker-camera/,

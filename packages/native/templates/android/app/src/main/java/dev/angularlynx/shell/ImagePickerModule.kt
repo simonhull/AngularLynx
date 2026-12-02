@@ -272,8 +272,18 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
         private var lostExpected = false
         private var lostKept: Lost? = null
 
-        /** Being read for a `recover`, so its file isn't deleted meanwhile. */
+        /**
+         * Being read for a `recover`, so its file isn't deleted meanwhile,
+         * and a `recover` that asks meanwhile waits for it.
+         */
         private var lostReading: Lost? = null
+
+        /**
+         * Counts the requests and results [expectLost] and [settleLost]
+         * see, so a photo whose runtime ended while it was read is kept for
+         * the next `recover` only when nothing has replaced it since.
+         */
+        private var lostGeneration = 0
         private val lostWaiting = mutableListOf<Waiter>()
 
         /**
@@ -294,6 +304,7 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
         fun expectLost() {
             synchronized(lost) {
                 lostExpected = true
+                lostGeneration++
                 lostKept?.drop()
                 lostKept = null
             }
@@ -329,6 +340,7 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
         private fun settleLost(found: Lost?) {
             synchronized(lost) {
                 lostExpected = false
+                lostGeneration++
                 lostKept?.drop()
                 lostKept = found
             }
@@ -368,49 +380,53 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
         /**
          * Answers the waiting `recover`s once the result is in: the first
          * gets the photo, read and prepared on the worker, and the others
-         * `{ canceled: true }`, as `pick`'s is answered once. When the
-         * first's runtime ends while its photo is read, the photo is kept
-         * for the next.
+         * `{ canceled: true }`, as `pick`'s is answered once. A `recover`
+         * that asks while the photo is read waits for the read: when the
+         * first's runtime has ended by then, the photo goes to the
+         * `recover` that asked next, or is kept for one, unless a newer
+         * request or result has replaced it.
          */
         private fun handOver() {
-            val (found, waiters) = synchronized(lost) {
-                if (lostExpected || lostWaiting.isEmpty()) return
+            val (read, waiters) = synchronized(lost) {
+                if (lostExpected || lostReading != null || lostWaiting.isEmpty()) return
                 val found = fresh()
                 lostKept = null
                 lostReading = found
                 val waiters = lostWaiting.toList()
                 lostWaiting.clear()
-                found to waiters
+                found?.let { it to lostGeneration } to waiters
             }
             val first = waiters.first()
             waiters.drop(1).forEach { it.done(canceled()) }
-            if (found == null) {
+            if (read == null) {
                 first.done(canceled())
                 return
             }
+            val (found, generation) = read
             worker.execute {
                 val answer = found.read()
-                val live = synchronized(lost) {
+                val to = synchronized(lost) {
                     lostReading = null
+                    val current = lostGeneration == generation
                     when {
-                        !first.owner.destroyed -> true
-                        // A newer result, or a newer request, replaces it.
-                        lostKept == null && !lostExpected -> {
-                            lostKept = found
-                            false
-                        }
-                        else -> {
+                        !first.owner.destroyed -> first
+                        !current -> {
                             found.drop()
-                            false
+                            null
+                        }
+                        lostWaiting.isNotEmpty() -> lostWaiting.removeAt(0)
+                        else -> {
+                            lostKept = found
+                            null
                         }
                     }
                 }
-                if (live) {
-                    first.done(answer)
+                to?.let {
+                    it.done(answer)
                     found.drop()
-                } else {
-                    handOver()
                 }
+                // What came, or asked, while it was read.
+                handOver()
             }
         }
 
