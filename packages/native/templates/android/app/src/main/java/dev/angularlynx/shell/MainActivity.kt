@@ -1077,7 +1077,6 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
     // page's visibility events from these.
     override fun onResume() {
         super.onResume()
-        if (topResumed) nothingLost()
         lynxView.onEnterForeground()
         resumed = true
         // After the timers resume, so what the app starts on its return runs.
@@ -1097,7 +1096,6 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         topResumed = isTopResumedActivity
-        if (isTopResumedActivity) nothingLost()
         if (resumed) sendAppState(if (isTopResumedActivity) "active" else "inactive")
     }
 
@@ -1108,32 +1106,6 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         lynxView.onEnterBackground()
         webAuthSession?.opened = true
         super.onPause()
-    }
-
-    // A recreated activity is handed the result of the picker, camera or
-    // editor the one before it opened before it's the top resumed activity
-    // again: the Photo Picker is translucent, so the activity behind it is
-    // recreated and resumed while it's still open, but it's only on top once
-    // it has closed. A result that hasn't come by then won't, and the
-    // runtime's recover() stops waiting for it. (Before Android 10, an
-    // activity is resumed only on top, and topResumed stays true.)
-    private fun nothingLost() {
-        lostImageRequest?.let {
-            lostImageRequest = null
-            ImagePickerModule.nothingLost(it)
-        }
-        // angular-lynx:file-picker
-        lostDocumentRequest?.let {
-            lostDocumentRequest = null
-            FilePickerModule.nothingLost(it)
-        }
-        // /angular-lynx:file-picker
-        // angular-lynx:calendar
-        if (lostCalendarEditor) {
-            lostCalendarEditor = false
-            CalendarModule.nothingLost()
-        }
-        // /angular-lynx:calendar
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1154,13 +1126,17 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
 
     override fun onDestroy() {
         // A recreated activity that ends before the result it restored came
-        // (see nothingLost) stops the runtime's recover() waiting for it.
+        // stops the runtime's recover() waiting for it. Until then it waits:
+        // Android hands an activity the result of what it opened whenever
+        // that closes or ends, a canceled one included, whether the activity
+        // is resumed behind the translucent Photo Picker or on top beside
+        // the camera, document picker or calendar editor in multi-window.
         lostImageRequest?.let { ImagePickerModule.lostLeft(it, isFinishing) }
         // angular-lynx:file-picker
         lostDocumentRequest?.let { FilePickerModule.lostLeft(it, isFinishing) }
         // /angular-lynx:file-picker
         // angular-lynx:calendar
-        if (lostCalendarEditor) CalendarModule.nothingLost()
+        if (lostCalendarEditor) CalendarModule.lostLeft()
         // /angular-lynx:calendar
         // angular-lynx:share-target
         // Only this activity's own: a recreated one has set its own already.

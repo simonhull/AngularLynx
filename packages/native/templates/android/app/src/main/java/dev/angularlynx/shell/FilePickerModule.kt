@@ -314,26 +314,19 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
         }
 
         /**
-         * Called by a recreated activity that became the top activity
-         * without the result of the [request] it restored: there's nothing
-         * to recover, and a save's bytes are no use to anyone.
-         */
-        fun nothingLost(request: Request) {
-            if (request is Request.Save) worker.execute { File(request.path).delete() }
-            lost.settle(null)
-        }
-
-        /**
          * Called by a recreated activity that ends before the result of the
-         * [request] it restored came, or before it was the top activity
-         * again, so `recover` stops waiting for it. When it's [finishing],
-         * nothing will hand it the result, and it's [nothingLost];
+         * [request] it restored came, so `recover` stops waiting for it.
+         * Until then it waits as the lost call would have: Android hands the
+         * result to the activity that opened the picker or the save screen
+         * whenever it closes or ends. When it's [finishing], nothing will
+         * hand it the result, and a save's bytes are no use to anyone;
          * otherwise the activity Android recreates in its place restores
          * the request, and expects the result and keeps a save's bytes,
          * itself.
          */
         fun lostLeft(request: Request, finishing: Boolean) {
-            if (finishing) nothingLost(request) else lost.settle(null)
+            if (finishing && request is Request.Save) worker.execute { File(request.path).delete() }
+            lost.settle(null)
         }
 
         /**

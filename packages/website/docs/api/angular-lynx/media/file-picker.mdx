@@ -133,7 +133,7 @@ try {
 ```
 
 - **It resolves with the files once.** The next call resolves with `[]`.
-- **It waits** while Android still has to hand the restarted app the result.
+- **It waits** while Android still has to hand the restarted app the result, until the picker or the save screen closes.
 - **The files are read when it's called,** so an app that never calls it doesn't read them. Files nobody asks for within a minute aren't handed over, and they're dropped when the app opens the picker or save screen again, or ends.
 - **The app restarts on the screen it starts on,** not the one that opened the picker. Save where the person was before calling `pick()` to take them back there.
 

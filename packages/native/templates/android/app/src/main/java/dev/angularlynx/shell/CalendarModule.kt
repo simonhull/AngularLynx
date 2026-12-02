@@ -199,12 +199,14 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
         fun keepLost(code: Int) = lost.settle(Closed(code))
 
         /**
-         * Called by a recreated activity that became the top activity
-         * without the result of the editor it restored, or that ended
-         * before then: none is coming to it. One Android recreates in its
-         * place restores the editor, and expects its result, again.
+         * Called by a recreated activity that ends before the result of the
+         * editor it restored came, so `recover` stops waiting for it. Until
+         * then it waits, as `addEvent` would have: Android hands the result
+         * to the activity that opened the editor whenever it closes or ends.
+         * One Android recreates in its place restores the editor, and
+         * expects its result, again.
          */
-        fun nothingLost() = lost.settle(null)
+        fun lostLeft() = lost.settle(null)
 
         /** How a lost editor closed, as its result [code]. */
         private class Closed(private val code: Int) : LostResult.Lost() {

@@ -32,8 +32,9 @@ import java.util.concurrent.Executor
  *   when every one that asked has ended, it's kept for the next.
  * - **The answer is read when it's asked for.** What's kept is a [Lost], as
  *   little as it takes to read it, such as the documents' URIs, so an app
- *   that never calls `recover` doesn't read them. One kept longer than
- *   [LOST_FOR_MS] isn't handed over: that's checked when a `recover` asks.
+ *   that never calls `recover` doesn't read them. It's handed over only to a
+ *   `recover` that asked within [LOST_FOR_MS] of its coming, however long
+ *   that one then waited its turn on [owner].
  *
  * [none] is the module's answer when nothing was lost, such as
  * `{ canceled: true }`, the same as the lost call's when the person closed
@@ -70,11 +71,14 @@ class LostResult(private val none: () -> JavaOnlyMap, private val owner: Executo
          * nothing, waiting while the recreated activity still expects its
          * result. Never, once [end] has been called.
          */
-        fun take(done: (JavaOnlyMap) -> Unit) =
+        fun take(done: (JavaOnlyMap) -> Unit) {
+            // Made here, so it's timed when the runtime asked.
+            val waiter = Waiter(this, done)
             owner.execute {
-                waiting.addLast(Waiter(this, done))
+                waiting.addLast(waiter)
                 handOver()
             }
+        }
 
         /**
          * Stops this runtime's `recover` waiting: it has ended, and the
@@ -88,6 +92,9 @@ class LostResult(private val none: () -> JavaOnlyMap, private val owner: Executo
 
     /** Whose `recover` is waiting: its [asker], the module of its runtime. */
     private class Waiter(val asker: LostResult.Asker, private val done: (JavaOnlyMap) -> Unit) {
+        /** When the runtime asked, for [LOST_FOR_MS]. */
+        val asked = SystemClock.elapsedRealtime()
+
         /**
          * Calls back with [answer] unless the runtime has ended, and returns
          * whether it did. Under the [asker], so its `end` can't come between
@@ -112,8 +119,8 @@ class LostResult(private val none: () -> JavaOnlyMap, private val owner: Executo
 
     /**
      * Called by an activity that restored a request from its saved state,
-     * before its LynxView starts: Android hands it the result soon, and
-     * `recover` waits for it until then. What an older request left, which
+     * before its LynxView starts: Android hands it the result when the
+     * other app's screen closes, and `recover` waits for it until then. What an older request left, which
      * no runtime asked for, is dropped: the person has asked again since.
      */
     fun expect() =
@@ -148,30 +155,30 @@ class LostResult(private val none: () -> JavaOnlyMap, private val owner: Executo
         kept = found
     }
 
-    /** [kept], unless it has been kept longer than [LOST_FOR_MS]. On the owner. */
-    private fun fresh(): Lost? {
-        val lost = kept ?: return null
-        if (SystemClock.elapsedRealtime() - lost.at < LOST_FOR_MS) return lost
-        replace(null)
-        return null
-    }
-
     /**
      * Answers the waiting `recover`s once the result is in, on the owner:
-     * the first whose runtime is still running gets it, read then, and only
-     * then the others `none`, as the lost call's is answered once. When
-     * every runtime that asked has ended by the time it's read, it's kept
-     * for the next `recover`, which checks it's fresh again.
+     * the first that asked within [LOST_FOR_MS] of it and whose runtime is
+     * still running gets it, read then, and only then the others `none`, as
+     * the lost call's is answered once. When every runtime that asked in
+     * time has ended by the time it's read, it's kept for the next
+     * `recover`; when none asked in time, it's let go.
      */
     private fun handOver() {
         if (expected) return
         waiting.removeAll { it.asker.ended }
-        val found = fresh()
+        val found = kept
         if (found != null && waiting.isNotEmpty()) {
-            val answer = found.read()
-            val taken = generateSequence { waiting.removeFirstOrNull() }.any { it.answer(answer) }
-            if (!taken) return
-            replace(null)
+            val inTime = waiting.filter { it.asked - found.at < LOST_FOR_MS }
+            if (inTime.isEmpty()) {
+                replace(null)
+            } else {
+                val answer = found.read()
+                val taker = inTime.firstOrNull { it.answer(answer) }
+                if (taker != null) {
+                    waiting.remove(taker)
+                    replace(null)
+                }
+            }
         }
         waiting.forEach { it.answer(none()) }
         waiting.clear()
