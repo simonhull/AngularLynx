@@ -109,6 +109,7 @@ import { POINTER_EVENT_NAMES, PointerEventSource } from './pointer-events';
 import { setPendingClassWriter } from './class-writes';
 import { setScriptStyleWriter } from './script-styles';
 import { setScriptFieldTextNoter } from './script-field-text';
+import { setScriptAttributeNoter } from './script-attributes';
 import { noteReleased, scheduleCollection } from './collect-garbage';
 import { removeNativeHandler } from './remove-native-handler';
 import { addNativeEvent } from './event-registration';
@@ -1390,6 +1391,14 @@ export class LynxElement implements BaseLynxElement {
    */
   #webPointerListeners: { name: string; cb: (event: any) => any }[] | null =
     null;
+  /**
+   * What follows each element's native element and is told when a rebuild
+   * replaces it (see onNativeElementReplaced). Kept here rather than in a
+   * field of each element: only an element with a gesture has any, and a
+   * field is made for every element (see "In PrimJS every own property costs
+   * each object about 45 bytes" in investigations/lynx-vs-web-differences.md).
+   */
+  static #replacedListeners = new WeakMap<LynxElement, (() => void)[]>();
   /** The element's layout, once something needs it (see layout.ts). */
   #layout: LayoutTracker | null = null;
   /**
@@ -2038,6 +2047,12 @@ export class LynxElement implements BaseLynxElement {
       setScriptFieldTextNoter((ref, text) => {
         const target = LynxElement.#registered(__GetElementUniqueID(ref));
         if (target) target.#noteFieldText(text);
+      });
+      // And the attributes a script writes, for a rebuild (see
+      // script-attributes.ts).
+      setScriptAttributeNoter((ref, name, value) => {
+        const target = LynxElement.#registered(__GetElementUniqueID(ref));
+        if (target) target.#noteScriptAttribute(name, value);
       });
     }
     // A raw-text made without its native element (see #folded) is
@@ -6527,6 +6542,10 @@ export class LynxElement implements BaseLynxElement {
       __AppendElement(fresh, child.element);
     }
     if (marks) __AppendElement(fresh, marks[1].#renewQuoteMark());
+    // What registered something on the old element registers it again.
+    // A copy, as one may stop following it while it's told.
+    const listeners = LynxElement.#replacedListeners.get(this);
+    if (listeners) for (const listener of listeners.slice()) listener();
     // A static block's elements went with the old element: they have no
     // wrappers to rebuild them, so the block builds them again.
     if (this.#staticBlock) {
@@ -6716,6 +6735,55 @@ export class LynxElement implements BaseLynxElement {
    */
   compareDocumentPosition(other: LynxElement): number {
     return documentPosition(this, other);
+  }
+
+  /**
+   * Keeps an attribute a main-thread script wrote to native, for a rebuilt
+   * element (see script-attributes.ts), as #writePlainAttribute and
+   * #removePlainAttribute keep the app's. Native has it already.
+   *
+   * The names the element keeps elsewhere and writes again its own way when
+   * it's rebuilt (its classes, inline style, id, dataset and text) aren't
+   * kept: a copy here would be written over theirs, or theirs over it.
+   */
+  #noteScriptAttribute(name: string, value: unknown): void {
+    if (
+      name === 'class' ||
+      name === 'style' ||
+      name === 'id' ||
+      name === 'text' ||
+      name.startsWith('data-')
+    ) {
+      return;
+    }
+    if (value == null) {
+      this.#attrs?.delete(name);
+      return;
+    }
+    // Written after the app took it away, the script's value is the one
+    // native keeps: the removal waiting for the flush mustn't take it.
+    this.#removedAttributes?.delete(name);
+    (this.#attrs ??= new Map()).set(name, value);
+  }
+
+  /**
+   * @internal Calls `listener` each time a rebuild gives this element a new
+   * native element (see #recreateSubtree), after the new one has the
+   * element's attributes, styles and events. For what registered something
+   * on the old native element the element doesn't keep itself, such as
+   * LynxGestureDetector's gestures, which has to register it again.
+   *
+   * @returns A function that stops calling it.
+   */
+  onNativeElementReplaced(listener: () => void): () => void {
+    const all = LynxElement.#replacedListeners;
+    let listeners = all.get(this);
+    if (!listeners) all.set(this, (listeners = []));
+    listeners.push(listener);
+    return () => {
+      const index = listeners.indexOf(listener);
+      if (index !== -1) listeners.splice(index, 1);
+    };
   }
 
   /**

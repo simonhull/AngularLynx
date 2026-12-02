@@ -3,6 +3,15 @@
 // a LynxElement, and most never get attributes, styles or listeners, so the
 // collections that hold them are made on their first write.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ElementRef as AngularElementRef,
+  Injector,
+  type SimpleChanges,
+  runInInjectionContext,
+} from '@angular/core';
+import { LynxGestureDetector } from '../gesture/gesture-detector';
+import { TapGesture } from '../gesture/tap-gesture';
+import { MainThreadElement } from '../main-thread/main-thread-element';
 import type { ElementRef } from '../types/lynx';
 import { LynxElement } from './lynx-element';
 
@@ -59,6 +68,9 @@ const installNativeFakes = (): void => {
   g['__SetID'] = write('__SetID');
   g['__SetDataset'] = write('__SetDataset');
   g['__SetAttribute'] = write('__SetAttribute');
+  g['__SetGestureDetector'] = write('__SetGestureDetector');
+  g['__RemoveGestureDetector'] = write('__RemoveGestureDetector');
+  g['__FlushElementTree'] = () => {};
   g['__SetInlineStyles'] = write('__SetInlineStyles');
   g['__AddInlineStyle'] = write('__AddInlineStyle');
   g['__AddEvent'] = (
@@ -165,5 +177,118 @@ describe('LynxElement rebuilt from what it keeps', () => {
     const el = view();
 
     expect(rebuild(el, parent)).toEqual([]);
+  });
+
+  it('gives a rebuilt element the attributes a main-thread script set on it', () => {
+    const el = view();
+    el.setAttribute('text-maxline', '3');
+    const script = new MainThreadElement(el.element);
+    script.setAttribute('text-maxline', '1');
+    script.setAttribute('accessibility-label', 'Clamped');
+
+    const calls = rebuild(el, parent);
+
+    expect(calls).toEqual([
+      ['__SetAttribute', id(el), 'text-maxline', '1'],
+      ['__SetAttribute', id(el), 'accessibility-label', 'Clamped'],
+    ]);
+  });
+
+  it('rebuilds without an attribute a main-thread script took away', () => {
+    const el = view();
+    el.setAttribute('text-maxline', '1');
+    new MainThreadElement(el.element).setAttribute('text-maxline', null);
+
+    expect(rebuild(el, parent)).toEqual([]);
+  });
+
+  it('leaves what it keeps on its own to its own copy, whatever a script wrote', () => {
+    const el = view();
+    el.setAttribute('id', 'hero');
+    el.setAttribute('class', 'card');
+    const script = new MainThreadElement(el.element);
+    script.setAttribute('id', 'other');
+    script.setAttribute('class', 'other');
+    script.setAttribute('style', 'color: red');
+    script.setAttribute('data-row', 2);
+    script.setAttribute('text', 'Hi');
+
+    expect(rebuild(el, parent)).toEqual([
+      ['__SetID', id(el), 'hero'],
+      ['__SetClasses', id(el), 'card'],
+    ]);
+  });
+
+  it("keeps a gesture's element its own layer, and its gestures, when it's rebuilt", () => {
+    const el = view();
+    const injector = Injector.create({
+      providers: [
+        { provide: AngularElementRef, useValue: new AngularElementRef(el) },
+      ],
+    });
+    const directive = runInInjectionContext(
+      injector,
+      () => new LynxGestureDetector(),
+    );
+    const tap = new TapGesture();
+    directive.lynxGesture = tap;
+    directive.ngOnChanges({} as SimpleChanges);
+    const before = id(el);
+
+    const calls = rebuild(el, parent);
+
+    expect(id(el)).not.toBe(before);
+    expect(calls).toEqual([
+      ['__SetAttribute', id(el), 'flatten', false],
+      [
+        '__SetGestureDetector',
+        id(el),
+        tap.id,
+        expect.any(Number),
+        expect.any(Object),
+        expect.any(Object),
+      ],
+    ]);
+    // The gesture on the element it replaced was taken away.
+    expect(log).toContainEqual(['__RemoveGestureDetector', before, tap.id]);
+
+    // Destroyed, it follows the element no more.
+    directive.ngOnDestroy();
+    expect(
+      rebuild(el, parent).filter((call) => call[0] === '__SetGestureDetector'),
+    ).toEqual([]);
+  });
+
+  it('tells what follows its native element until it stops following it', () => {
+    const el = view();
+    const replaced = vi.fn();
+    const alsoReplaced = vi.fn();
+    const stop = el.onNativeElementReplaced(replaced);
+    el.onNativeElementReplaced(alsoReplaced);
+
+    rebuild(el, parent);
+    stop();
+    stop();
+    rebuild(el, parent);
+
+    expect(replaced).toHaveBeenCalledOnce();
+    expect(alsoReplaced).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes a script's attribute to an element no LynxElement drives", () => {
+    view();
+    const other = makeEl();
+
+    new MainThreadElement(other as unknown as ElementRef).setAttribute(
+      'text-maxline',
+      '1',
+    );
+
+    expect(log).toContainEqual([
+      '__SetAttribute',
+      other.id,
+      'text-maxline',
+      '1',
+    ]);
   });
 });

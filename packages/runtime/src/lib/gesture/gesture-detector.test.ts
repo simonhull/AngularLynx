@@ -40,27 +40,28 @@ const applyGesture = (
 
 describe('LynxGestureDetector', () => {
   const fakeRef = { _isRef: true };
-  let nativeEl: { element: typeof fakeRef };
+  let nativeEl: {
+    element: typeof fakeRef;
+    setAttribute: ReturnType<typeof vi.fn>;
+  };
   let setGestureDetector: ReturnType<typeof vi.fn>;
   let removeGestureDetector: ReturnType<typeof vi.fn>;
   let setAttribute: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    nativeEl = { element: fakeRef };
     setGestureDetector = vi.fn();
     removeGestureDetector = vi.fn();
+    // The directive sets `flatten: false` on the element so it gets its own
+    // native layer (a flattened view can't receive gestures).
     setAttribute = vi.fn();
+    nativeEl = { element: fakeRef, setAttribute };
     (globalThis as any).__SetGestureDetector = setGestureDetector;
     (globalThis as any).__RemoveGestureDetector = removeGestureDetector;
-    // The directive sets `flatten: false` so the element gets its own native
-    // layer (a flattened view can't receive gestures) — stub it here.
-    (globalThis as any).__SetAttribute = setAttribute;
   });
 
   afterEach(() => {
     delete (globalThis as any).__SetGestureDetector;
     delete (globalThis as any).__RemoveGestureDetector;
-    delete (globalThis as any).__SetAttribute;
   });
 
   describe('resolving gestures', () => {
@@ -268,14 +269,44 @@ describe('LynxGestureDetector', () => {
       // it, so a routed component's gesture, bound after that, never fired.
       createDirective(nativeEl);
 
-      expect(setAttribute).toHaveBeenCalledWith(fakeRef, 'flatten', false);
+      expect(setAttribute).toHaveBeenCalledWith('flatten', false);
       expect(setGestureDetector).not.toHaveBeenCalled();
     });
 
     it('marks nothing on an element with no native handle', () => {
-      createDirective({});
+      createDirective({ setAttribute });
 
       expect(setAttribute).not.toHaveBeenCalled();
+    });
+
+    it('registers its gestures again on the native element a rebuild gives the element', () => {
+      const listeners: (() => void)[] = [];
+      const stop = vi.fn();
+      const el = {
+        ...nativeEl,
+        onNativeElementReplaced: (listener: () => void) => {
+          listeners.push(listener);
+          return stop;
+        },
+      };
+      const g = new TapGesture();
+      const directive = createDirective(el);
+      applyGesture(directive, g);
+      const rebuilt = { _isRef: true };
+      el.element = rebuilt;
+
+      listeners.forEach((listener) => listener());
+
+      expect(removeGestureDetector).toHaveBeenCalledWith(fakeRef, g.id);
+      expect(setGestureDetector).toHaveBeenLastCalledWith(
+        rebuilt,
+        g.id,
+        GestureType.TAP,
+        expect.any(Object),
+        expect.any(Object),
+      );
+      directive.ngOnDestroy();
+      expect(stop).toHaveBeenCalledOnce();
     });
 
     it('detaches old gestures before attaching new ones on subsequent changes', () => {
@@ -664,7 +695,7 @@ describe('LynxGestureDetector', () => {
       const pan = new PanGesture();
       const otherRef = { _isRef: 'other' };
       applyGesture(createDirective(nativeEl), pan);
-      applyGesture(createDirective({ element: otherRef }), pan);
+      applyGesture(createDirective({ element: otherRef, setAttribute }), pan);
 
       pan.minDistance(5);
 

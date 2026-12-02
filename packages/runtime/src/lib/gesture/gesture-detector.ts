@@ -6,6 +6,7 @@ import {
   type OnDestroy,
   type SimpleChanges,
 } from '@angular/core';
+import type { LynxElement } from '../lynx-element/lynx-element';
 import type { BaseLynxElement } from '../lynx-element/types';
 import type { ElementRef as NativeElementRef } from '../types/lynx';
 import {
@@ -53,6 +54,8 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
    * from Lynx.
    */
   #unbinds: (() => void)[] = [];
+  /** Stops following the element's rebuilds (see the constructor). */
+  readonly #stopFollowing: (() => void) | undefined;
 
   lynxGesture!: GestureInput;
 
@@ -72,8 +75,16 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
     // ngOnChanges came too late for a routed component's elements and for a
     // gesture bound after the first render (`[lynxGesture]="on ? pan : []"`),
     // and those gestures never fired on Android (issue #56).
-    const elementRef = (this.#el as any).element;
-    if (elementRef) __SetAttribute(elementRef, 'flatten', false);
+    //
+    // Through the element's setAttribute rather than straight to native, so
+    // the element keeps it: an element removed in one flush and put back in
+    // a later one is rebuilt from what it kept (see LynxElement's
+    // #recreateSubtree), and the rebuilt one was flattened again.
+    const el = this.#el as BaseLynxElement & Partial<LynxElement>;
+    if (el.element) el.setAttribute('flatten', false);
+    // A rebuild gives the element a new native element, which has none of
+    // the gestures registered on the old one: they're registered again.
+    this.#stopFollowing = el.onNativeElementReplaced?.(() => this.#bindAll());
   }
 
   /**
@@ -82,6 +93,19 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
    * inter-gesture relationships (waitFor, simultaneousWith) stay valid.
    */
   ngOnChanges(_changes: SimpleChanges): void {
+    this.#bindAll();
+  }
+
+  ngOnDestroy(): void {
+    this.#unbindAll();
+    this.#stopFollowing?.();
+  }
+
+  /**
+   * Registers the bound gestures on the element's native element, after
+   * taking away the ones registered before.
+   */
+  #bindAll(): void {
     this.#unbindAll();
     const gestures = this.#resolveGestures();
     if (gestures.length === 0) return;
@@ -92,10 +116,6 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
     if (!elementRef) return;
 
     for (const g of gestures) this.#bind(g, elementRef);
-  }
-
-  ngOnDestroy(): void {
-    this.#unbindAll();
   }
 
   /**

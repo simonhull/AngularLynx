@@ -8,6 +8,7 @@ import { writePendingClasses } from '../lynx-element/class-writes';
 import { withSafeAreaInsets } from '../lynx-element/safe-area-insets';
 import { writeScriptStyles } from '../lynx-element/script-styles';
 import { noteScriptFieldText } from '../lynx-element/script-field-text';
+import { noteScriptAttribute } from '../lynx-element/script-attributes';
 import { noteFlush } from '../lynx-element/flushes';
 
 /**
@@ -44,8 +45,14 @@ export class MainThreadElement {
     this.#element = element;
   }
 
+  /**
+   * Writes an attribute to native. On an element Angular made, its
+   * LynxElement keeps it too, so the element has it again if it's rebuilt
+   * (see script-attributes.ts).
+   */
   setAttribute(name: string, value: unknown): void {
     __SetAttribute(this.#element, name, value);
+    noteScriptAttribute(this.#element, name, value);
     scheduleFlush();
   }
 
