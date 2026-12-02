@@ -301,6 +301,35 @@ describe("a trip to the background thread leaves the main thread's globals", () 
     expect((globalThis as any).SystemInfo).toBe(platform);
   });
 
+  it('keeps it through an event a hook on the way back sends the background thread', () => {
+    // The environment calls onSwitchedToMainThread before its switch
+    // returns, so an event the hook sends makes a trip of its own inside it.
+    const env = (globalThis as any).lynxTestingEnv;
+    vi.stubGlobal('SystemInfo', platform);
+    const seen: unknown[] = [];
+    const listener = () => seen.push((globalThis as any).SystemInfo);
+    env.backgroundThread.globalThis.lynx
+      .getCoreContext()
+      .addEventListener('test-hook', listener);
+    let sent = false;
+    vi.stubGlobal('onSwitchedToMainThread', () => {
+      if (sent) return;
+      sent = true;
+      (globalThis as any).lynx
+        .getJSContext()
+        .dispatchEvent({ type: 'test-hook', data: '' });
+    });
+
+    env.switchToBackgroundThread();
+    env.switchToMainThread();
+    env.backgroundThread.globalThis.lynx
+      .getCoreContext()
+      .removeEventListener('test-hook', listener);
+
+    expect(seen).toEqual([env.backgroundThread.globalThis.SystemInfo]);
+    expect((globalThis as any).SystemInfo).toBe(platform);
+  });
+
   it("gives the main thread the background thread's new SystemInfo on a reset, as before", () => {
     const env = (globalThis as any).lynxTestingEnv;
     vi.stubGlobal('SystemInfo', platform);

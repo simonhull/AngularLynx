@@ -256,12 +256,17 @@ let resetting = false;
 class AngularLynxTestingEnv extends LynxTestingEnv {
   override switchToMainThread(): void {
     keepWritesOffWindow(Object.getOwnPropertyNames(this.mainThread.globalThis));
-    super.switchToMainThread();
+    // Put back before the switch, which the main thread's own globals can't
+    // undo since it has none of these: the switch calls
+    // onSwitchedToMainThread before it returns, and an event that hook sends
+    // the background thread makes a trip of its own, which would otherwise
+    // keep the background thread's values in place of these.
     const kept = mainThreadOnly;
     mainThreadOnly = undefined;
     kept?.forEach((value, key) => {
       (globalThis as any)[key] = value;
     });
+    super.switchToMainThread();
   }
 
   override switchToBackgroundThread(): void {
