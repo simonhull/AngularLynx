@@ -122,7 +122,7 @@ if (result) this.added.set(true);
 
 - **It resolves with the result once.** The next call resolves with `null`.
 - **It waits** while Android still has to hand the restarted app the result, until the editor closes.
-- **On Android it's usually `unknown`,** as `addEvent()`'s is. A result nobody asks for within a minute isn't handed over, and one is dropped when the app opens the editor again or ends.
+- **On Android it's usually `unknown`,** as `addEvent()`'s is. A result nobody asks for within a minute isn't handed over, and one is dropped when the app opens the editor again, when the person closes the app, or when the app ends.
 - **On iOS, in the web preview, in Lynx Explorer and in unit tests** it resolves with `null`: iOS doesn't end an app's screen while the editor is open.
 
 ### `CalendarEvent`

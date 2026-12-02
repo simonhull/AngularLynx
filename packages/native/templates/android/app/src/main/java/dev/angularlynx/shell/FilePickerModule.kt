@@ -283,6 +283,14 @@ class FilePickerModule(context: Context, param: Any?) : LynxModule(context, para
         fun expectLost() = lost.expect()
 
         /**
+         * Drops what an older request left, which no runtime asked for, so a
+         * later `recover` can't get it. Called by an activity that isn't the
+         * one Android recreated for that request: one that starts afresh, or
+         * one that's finishing, which nothing replaces.
+         */
+        fun forgetLost() = lost.forget()
+
+        /**
          * Finishes [request], which an earlier activity opened, with the
          * result that reached this one. Only the URIs of the documents
          * picked are kept until the runtime asks for them with `recover`,

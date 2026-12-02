@@ -473,6 +473,21 @@ describe('androidGenerator and the file picker', () => {
     expect(activity).toMatch(
       /override fun onDestroy\(\) \{[\s\S]*?lostDocumentRequest\?\.let \{ FilePickerModule\.lostLeft\(it, isFinishing\) \}[\s\S]*?if \(lostCalendarEditor\) CalendarModule\.lostLeft\(\)[\s\S]*?super\.onDestroy\(\)/,
     );
+    // What came back and no runtime took goes only to the activity Android
+    // recreates in place of the one it reached: it's retired when that
+    // activity finishes, and when the app starts afresh, as the image
+    // picker's is, so a later launch in the same process can't recover() it.
+    expect(activity).toMatch(
+      /if \(savedInstanceState == null\) FilePickerModule\.forgetLost\(\)/,
+    );
+    expect(activity).toMatch(
+      /if \(savedInstanceState == null\) CalendarModule\.forgetLost\(\)/,
+    );
+    expect(activity).toMatch(
+      /override fun onDestroy\(\) \{[\s\S]*?if \(isFinishing\) FilePickerModule\.forgetLost\(\)[\s\S]*?if \(isFinishing\) CalendarModule\.forgetLost\(\)[\s\S]*?super\.onDestroy\(\)/,
+    );
+    expect(filePicker).toMatch(/\n {8}fun forgetLost\(\) = lost\.forget\(\)/);
+    expect(calendar).toMatch(/\n {8}fun forgetLost\(\) = lost\.forget\(\)/);
     expect(filePicker).toMatch(
       /fun lostLeft\(request: Request, finishing: Boolean\) \{\s*if \(finishing && request is Request\.Save\) worker\.execute \{ File\(request\.path\)\.delete\(\) \}\s*lost\.settle\(null\)/,
     );

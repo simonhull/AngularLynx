@@ -432,7 +432,8 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         // A result an earlier activity kept, which no runtime has taken, is
         // only for the activity Android recreates in that one's place. An
         // app started afresh, with no saved state, isn't that one, so it
-        // can't recover() the earlier photo.
+        // can't recover() the earlier photo, nor, below, the earlier files
+        // or editor's answer.
         if (savedInstanceState == null) ImagePickerModule.forgetLost()
         // angular-lynx:image-picker-camera
         ImagePickerModule.deleteUnusedPhotos(this, lostImageRequest?.photo)
@@ -441,11 +442,13 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         lostDocumentRequest = FilePickerModule.Request.restore(savedInstanceState)?.also {
             FilePickerModule.expectLost()
         }
+        if (savedInstanceState == null) FilePickerModule.forgetLost()
         FilePickerModule.deleteUnusedSaves(this, (lostDocumentRequest as? FilePickerModule.Request.Save)?.path)
         // /angular-lynx:file-picker
         // angular-lynx:calendar
         lostCalendarEditor = CalendarModule.restore(savedInstanceState)
         if (lostCalendarEditor) CalendarModule.expectLost()
+        if (savedInstanceState == null) CalendarModule.forgetLost()
         // /angular-lynx:calendar
 
         // A shortcut that started the app waits for the runtime to take it.
@@ -1145,9 +1148,15 @@ class MainActivity : FragmentActivity(), ShellModule.Host, WebAuthModule.Host {
         // /angular-lynx:calendar
         // A result that came, and that no runtime has taken yet, waits only
         // for the activity Android recreates in this one's place. When this
-        // one is finishing, none will be, so it's let go, and a later launch
-        // in the same process can't recover() it.
+        // one is finishing, none will be, so each is let go, and a later
+        // launch in the same process can't recover() it.
         if (isFinishing) ImagePickerModule.forgetLost()
+        // angular-lynx:file-picker
+        if (isFinishing) FilePickerModule.forgetLost()
+        // /angular-lynx:file-picker
+        // angular-lynx:calendar
+        if (isFinishing) CalendarModule.forgetLost()
+        // /angular-lynx:calendar
         // angular-lynx:share-target
         // Only this activity's own: a recreated one has set its own already.
         if (ShareTargetModule.arrived === shareArrived) ShareTargetModule.arrived = null

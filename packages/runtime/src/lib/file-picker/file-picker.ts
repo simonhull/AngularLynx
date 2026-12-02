@@ -401,7 +401,8 @@ export class LynxFilePicker {
    * until the app calls this, so call it as the app starts, such as from the
    * component that picks files. The shell reads them only then, doesn't
    * hand over files nobody asked for within a minute, and drops them when
-   * the app opens the picker or save screen again, or ends.
+   * the app opens the picker or save screen again, when the person closes
+   * the app, or when the app ends.
    *
    * A `save()` whose app Android restarted needs no call: the shell keeps
    * the file's bytes on disk while the save screen is open, and writes them

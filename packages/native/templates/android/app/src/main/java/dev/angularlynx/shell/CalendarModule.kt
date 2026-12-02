@@ -193,6 +193,14 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
         fun expectLost() = lost.expect()
 
         /**
+         * Drops what an older request left, which no runtime asked for, so a
+         * later `recover` can't get it. Called by an activity that isn't the
+         * one Android recreated for that request: one that starts afresh, or
+         * one that's finishing, which nothing replaces.
+         */
+        fun forgetLost() = lost.forget()
+
+        /**
          * Keeps how the editor an earlier activity opened closed, with result
          * [code], until the runtime asks for it with `recover`.
          */

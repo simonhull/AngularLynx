@@ -25,6 +25,9 @@ import java.util.concurrent.Executor
  *   [forget], as the module opens its screen again, drop what an older
  *   request left that no runtime asked for, and [settle] replaces anything
  *   kept before.
+ * - **Only the recreated activity's runtime gets it.** [forget] also drops
+ *   it when the activity it reached finishes and when an activity starts
+ *   afresh, so a later launch in the same process can't recover it.
  * - **A waiting `recover` belongs to its runtime.** Each module asks through
  *   its own [Asker], which it ends when Lynx destroys it. The answer goes to
  *   the first runtime still running, checked and answered under its
@@ -130,9 +133,11 @@ class LostResult(private val none: () -> JavaOnlyMap, private val owner: Executo
         }
 
     /**
-     * Called as the module opens its screen for a new request: what an
-     * older request left, which no runtime asked for, is dropped, so a later
-     * `recover` can't get it.
+     * Drops what an older request left, which no runtime asked for, so a
+     * later `recover` can't get it. Called as the module opens its screen
+     * for a new request, and for an activity that isn't the one Android
+     * recreated for that request: one that starts afresh, or one that's
+     * finishing, which nothing replaces.
      */
     fun forget() = owner.execute { replace(null) }
 
