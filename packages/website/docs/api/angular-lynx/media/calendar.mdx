@@ -82,6 +82,7 @@ export class BookingConfirmed {
 @Injectable({ providedIn: 'root' })
 class LynxCalendar {
   addEvent(event: CalendarEvent): Promise<CalendarSheetResult>;
+  recover(): Promise<CalendarSheetResult | null>;
 }
 ```
 
@@ -107,6 +108,22 @@ It throws a `TypeError` for an event without a title, with an invalid `Date`, or
 | [Lynx Explorer](/guide/glossary#lynx-explorer) | None. Rejects with `unavailable`                                                                              |
 
 **Don't count on `saved` on Android.** Google Calendar answers the same whether or not the person saved. Show what's next as if the event was added, and let the person add it again if they want.
+
+### `recover()`
+
+Resolves with how the editor closed while Android restarted the app, which no `addEvent()` was left to resolve with, or with `null` when no editor was open then. It never rejects.
+
+Android can end the app's screen while the calendar app's editor is in front, when it needs the memory or with "Don't keep activities" on, and start it again when the editor closes. The calendar app saves the event or not either way; only the answer is lost, so the app starts again with `addEvent()` gone. Call `recover()` as the app starts, from the component that adds events, to know an editor closed:
+
+```typescript
+const result = await this.#calendar.recover();
+if (result) this.added.set(true);
+```
+
+- **It resolves with the result once.** The next call resolves with `null`.
+- **It waits** while Android still has to hand the restarted app the result.
+- **On Android it's usually `unknown`,** as `addEvent()`'s is. A result nobody asks for within 5 minutes, or before the app ends, is dropped.
+- **On iOS, in the web preview, in Lynx Explorer and in unit tests** it resolves with `null`: iOS doesn't end an app's screen while the editor is open.
 
 ### `CalendarEvent`
 

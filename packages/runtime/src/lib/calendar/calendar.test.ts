@@ -38,8 +38,18 @@ const stubModule = () => {
   const addEvent = vi.fn((_event: unknown, callback: Done) => {
     done = callback;
   });
-  vi.stubGlobal('NativeModules', { AngularLynxCalendar: { addEvent } });
-  return { addEvent, finish: (result: Parameters<Done>[0]) => done?.(result) };
+  const recover = vi.fn((callback: Done) => {
+    done = callback;
+  });
+  // Only Android's module has recover.
+  vi.stubGlobal('NativeModules', {
+    AngularLynxCalendar: { addEvent, recover },
+  });
+  return {
+    addEvent,
+    recover,
+    finish: (result: Parameters<Done>[0]) => done?.(result),
+  };
 };
 
 const rejection = async (
@@ -179,6 +189,49 @@ describe('LynxCalendar', () => {
   });
 });
 
+describe('LynxCalendar.recover()', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('resolves with how the editor closed while Android recreated the app', async () => {
+    for (const result of ['saved', 'unknown'] as const) {
+      const { addEvent, recover, finish } = stubModule();
+      const recovered = createCalendar().recover();
+      await vi.waitFor(() => expect(recover).toHaveBeenCalled());
+      expect(recover).toHaveBeenCalledWith(expect.any(Function));
+      expect(addEvent).not.toHaveBeenCalled();
+      finish({ result });
+
+      await expect(recovered).resolves.toBe(result);
+    }
+  });
+
+  it('resolves with null when no editor was open as Android recreated the app', async () => {
+    const { recover, finish } = stubModule();
+
+    const recovered = createCalendar().recover();
+    await vi.waitFor(() => expect(recover).toHaveBeenCalled());
+    finish({});
+
+    await expect(recovered).resolves.toBeNull();
+  });
+
+  it('resolves with null where the module has no recover, as on iOS', async () => {
+    const addEvent = vi.fn();
+    vi.stubGlobal('NativeModules', { AngularLynxCalendar: { addEvent } });
+
+    await expect(createCalendar().recover()).resolves.toBeNull();
+    expect(addEvent).not.toHaveBeenCalled();
+  });
+
+  it('resolves with null where the host has no module, as in Lynx Explorer', async () => {
+    vi.stubGlobal('NativeModules', {});
+
+    await expect(createCalendar().recover()).resolves.toBeNull();
+  });
+});
+
 /**
  * A page with just what the download uses, which the web preview reaches.
  */
@@ -221,6 +274,15 @@ const stubPage = () => {
 describe('LynxCalendar in the web preview', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('recovers nothing, since a browser never loses an answer to a recreated activity', async () => {
+    const { recover } = stubModule();
+    const { anchors } = stubPage();
+
+    await expect(createCalendar().recover()).resolves.toBeNull();
+    expect(recover).not.toHaveBeenCalled();
+    expect(anchors).toHaveLength(0);
   });
 
   it('downloads the event as an .ics file named for it, and resolves unknown', async () => {

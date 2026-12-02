@@ -28,10 +28,14 @@ const stubModule = () => {
   const call = vi.fn((_request: unknown, callback: Done) => {
     done = callback;
   });
-  vi.stubGlobal('NativeModules', {
-    AngularLynxFilePicker: { pick: call, save: call },
+  const recover = vi.fn((callback: Done) => {
+    done = callback;
   });
-  return { call, finish: (result: NativeResult) => done?.(result) };
+  // Only Android's module has recover.
+  vi.stubGlobal('NativeModules', {
+    AngularLynxFilePicker: { pick: call, save: call, recover },
+  });
+  return { call, recover, finish: (result: NativeResult) => done?.(result) };
 };
 
 const rejection = async (
@@ -322,6 +326,77 @@ describe('LynxFilePicker', () => {
   );
 });
 
+describe('LynxFilePicker.recover()', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('resolves with the files the module kept while Android recreated the app', async () => {
+    const { call, recover, finish } = stubModule();
+
+    const recovered = createPicker().recover();
+    await vi.waitFor(() => expect(recover).toHaveBeenCalled());
+    expect(recover).toHaveBeenCalledWith(expect.any(Function));
+    expect(call).not.toHaveBeenCalled();
+    finish({
+      files: [
+        {
+          base64: bytesToBase64(new Uint8Array([0x25, 0x50, 0x44, 0x46])),
+          name: 'receipt.pdf',
+          type: 'application/pdf',
+        },
+      ],
+    });
+
+    const [pdf, ...rest] = await recovered;
+    expect(rest).toEqual([]);
+    expect(pdf).toMatchObject({
+      name: 'receipt.pdf',
+      type: 'application/pdf',
+      size: 4,
+    });
+    expect(await bytesOf(pdf!)).toEqual([0x25, 0x50, 0x44, 0x46]);
+  });
+
+  it('resolves with [] when nothing was lost, or the person closed the picker', async () => {
+    const { recover, finish } = stubModule();
+
+    const recovered = createPicker().recover();
+    await vi.waitFor(() => expect(recover).toHaveBeenCalled());
+    finish({ canceled: true });
+
+    await expect(recovered).resolves.toEqual([]);
+  });
+
+  it('rejects as pick() would when the kept files were too large or couldn’t be read', async () => {
+    for (const [answer, code] of [
+      [{ error: 'too-large', message: 'big' }, 'too-large'],
+      [{ error: 'failed', message: "receipt.pdf couldn't be read." }, 'failed'],
+    ] as const) {
+      const { recover, finish } = stubModule();
+      const recovered = createPicker().recover();
+      await vi.waitFor(() => expect(recover).toHaveBeenCalled());
+      finish(answer);
+
+      expect((await rejection(recovered)).code).toBe(code);
+    }
+  });
+
+  it('resolves with [] where the module has no recover, as on iOS', async () => {
+    const pick = vi.fn();
+    vi.stubGlobal('NativeModules', { AngularLynxFilePicker: { pick } });
+
+    await expect(createPicker().recover()).resolves.toEqual([]);
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('resolves with [] where the host has no file picker, as in Lynx Explorer', async () => {
+    vi.stubGlobal('NativeModules', {});
+
+    await expect(createPicker().recover()).resolves.toEqual([]);
+  });
+});
+
 // ─── The web preview ─────────────────────────────────────────────────────────
 
 type Listener = () => void;
@@ -424,6 +499,15 @@ const stubPage = ({ parent = true } = {}) => {
 describe('LynxFilePicker in the web preview', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('recovers nothing, since a browser never loses a pick to a recreated activity', async () => {
+    const page = stubPage();
+    const { recover } = stubModule();
+
+    await expect(createPicker().recover()).resolves.toEqual([]);
+    expect(recover).not.toHaveBeenCalled();
+    expect(page.inputs).toHaveLength(0);
   });
 
   it('opens a file input with the types in the page and resolves with the files', async () => {

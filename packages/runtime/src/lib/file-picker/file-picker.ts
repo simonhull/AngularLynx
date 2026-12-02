@@ -354,6 +354,17 @@ const saveOnWeb = (page: WebWindow, { blob, name }: SaveFile): boolean => {
  * const csv = new Blob([rows.join('\n')], { type: 'text/csv' });
  * const saved = await files.save({ blob: csv, name: 'report.csv' });
  * ```
+ *
+ * On Android, the files can come back to an app that has started again:
+ * Android may end the app's activity while the picker is in front, and then
+ * starts the app afresh, so the `pick()` that opened it is gone. Call
+ * `recover()` as the app starts to get them:
+ *
+ * ```typescript
+ * for (const file of await files.recover()) {
+ *   await uploadBytes(ref(storage, file.name), file.blob);
+ * }
+ * ```
  */
 @Injectable({ providedIn: 'root' })
 export class LynxFilePicker {
@@ -373,32 +384,48 @@ export class LynxFilePicker {
       multiple,
       maxBytes: FILE_PICKER_MAX_BYTES,
     } satisfies NativePickRequest);
-    if (result?.canceled) return [];
-    if (result?.error === 'too-large') {
-      throw tooLarge('The files picked are');
+    return toPickedFiles(result);
+  }
+
+  /**
+   * The files the person picked while Android recreated the app, which no
+   * `pick()` was left to resolve with. Resolves with them, once, or with
+   * `[]` when there are none, such as when they closed the picker without
+   * choosing. Rejects with a {@link FilePickerError} as `pick()` would, when
+   * they were over {@link FILE_PICKER_MAX_BYTES} or couldn't be read.
+   *
+   * Android ends an activity in the background when it needs the memory,
+   * and when the person turns on "Don't keep activities". The app's activity
+   * then starts again when the picker closes, and the app with it: the
+   * JavaScript that called `pick()` has gone. The shell keeps what came back
+   * until the app calls this, so call it as the app starts, such as from the
+   * component that picks files. The shell reads them only then, and drops
+   * files nobody asks for within 5 minutes or before the app ends.
+   *
+   * A `save()` whose app Android restarted needs no call: the shell keeps
+   * the file's bytes on disk while the save screen is open, and writes them
+   * to the document the person created.
+   *
+   * iOS doesn't end an app's screen while a picker is open, so there, as in
+   * the web preview, Lynx Explorer and tests, it resolves with `[]`.
+   */
+  async recover(): Promise<readonly PickedFile[]> {
+    if (pageWindow()) return [];
+    let result: NativeResult | undefined;
+    try {
+      // Waits, in the shell, for a result that's on its way: the app may
+      // ask before Android hands the recreated activity its result.
+      result = (await callOnBackground(
+        'callNativeModuleAsync',
+        FILE_PICKER_MODULE,
+        'recover',
+        [],
+      )) as NativeResult | undefined;
+    } catch {
+      // A shell without recover, such as iOS's, has nothing to recover.
+      return [];
     }
-    const files = result?.files;
-    if (
-      !Array.isArray(files) ||
-      files.some(
-        (file) =>
-          typeof file?.base64 !== 'string' || typeof file.name !== 'string',
-      )
-    ) {
-      throw new FilePickerError(
-        'failed',
-        result?.message ?? "The picked files couldn't be read.",
-      );
-    }
-    // Not every app's main thread has a Blob (network/enable.ts), and an app
-    // that picks files needn't name it, so the picker brings it. It's only
-    // installed where it's missing.
-    installBlob(globalThis as unknown as Record<string, unknown>);
-    return files.map(({ base64, name, type }) => {
-      const mime = type || 'application/octet-stream';
-      const blob = new Blob([base64ToBytes(base64!)], { type: mime });
-      return { blob, name: name!, type: mime, size: blob.size };
-    });
+    return toPickedFiles(result);
   }
 
   /**
@@ -460,3 +487,39 @@ export class LynxFilePicker {
     }
   }
 }
+
+/**
+ * The files the shells' module answered `pick` or `recover` with, `[]` when
+ * the person closed the picker, or the {@link FilePickerError} its answer
+ * names.
+ */
+const toPickedFiles = (
+  result: NativeResult | undefined,
+): readonly PickedFile[] => {
+  if (result?.canceled) return [];
+  if (result?.error === 'too-large') {
+    throw tooLarge('The files picked are');
+  }
+  const files = result?.files;
+  if (
+    !Array.isArray(files) ||
+    files.some(
+      (file) =>
+        typeof file?.base64 !== 'string' || typeof file.name !== 'string',
+    )
+  ) {
+    throw new FilePickerError(
+      'failed',
+      result?.message ?? "The picked files couldn't be read.",
+    );
+  }
+  // Not every app's main thread has a Blob (network/enable.ts), and an app
+  // that picks files needn't name it, so the picker brings it. It's only
+  // installed where it's missing.
+  installBlob(globalThis as unknown as Record<string, unknown>);
+  return files.map(({ base64, name, type }) => {
+    const mime = type || 'application/octet-stream';
+    const blob = new Blob([base64ToBytes(base64!)], { type: mime });
+    return { blob, name: name!, type: mime, size: blob.size };
+  });
+};

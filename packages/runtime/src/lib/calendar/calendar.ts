@@ -356,4 +356,43 @@ export class LynxCalendar {
       answer?.error === 'unavailable' ? 'unavailable' : 'failed';
     throw new CalendarError(code, answer?.message ?? DEFAULT_MESSAGES[code]);
   }
+
+  /**
+   * How the editor closed that the app opened just before Android recreated
+   * it, which no `addEvent()` was left to resolve with. Resolves with it,
+   * once, or with `null` when no editor was open then.
+   *
+   * Android ends an activity in the background when it needs the memory,
+   * and when the person turns on "Don't keep activities". The app's activity
+   * then starts again when the calendar app closes, and the app with it: the
+   * JavaScript that called `addEvent()` has gone. The calendar app has saved
+   * the event or not either way; only the answer is lost, and on Android
+   * it's usually `unknown`, since calendar apps needn't say. Call this as
+   * the app starts, such as from the component that adds events, to know
+   * the editor closed. An answer nobody asks for within 5 minutes, or
+   * before the app ends, is dropped. It never rejects.
+   *
+   * iOS doesn't end an app's screen while the editor is open, so there, as
+   * in the web preview, Lynx Explorer and tests, it resolves with `null`.
+   */
+  async recover(): Promise<CalendarSheetResult | null> {
+    if (pageWindow()) return null;
+    let answer: AddEventResult | undefined;
+    try {
+      // Waits, in the shell, for an answer that's on its way: the app may
+      // ask before Android hands the recreated activity its result.
+      answer = (await callOnBackground(
+        'callNativeModuleAsync',
+        CALENDAR_MODULE,
+        'recover',
+        [],
+      )) as AddEventResult | undefined;
+    } catch {
+      // A shell without recover, such as iOS's, has nothing to recover.
+      return null;
+    }
+    return RESULTS.includes(answer?.result as CalendarSheetResult)
+      ? (answer!.result as CalendarSheetResult)
+      : null;
+  }
 }

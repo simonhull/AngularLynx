@@ -141,6 +141,16 @@ describe('LynxFilePicker under the testing library', () => {
     expect(screen.getByText('a.pdf application/pdf x')).toBeInTheDocument();
   });
 
+  it('recovers nothing: no activity is recreated in a spec', async () => {
+    setPickedFiles([{ name: 'a.pdf', content: 'x' }]);
+    const { componentRef } = await render(ExpenseForm);
+    const recovered = componentRef.injector.get(LynxFilePicker).recover();
+    await settle();
+
+    await expect(recovered).resolves.toEqual([]);
+    expect(savedFiles()).toEqual([]);
+  });
+
   // The reset after the previous test installed a new module.
   it('starts each test with nothing saved', () => {
     expect(savedFiles()).toEqual([]);

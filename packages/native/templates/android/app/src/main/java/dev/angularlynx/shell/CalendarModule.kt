@@ -3,6 +3,7 @@ package dev.angularlynx.shell
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
@@ -14,6 +15,7 @@ import com.lynx.react.bridge.ReadableMap
 import com.lynx.react.bridge.ReadableType
 import java.util.Calendar
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * The native module behind the runtime's `LynxCalendar`, which calls it as
@@ -31,6 +33,15 @@ import java.util.TimeZone
  * `RESULT_OK` says nothing. With no calendar app on the phone it calls back
  * `{ error: "unavailable" }`.
  *
+ * Android may end the activity while the calendar app's editor is in front,
+ * when it needs the memory or with "Don't keep activities", and the LynxView
+ * and the JavaScript that called `addEvent` end with it. The calendar app
+ * saves the event or not either way; only the answer is lost. The activity
+ * keeps the open editor's id in its saved state ([saveOpen]), and the
+ * answer that reaches the recreated activity waits here ([keepLost]) until
+ * the new runtime asks for it with `recover`, which only Android's module
+ * has.
+ *
  * The generator leaves this file and the lines in MainActivity that register
  * it out of an app whose angular.json doesn't set `calendar`.
  */
@@ -42,9 +53,11 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
          * thread, with the activity's result code. Returns false, without
          * starting it, while an editor is already open. Throws
          * `ActivityNotFoundException` when no app takes the intent. Must be
-         * called on the main thread.
+         * called on the main thread. The activity keeps [request], the
+         * editor's id, while it's open, for a result that reaches it after
+         * it's recreated.
          */
-        fun openCalendarEditor(intent: Intent, done: (Int) -> Unit): Boolean
+        fun openCalendarEditor(intent: Intent, request: String, done: (Int) -> Unit): Boolean
     }
 
     private val host = param as Host
@@ -81,9 +94,8 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
         // Lynx calls modules off the main thread, and activities start from it.
         main.post {
             try {
-                val opened = host.openCalendarEditor(intent) { code ->
-                    val result = if (code == Activity.RESULT_OK) "saved" else "unknown"
-                    callback.invoke(JavaOnlyMap().apply { putString("result", result) })
+                val opened = host.openCalendarEditor(intent, UUID.randomUUID().toString()) { code ->
+                    callback.invoke(answer(code))
                 }
                 if (!opened) {
                     callback.invoke(error("failed", "The event editor is already open."))
@@ -92,6 +104,25 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
                 callback.invoke(error("unavailable", "There's no calendar app on this phone to add the event to."))
             }
         }
+    }
+
+    /**
+     * Calls back once with how the editor closed that an activity Android
+     * has since recreated opened ([keepLost]): the same answers as
+     * `addEvent`, or `{}` when no editor was open. When the recreated
+     * activity is still waiting for the editor's result, it calls back once
+     * that has come.
+     */
+    @LynxMethod
+    fun recover(callback: Callback) {
+        lost.take(this) { callback.invoke(it) }
+    }
+
+    // The runtime that called recover has ended: an answer still on its way
+    // goes to the next one's.
+    override fun destroy() {
+        lost.forget(this)
+        super.destroy()
     }
 
     /**
@@ -123,5 +154,47 @@ class CalendarModule(context: Context, param: Any?) : LynxModule(context, param)
     companion object {
         const val NAME = "AngularLynxCalendar"
         private val NUMBERS = setOf(ReadableType.Int, ReadableType.Long, ReadableType.Number)
+        private const val STATE_KEY = "angularLynxCalendarEditor"
+
+        /**
+         * How the editor closed for an activity Android has since recreated,
+         * kept for the new runtime's `recover`; `{}` when none was open.
+         */
+        private val lost = LostResult { JavaOnlyMap() }
+
+        /**
+         * `addEvent`'s answer for the editor's result [code]: calendar apps
+         * needn't answer, so anything but `RESULT_OK` says nothing.
+         */
+        private fun answer(code: Int) = JavaOnlyMap().apply {
+            putString("result", if (code == Activity.RESULT_OK) "saved" else "unknown")
+        }
+
+        /** Puts the open editor's id, [request], in the activity's saved [state], for [restore]. */
+        fun saveOpen(state: Bundle, request: String) = state.putString(STATE_KEY, request)
+
+        /** The id of the editor [saveOpen] put in the activity's saved [state], if any. */
+        fun restore(state: Bundle?): String? = state?.getString(STATE_KEY)
+
+        /**
+         * Called by an activity that restored an open editor, [request], from
+         * its saved state, before its LynxView starts: Android hands it the
+         * result soon, and `recover` waits for it until then.
+         */
+        fun expectLost(request: String) = lost.expect(request)
+
+        /**
+         * Keeps how the editor [request], which an earlier activity opened,
+         * closed, with result [code], until the runtime asks for it with
+         * `recover`.
+         */
+        fun keepLost(request: String, code: Int) = lost.settle(request) { it(answer(code)) }
+
+        /**
+         * Called by a recreated activity that became the top activity
+         * without the result of the editor [request] it restored: none is
+         * coming.
+         */
+        fun nothingLost(request: String) = lost.settleNone(request)
     }
 }

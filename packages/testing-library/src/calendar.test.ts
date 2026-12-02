@@ -139,6 +139,15 @@ describe('LynxCalendar under the testing library', () => {
     ]);
   });
 
+  it('recovers nothing: no activity is recreated in a spec', async () => {
+    const { componentRef } = await render(BookingConfirmed);
+    const recovered = componentRef.injector.get(LynxCalendar).recover();
+    await settle();
+
+    await expect(recovered).resolves.toBeNull();
+    expect(calendarEvents()).toEqual([]);
+  });
+
   it('starts each test with no events', () => {
     expect(calendarEvents()).toEqual([]);
   });

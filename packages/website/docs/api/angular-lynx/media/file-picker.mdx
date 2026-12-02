@@ -87,6 +87,7 @@ export class Expense {
 @Injectable({ providedIn: 'root' })
 class LynxFilePicker {
   pick(options?: FilePickerOptions): Promise<readonly PickedFile[]>;
+  recover(): Promise<readonly PickedFile[]>;
   save(file: SaveFile): Promise<boolean>;
 }
 ```
@@ -111,6 +112,35 @@ One picker can be open at a time. Picking again while one is open:
 
 - **On iOS and Android,** rejects with `failed`.
 - **In the web preview,** resolves the open pick with `[]`.
+
+### `LynxFilePicker.recover()`
+
+```typescript
+recover(): Promise<readonly PickedFile[]>;
+```
+
+Resolves with the files the person picked while Android restarted the app, which no `pick()` was left to resolve with, or with `[]` when there are none. Rejects with a [`FilePickerError`](#filepickererror) as `pick()` would: `too-large` when they're over [`FILE_PICKER_MAX_BYTES`](#file_picker_max_bytes), `failed` when they couldn't be read.
+
+Android can end the app's screen while the picker is in front, when it needs the memory or with "Don't keep activities" on, and start it again when the person has chosen. The app starts again with it, so the `pick()` that opened the picker has gone. Call `recover()` as the app starts:
+
+```typescript
+try {
+  const files = await this.#files.recover();
+  if (files.length > 0) this.attach(files);
+} catch (error) {
+  if (error instanceof FilePickerError) this.error.set(error.message);
+}
+```
+
+- **It resolves with the files once.** The next call resolves with `[]`.
+- **It waits** while Android still has to hand the restarted app the result.
+- **The files are read when it's called,** so an app that never calls it doesn't read them. Files nobody asks for within 5 minutes, or before the app ends, are dropped.
+- **The app restarts on the screen it starts on,** not the one that opened the picker. Save where the person was before calling `pick()` to take them back there.
+
+| Platform                                                                                                    | `recover()`                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Android                                                                                                     | The files picked while Android restarted the app             |
+| iOS, [web preview](/guide/glossary#web-preview), [Lynx Explorer](/guide/glossary#lynx-explorer), unit tests | `[]`: iOS doesn't end an app's screen while a picker is open |
 
 ### `FilePickerOptions`
 
@@ -160,6 +190,8 @@ type SaveFile = {
 Lets the person choose where to save the file, under `name`, which they can change. The Blob's `type` tells the platform what kind of file it is.
 
 Resolves with `true` once it's written, or `false` when they close the screen without saving. Rejects with a [`FilePickerError`](#filepickererror), or with a `TypeError` without a Blob and a name.
+
+On Android, the file is written even when Android restarts the app while the save screen is open: the app keeps the bytes on disk until the person has chosen where, then writes them there. The `save()` that asked has gone with the app, so nothing resolves, and there's nothing to `recover()`.
 
 ### `FILE_PICKER_MAX_BYTES`
 
