@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { type FormCheckboxControl } from '@angular/forms/signals';
 import {
+  ACCESSIBILITY_WORDS,
   LYNX_ELEMENTS,
   LynxAccessibilitySettings,
   LynxHaptics,
@@ -315,7 +316,7 @@ type Press = {
       [accessibility-traits]="disabled() ? 'button,disabled' : 'button'"
       accessibility-role-description="switch"
       [accessibility-label]="accessibilityLabel()"
-      [accessibility-value]="shownChecked() ? 'On' : 'Off'"
+      [accessibility-value]="shownChecked() ? words.on : words.off"
       (bindtouchstart)="onPressStart($event)"
       (bindtouchend)="onPressEnd()"
       (bindtouchcancel)="onPressCancel()"
@@ -397,6 +398,11 @@ export class UiSwitch implements FormCheckboxControl {
   readonly #renderer = inject(Renderer2);
   readonly #settings = inject(LynxAccessibilitySettings);
   readonly #haptics = inject(LynxHaptics);
+  /**
+   * What a screen reader says for on and off: the app's words
+   * (provideAccessibilityWords), "On" and "Off" in English.
+   */
+  protected readonly words = inject(ACCESSIBILITY_WORDS);
   readonly #design = injectGlassDesign();
   readonly #scheme = injectColorScheme();
   readonly #systemDrawsGlass = injectSystemDrawsGlass();

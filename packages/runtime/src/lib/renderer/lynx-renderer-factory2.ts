@@ -21,11 +21,18 @@ import {
   processPendingClasses,
   processPendingFlow,
   processPendingInvokes,
+  processPendingLabels,
   processPendingListUpdates,
   processPendingRemovals,
   processPendingTextNormalization,
+  throwLabelFailure,
 } from '../lynx-element';
+import {
+  ENGLISH_ACCESSIBILITY_WORDS,
+  setAccessibilityWords,
+} from '../lynx-element/aria-words';
 import { setDocumentLanguage } from '../lynx-element/quotes';
+import { ACCESSIBILITY_WORDS } from '../accessibility/accessibility-words';
 import {
   isBindingListItem,
   isFirstRenderPending,
@@ -51,6 +58,13 @@ export class LynxRendererFactory2 implements RendererFactory2 {
     // root injector always has it; an injector made without a parent (as
     // some tests make) doesn't, and English stands in.
     setDocumentLanguage(inject(LOCALE_ID, { optional: true }) ?? '');
+    // The words the elements' ARIA states and roles are said in (see
+    // aria-words.ts), before the first element is made. English where an
+    // injector made without a parent has no root to provide them.
+    setAccessibilityWords(
+      inject(ACCESSIBILITY_WORDS, { optional: true }) ??
+        ENGLISH_ACCESSIBILITY_WORDS,
+    );
   }
 
   /**
@@ -185,13 +199,17 @@ export class LynxRendererFactory2 implements RendererFactory2 {
       processPendingClasses();
       // During SSR hydration the native tree already exists from the snapshot
       // — flushing would be redundant and could cause visual glitches.
-      // `__ENABLE_SSR__` is a build-time `define` (false in the Vitest config)
-      // so this guard is dead from the test bundle's point of view.
-      /* v8 ignore start */
+      // The labels that elements' aria-labelledby names are read now all the
+      // same, from the snapshot's elements, and go with native's flush after
+      // renderPage as the classes do: hydration ends with the first render,
+      // and nothing after it commits them before the next cycle (see
+      // LynxElement.commitPendingLabels).
+      // `__ENABLE_SSR__` is a build-time `define` (false in the Vitest config,
+      // where a test stubs it to hydrate).
       if (__ENABLE_SSR__ && (globalThis as any).__LYNX_IS_HYDRATING__) {
+        throwLabelFailure(processPendingLabels());
         return;
       }
-      /* v8 ignore stop */
 
       // Build-time `define` gate — false in the Vitest config, so this
       // profiling block is dead code from the test bundle's point of view.
@@ -210,6 +228,10 @@ export class LynxRendererFactory2 implements RendererFactory2 {
       // moves and removals are in, so it's trimmed and drawn in this flush
       // (see LynxElement's #regroup).
       processPendingFlow();
+      // Then the labels that elements' aria-labelledby names, read from the
+      // text as it now stands (see LynxElement.commitPendingLabels). An
+      // error the app's ARIA words threw is thrown once the rest is done.
+      const labelFailure = processPendingLabels();
       // Then the attributes removed this cycle and not set again: Lynx would
       // apply a removal after a value set in the same flush (see
       // LynxElement's #removedAttributes), so they wait until now.
@@ -224,6 +246,7 @@ export class LynxRendererFactory2 implements RendererFactory2 {
       processPendingTextNormalization();
       if (isBindingListItem()) {
         processPendingListUpdates();
+        throwLabelFailure(labelFailure);
         return;
       }
       try {
@@ -255,6 +278,7 @@ export class LynxRendererFactory2 implements RendererFactory2 {
         // threw.
         processPendingInvokes();
       }
+      throwLabelFailure(labelFailure);
     } finally {
       // In `finally` so a cycle that returns early or throws still ends its
       // timing: the start times nest, so a missed end would pair every later

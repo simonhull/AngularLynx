@@ -134,7 +134,7 @@ A disabled slider dims and ignores touches and screen reader actions.
 
 ## Accessibility
 
-- **A screen reader reads it as an adjustable element** with its `accessibility-label` and its value, a percentage unless you pass `valueText`. Android's reads it as a slider.
+- **A screen reader reads it as an adjustable element** with its `accessibility-label` and its value, a percentage unless you pass `valueText`. Android's reads it as a slider. The percentage and the Increase and Decrease actions are in the words of [`provideAccessibilityWords()`](/guide/accessibility#say-states-in-your-apps-language) when the app gives its own.
 - **Its Increase and Decrease actions move it** by a tenth of the range, or one step when there are fewer than ten. VoiceOver lists them in its Actions rotor, and TalkBack in its actions menu.
 - **Reduce Motion:** the thumb jumps to a tapped value instead of gliding, and turns to glass and back without growing.
 - **Reduce Transparency:** iOS makes its own lens opaque. On Android and the web, the solid thumb grows instead of turning to glass.

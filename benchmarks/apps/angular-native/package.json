@@ -4,9 +4,9 @@
   "license": "MIT",
   "main": "src/main.ts",
   "dependencies": {
-    "@angular/common": "22.3.0",
-    "@angular/core": "22.3.0",
-    "@angular/router": "22.3.0",
+    "@angular/common": "22.3.2",
+    "@angular/core": "22.3.2",
+    "@angular/router": "22.3.2",
     "@ng-icons/core": "36.2.0",
     "@ng-native/components": "0.32.0",
     "@ng-native/device": "0.32.0",
@@ -32,7 +32,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
-    "@angular/compiler-cli": "22.3.0",
+    "@angular/compiler-cli": "22.3.2",
     "@babel/core": "7.29.13",
     "@ng-native/testing": "0.32.0",
     "@types/react": "19.3.0",

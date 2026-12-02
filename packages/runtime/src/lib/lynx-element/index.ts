@@ -7,13 +7,16 @@ export {
   processPendingClasses,
   processPendingFlow,
   processPendingInvokes,
+  processPendingLabels,
   processPendingRemovals,
   processPendingTextNormalization,
   scheduleSettleFlush,
   scheduleSettleFlushForNewElement,
   setBoundListItem,
   settleAfterListItems,
+  throwLabelFailure,
 } from './lynx-element';
+export type { LabelFailure } from './lynx-element';
 export {
   flushTreeWithListUpdates,
   hasPendingListUpdates,

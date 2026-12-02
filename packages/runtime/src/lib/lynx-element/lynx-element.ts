@@ -17,7 +17,7 @@ import {
   BLUR_MATERIAL_ATTRIBUTES,
   usesAndroidBlurMaterials,
 } from '../lynx-document/android-blur-material';
-import { getPageId } from '../lynx-document/page-ref';
+import { __pageElementRef, getPageId } from '../lynx-document/page-ref';
 import { tagClassOf } from '../lynx-document/element-tags';
 import {
   attributeSelectorsOf,
@@ -108,6 +108,7 @@ import {
 import { POINTER_EVENT_NAMES, PointerEventSource } from './pointer-events';
 import { setPendingClassWriter } from './class-writes';
 import { setScriptStyleWriter } from './script-styles';
+import { setScriptAttributeWriter } from './script-attributes';
 import { setScriptFieldTextNoter } from './script-field-text';
 import { noteReleased, scheduleCollection } from './collect-garbage';
 import { removeNativeHandler } from './remove-native-handler';
@@ -118,9 +119,12 @@ import {
   ARIA_ATTRIBUTES,
   ARIA_TARGETS,
   type AriaTarget,
+  LABELED_BY_TEXT,
   roleTraitsOf,
+  staticBlockText,
   traitsFromAriaStates,
 } from './aria';
+import { accessibilityWords } from './aria-words';
 import {
   addEventMethods,
   beginDispatch,
@@ -1245,6 +1249,11 @@ export class LynxElement implements BaseLynxElement {
   // PrimJS keeps for each (see #children).
   #attrs: Map<string, unknown> | null = null;
   /**
+   * What onRebuilt was given, which #recreateSubtree calls with the new
+   * native element.
+   */
+  #rebuiltListeners: Set<(element: ElementRef) => void> | null = null;
+  /**
    * The static block built under this element, and its scope class, which
    * recreation builds again: its elements are native only (see
    * static-blocks/static-block.ts).
@@ -1356,7 +1365,8 @@ export class LynxElement implements BaseLynxElement {
   #addedTraits: string[] | null = null;
   /**
    * The ARIA attributes the app set, and an `<img>`'s `alt`, on iOS and
-   * Android (see aria.ts). Null until it sets one.
+   * Android (see aria.ts), with the text its `aria-labelledby` names
+   * (LABELED_BY_TEXT, see commitPendingLabels). Null until it sets one.
    */
   #aria: Map<string, string> | null = null;
   /** The Lynx attributes they gave, as last written (see #applyAria). */
@@ -2039,6 +2049,14 @@ export class LynxElement implements BaseLynxElement {
         const target = LynxElement.#registered(__GetElementUniqueID(ref));
         if (target) target.#noteFieldText(text);
       });
+      // And its attributes, which the element keeps for a rebuilt native
+      // element as a template's (see script-attributes.ts).
+      setScriptAttributeWriter((ref, name, value) => {
+        const target = LynxElement.#registered(__GetElementUniqueID(ref));
+        if (!target) return false;
+        target.setAttribute(name, value);
+        return true;
+      });
     }
     // A raw-text made without its native element (see #folded) is
     // registered when it's given one (see #makeRawText): nothing can look up
@@ -2237,6 +2255,24 @@ export class LynxElement implements BaseLynxElement {
     LynxElement.#pendingFoldedText.delete(this);
     this.#uniqueId = __GetElementUniqueID(ref);
     this.#register();
+  }
+
+  /**
+   * @internal Calls `listener` with the element's new native element each
+   * time the element is rebuilt (see #recreateSubtree), until the function
+   * it returns is called.
+   *
+   * The new native element gets what this element keeps, and nothing else.
+   * What its owner put on the old one with a native call of its own has to
+   * be put on the new one again by that owner: LynxGestureDetector registers
+   * its gestures again (issue #1133).
+   */
+  onRebuilt(listener: (element: ElementRef) => void): () => void {
+    const listeners = (this.#rebuiltListeners ??= new Set());
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   }
 
   /**
@@ -2602,7 +2638,8 @@ export class LynxElement implements BaseLynxElement {
     // An `<image>` is an accessibility element already, so it's read.
     //
     // Natively it's one of the ARIA attributes' sources (see #applyAria),
-    // which an `aria-label` comes before, as on the web.
+    // which an `aria-labelledby` and an `aria-label` come before, as on the
+    // web.
     if (name === 'alt' && this.tagName === 'image') {
       if (!__WEB__) {
         this.#setAria('alt', value);
@@ -2851,9 +2888,164 @@ export class LynxElement implements BaseLynxElement {
   #noteAria(name: string, value: unknown): void {
     if (value == null) {
       this.#aria?.delete(name);
+      // The text it named goes with it. commitPendingLabels drops the
+      // element at the end of the cycle.
+      if (name === 'aria-labelledby') this.#aria?.delete(LABELED_BY_TEXT);
     } else {
       (this.#aria ??= new Map()).set(name, String(value));
+      if (name === 'aria-labelledby') LynxElement.#noteLabeled(this);
     }
+  }
+
+  /**
+   * The elements with an `aria-labelledby`, whose label commitPendingLabels
+   * keeps to the text of the elements it names. Weakly, as an element
+   * Angular has dropped needs no label: its entry goes once it's collected,
+   * or once it has no `aria-labelledby`. One WeakRef for each element
+   * (#labeledRefs), so an attribute set again doesn't add it twice.
+   */
+  static #labeled = new Set<WeakRef<LynxElement>>();
+  static #labeledRefs = new WeakMap<LynxElement, WeakRef<LynxElement>>();
+
+  /**
+   * Adds `element` to #labeled.
+   */
+  static #noteLabeled(element: LynxElement): void {
+    let ref = LynxElement.#labeledRefs.get(element);
+    if (!ref) {
+      ref = new WeakRef(element);
+      LynxElement.#labeledRefs.set(element, ref);
+    }
+    LynxElement.#labeled.add(ref);
+  }
+
+  /**
+   * Labels each element with an `aria-labelledby` with the text of the
+   * elements it names (see #textOfIds), where that changed. Called at the
+   * end of every change detection and settle flush, after the cycle's
+   * inserts, removals and regrouping, and before its attribute removals and
+   * flush, so the label goes with the text it was read from. So it follows
+   * the named elements' text, an element with the id that appears later, an
+   * id that moves to another element, and the attribute itself. An app with
+   * no `aria-labelledby` pays the size check.
+   *
+   * A label's other ARIA is written with it, the app's percentage formatter
+   * included (see provideAccessibilityWords). One that throws keeps that
+   * element's label, until the text it names changes again, and doesn't
+   * stop the others: the first error is returned, for the caller to throw
+   * once the cycle's other commit passes and its flush are done (see
+   * throwLabelFailure).
+   */
+  static commitPendingLabels(): LabelFailure {
+    const labeled = LynxElement.#labeled;
+    if (labeled.size === 0) return null;
+    let failure: LabelFailure = null;
+    for (const ref of labeled) {
+      const element = ref.deref();
+      // An element is noted once its attribute is in the map (#noteAria).
+      const aria = element && element.#aria!;
+      const ids = aria && aria.get('aria-labelledby');
+      if (!element || !aria || ids === undefined) {
+        labeled.delete(ref);
+        continue;
+      }
+      // Removed: its label is read again if it's put back.
+      if (element.#paintingDead) continue;
+      const text = LynxElement.#textOfIds(ids);
+      if (text !== aria.get(LABELED_BY_TEXT)) {
+        // Noted as setAttribute notes a write: a list item's binding can
+        // change the text of a label outside the item, whose flush doesn't
+        // commit it (see #noteBindingWrite).
+        element.#wrote();
+        aria.set(LABELED_BY_TEXT, text);
+        try {
+          element.#applyAria();
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+    }
+    return failure;
+  }
+
+  /**
+   * The text of the elements `ids` names, in its order, as a browser names
+   * an element from its `aria-labelledby`: each one's text alternative (see
+   * #alternativeOf). An id that no element in the page has adds nothing.
+   * One with `aria-hidden="true"` is read whole, hidden elements inside it
+   * included, as the W3C's name computation reads a hidden element an id
+   * names.
+   *
+   * The page finds them by id as Lynx's `__QuerySelector` does, which reads
+   * `#id` up to the first `#`, `.`, `[`, `>`, `,` or space: an id with one of
+   * those can't be found, and adds nothing.
+   */
+  static #textOfIds(ids: string): string {
+    // The page's native element, which both documents note: a server
+    // render's hydrated page is the snapshot's (see LynxHydrateDocument).
+    const page = __pageElementRef;
+    const texts: string[] = [];
+    for (const id of ids.split(/\s+/)) {
+      if (!page || id === '' || /[#.[>,]/.test(id)) continue;
+      const found = __QuerySelector(page, `#${id}`, {});
+      const element =
+        found && LynxElement.#registered(__GetElementUniqueID(found));
+      if (!element) continue;
+      const hidden = element.#aria?.get('aria-hidden') === 'true';
+      const text = LynxElement.#alternativeOf(element, hidden);
+      const collapsed = text.replace(/\s+/g, ' ').trim();
+      if (collapsed !== '') texts.push(collapsed);
+    }
+    return texts.join(' ');
+  }
+
+  /**
+   * The text that stands for `element` in a name, as a browser computes it
+   * for an element an `aria-labelledby` names and for each element under it:
+   * its own `aria-label` (or an `<img>`'s `alt`), or else its text (see
+   * #textOf). An `aria-labelledby` of its own isn't followed. A blank
+   * `aria-label` gives way to the rest, as in a browser, while an `alt=""`
+   * is a decorative image's empty text. `inHidden` says the element an id
+   * named was itself hidden (see #textOf).
+   */
+  static #alternativeOf(element: LynxElement, inHidden: boolean): string {
+    const label = element.#aria?.get('aria-label');
+    return (
+      (label?.trim() ? label : undefined) ??
+      element.#aria?.get('alt') ??
+      LynxElement.#textOf(element, inHidden)
+    );
+  }
+
+  /**
+   * The text in `element`, as a screen reader reads it: its runs, a
+   * `<text>`'s lone text (see #loneText) and a static block's texts (see
+   * #staticBlock), joined as they're drawn: the runs of one `<text>` run on,
+   * and the texts of separate elements are separate words. A `<text>` with
+   * none of those draws its own `text` attribute (`<text text="…">`). An
+   * element under it is read by its text alternative (see #alternativeOf),
+   * and one with `aria-hidden="true"` adds nothing, as in a browser, which
+   * reads a hidden element only when an id names it, unless `inHidden`: the
+   * element the id named was itself hidden, and then its whole subtree is
+   * read (the W3C's name computation, step 2A).
+   */
+  static #textOf(element: LynxElement, inHidden: boolean): string {
+    if (element.tagName === 'raw-text') return element.#rawText ?? '';
+    const lone = element.#loneText;
+    if (typeof lone === 'string') return lone;
+    const inText = element.tagName === 'text';
+    if (inText && !element.#staticBlock && !element.#children?.length) {
+      return String(element.#attrs?.get('text') ?? '');
+    }
+    const texts: string[] = [];
+    if (element.#staticBlock) {
+      texts.push(staticBlockText(element.#staticBlock.block, inText));
+    }
+    for (const child of element.#children ?? NO_CHILDREN) {
+      if (!inHidden && child.#aria?.get('aria-hidden') === 'true') continue;
+      texts.push(LynxElement.#alternativeOf(child, inHidden));
+    }
+    return texts.join(inText ? '' : ' ');
   }
 
   /**
@@ -2880,7 +3072,10 @@ export class LynxElement implements BaseLynxElement {
   #applyAria(): void {
     // Called once an ARIA source is noted, which makes the map.
     const aria = this.#aria!;
-    const next = accessibilityFromAria(aria);
+    const next = accessibilityFromAria(aria, {
+      android: isAndroid(),
+      words: accessibilityWords(),
+    });
     for (const name of ARIA_TARGETS) {
       if (this.#ownAccessibility?.has(name)) continue;
       const now = next.get(name);
@@ -6542,6 +6737,10 @@ export class LynxElement implements BaseLynxElement {
       this.#regroupWhenRecreated = false;
       LynxElement.#pendingFlow.add(this);
     }
+    // What its owners put on the old element themselves (see onRebuilt).
+    if (this.#rebuiltListeners) {
+      for (const listener of this.#rebuiltListeners) listener(fresh);
+    }
   }
   /* v8 ignore stop */
 
@@ -7409,6 +7608,30 @@ export const processPendingFlow = (): void => {
   LynxElement.commitPendingFlow();
 };
 
+/**
+ * The first error the app's ARIA words threw while the labels were written
+ * (see LynxElement.commitPendingLabels), or null.
+ */
+export type LabelFailure = { readonly error: unknown } | null;
+
+/**
+ * Labels the elements with an `aria-labelledby` with the text it names
+ * (see LynxElement.commitPendingLabels) — a free-function wrapper for
+ * `LynxRendererFactory2.end()`, after the cycle's regrouping and before its
+ * attribute removals and flush. Returns the first error, which end() throws
+ * once it has flushed (see throwLabelFailure).
+ */
+export const processPendingLabels = (): LabelFailure =>
+  LynxElement.commitPendingLabels();
+
+/**
+ * Throws the error a label's ARIA threw (see processPendingLabels), once the
+ * cycle's flush is made, as a list's update throws after it.
+ */
+export const throwLabelFailure = (failure: LabelFailure): void => {
+  if (failure) throw failure.error;
+};
+
 export const processPendingTextNormalization = (): void => {
   LynxElement.commitPendingTextNormalization();
 };
@@ -7776,6 +7999,7 @@ const requestSettleFlush = (): void => {
     LynxElement.commitPendingClasses();
     LynxElement.commitPendingRemovals();
     LynxElement.commitPendingFlow();
+    const labelFailure = LynxElement.commitPendingLabels();
     LynxElement.commitPendingAttributeRemovals();
     LynxElement.commitPendingTextNormalization();
     // After the commit passes, which write themselves (a regroup inserts):
@@ -7791,5 +8015,6 @@ const requestSettleFlush = (): void => {
       // it): the calls waiting for it go now, rather than with the next one.
       LynxElement.commitPendingInvokes();
     }
+    throwLabelFailure(labelFailure);
   });
 };

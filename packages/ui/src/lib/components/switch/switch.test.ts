@@ -1,4 +1,10 @@
-import { Component, type Provider, signal } from '@angular/core';
+// cspell:words Activé Désactivé
+import {
+  Component,
+  type EnvironmentProviders,
+  type Provider,
+  signal,
+} from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { FormField, form } from '@angular/forms/signals';
 import {
@@ -10,6 +16,7 @@ import {
   LYNX_ELEMENTS,
   LynxAccessibilitySettings,
   LynxHaptics,
+  provideAccessibilityWords,
 } from '@blotch/angular-lynx';
 import {
   type MockInstance,
@@ -102,7 +109,7 @@ const style = (element: Element, name: string) =>
  */
 const renderSwitch = async (
   platform?: { platform: string; osVersion: string },
-  providers: Provider[] = [],
+  providers: (Provider | EnvironmentProviders)[] = [],
 ) => {
   vi.stubGlobal('SystemInfo', platform);
   const result = await render(SwitchHost, {
@@ -182,6 +189,16 @@ describe('UiSwitch', () => {
     expect(track().getAttribute('consume-slide-event')).toContain('[-45,45]');
     await update(() => host.checked.set(true));
     expect(track().getAttribute('accessibility-value')).toBe('On');
+  });
+
+  it("says the app's words for on and off", async () => {
+    const { host, track, update } = await renderSwitch(undefined, [
+      provideAccessibilityWords({ on: 'Activé', off: 'Désactivé' }),
+    ]);
+    expect(track().getAttribute('accessibility-value')).toBe('Désactivé');
+
+    await update(() => host.checked.set(true));
+    expect(track().getAttribute('accessibility-value')).toBe('Activé');
   });
 
   it('turns on and off on tap, emitting `changed`', async () => {
@@ -438,7 +455,7 @@ describe('UiSwitch', () => {
   describe('glass', () => {
     const renderGlass = async (
       platform: { platform: string; osVersion: string },
-      providers: Provider[] = [],
+      providers: (Provider | EnvironmentProviders)[] = [],
     ) => {
       const rendered = await renderSwitch(platform, providers);
       await rendered.update(() => rendered.host.variant.set('glass'));

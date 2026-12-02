@@ -5,15 +5,15 @@
       "limits": {
         "main-thread": { "maximumWarning": "630kB", "maximumError": "640kB" },
         "background": { "maximumWarning": "55kB", "maximumError": "60kB" },
-        "bundle": { "maximumWarning": "810kB", "maximumError": "825kB" }
+        "bundle": { "maximumWarning": "835kB", "maximumError": "850kB" }
       }
     },
     "hello-world": {
       "dir": "examples/hello-world",
       "limits": {
-        "main-thread": { "maximumWarning": "310kB", "maximumError": "315kB" },
+        "main-thread": { "maximumWarning": "320kB", "maximumError": "325kB" },
         "background": { "maximumWarning": "55kB", "maximumError": "60kB" },
-        "bundle": { "maximumWarning": "410kB", "maximumError": "415kB" }
+        "bundle": { "maximumWarning": "425kB", "maximumError": "430kB" }
       }
     }
   }

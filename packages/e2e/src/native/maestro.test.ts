@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_FLOW_SECONDS,
@@ -7,6 +11,7 @@ import {
   flowsFor,
   IOS_FIRST_SHARD_SECONDS,
   type NativeHost,
+  simulatorFault,
   slowContactsPickerLaunch,
   splitIntoShards,
 } from './maestro.ts';
@@ -180,5 +185,114 @@ describe('slowContactsPickerLaunch', () => {
   it('finds nothing when the picker started in under a second, as on passing runs', () => {
     const log = [asked, started('09:45:48.091631')].join('\n');
     expect(slowContactsPickerLaunch(log)).toBeUndefined();
+  });
+});
+
+describe('simulatorFault', () => {
+  let outputDir: string;
+  const wifi = flow('wifi.yaml');
+
+  beforeEach(() => {
+    outputDir = mkdtempSync(path.join(tmpdir(), 'maestro-output-'));
+  });
+
+  afterEach(() => {
+    rmSync(outputDir, { recursive: true, force: true });
+  });
+
+  /**
+   * Saves wifi.yaml's commands in a session that started at `session`, as
+   * Maestro writes them: open-app.yaml's runFlow, then `command`, ending as
+   * given. A failed command fails the runFlow around it with its message.
+   */
+  const ran = (
+    command: string,
+    status: 'COMPLETED' | 'FAILED',
+    message?: string,
+    session = '2026-11-30_052236',
+  ) => {
+    const dir = path.join(outputDir, session, 'wifi');
+    mkdirSync(dir, { recursive: true });
+    const metadata = { status, ...(message && { error: { message } }) };
+    writeFileSync(
+      path.join(dir, 'commands.json'),
+      JSON.stringify([
+        { command: { runFlowCommand: {} }, metadata },
+        { command: { [command]: {} }, metadata },
+      ]),
+    );
+  };
+
+  // Lines from what simctl printed when it crashed during wifi.yaml's
+  // launchApp on the nightly run 46357324290 (issue #1090).
+  const simctlCrash = [
+    "*** Terminating app due to uncaught exception 'NSInternalInconsistencyException', reason: 'Invalid parameter not satisfying: devicePair'",
+    '*** First throw call stack:',
+    '(',
+    '\t0   CoreFoundation                      0x000000019355e8c0 __exceptionPreprocess + 176',
+    '\t4   CoreSimulator                       0x000000010071d4f4 -[SimDeviceSet addDevicePairAsync:] + 260',
+    '\t5   CoreSimulator                       0x0000000100723f7c -[SimDeviceSet handleXPCNotificationDevicePairAdded:] + 396',
+    '\t12  CoreSimulator                       0x00000001006dc198 -[SimServiceContext defaultDeviceSetWithError:] + 64',
+    '\t13  simctl                              0x00000001001aabc8 simctl + 93128',
+    ')',
+  ].join('\n');
+
+  // Lines from what simctl printed when the simulator didn't start the app
+  // for main-thread.yaml on a PR's run of 2026-11-28 (issue #987).
+  const launchFault =
+    "Simulator device failed to launch com.example.myapp.\nNo such process\n\tApplication launch for 'com.example.myapp' did not return a process handle nor launch error";
+
+  it("finds simctl's crash in CoreSimulator during launchApp, as on that run", () => {
+    ran('launchAppCommand', 'FAILED', simctlCrash);
+    expect(simulatorFault(outputDir, wifi)).toBe(
+      'simctl crashed in CoreSimulator',
+    );
+  });
+
+  it("finds simctl's crash in another command that calls it", () => {
+    ran('openLinkCommand', 'FAILED', simctlCrash);
+    expect(simulatorFault(outputDir, wifi)).toBe(
+      'simctl crashed in CoreSimulator',
+    );
+  });
+
+  it("finds the simulator not starting the app, as on issue #987's runs", () => {
+    ran('launchAppCommand', 'FAILED', launchFault);
+    expect(simulatorFault(outputDir, wifi)).toBe(
+      "the simulator didn't start the app",
+    );
+  });
+
+  it('finds nothing when a command failed for another reason', () => {
+    ran(
+      'launchAppCommand',
+      'FAILED',
+      'Device became unreachable while processing terminateApp',
+    );
+    expect(simulatorFault(outputDir, wifi)).toBeUndefined();
+  });
+
+  it('finds nothing in an exception whose stack never reaches CoreSimulator', () => {
+    ran(
+      'launchAppCommand',
+      'FAILED',
+      "*** Terminating app due to uncaught exception 'NSInvalidArgumentException'\n(\n\t0   CoreFoundation 0x0 __exceptionPreprocess + 176\n)",
+    );
+    expect(simulatorFault(outputDir, wifi)).toBeUndefined();
+  });
+
+  it('finds nothing when every command completed', () => {
+    ran('launchAppCommand', 'COMPLETED');
+    expect(simulatorFault(outputDir, wifi)).toBeUndefined();
+  });
+
+  it("reads only the flow's latest session", () => {
+    ran('launchAppCommand', 'FAILED', simctlCrash, '2026-11-30_052236');
+    ran('launchAppCommand', 'COMPLETED', undefined, '2026-11-30_053100');
+    expect(simulatorFault(outputDir, wifi)).toBeUndefined();
+  });
+
+  it('finds nothing when the flow has no commands', () => {
+    expect(simulatorFault(outputDir, wifi)).toBeUndefined();
   });
 });

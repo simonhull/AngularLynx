@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import {
   FlingGesture,
   Gesture,
@@ -9,6 +9,23 @@ import {
 
 /** How far the pan must move before it activates. */
 const MIN_DISTANCE = 20;
+
+/**
+ * Shows what's projected into it only while `shown` is true. Angular keeps
+ * the projected elements while it's false, and puts the same ones back.
+ */
+@Component({
+  selector: 'app-gesture-slot',
+  imports: [LYNX_ELEMENTS],
+  template: `
+    @if (shown()) {
+      <ng-content />
+    }
+  `,
+})
+export class GestureSlot {
+  readonly shown = input(true);
+}
 
 /**
  * E2E fixture loaded through `loadComponent`, for native/gestures.yaml and,
@@ -26,29 +43,40 @@ const MIN_DISTANCE = 20;
  *   the element that won the touch, and a fling alone ignores the touch until
  *   the finger lifts.
  *
+ *
+ * "Remount" takes the swipe area out and puts it back (issue #1133). It's
+ * projected into an `@if`, so Angular puts the same elements back, and the
+ * runtime gives them new native elements: they must get the gestures again,
+ * and on Android the `flatten: false` that gives the area a view to take
+ * them on. It clears both results once the area is back, for a second swipe.
+ *
  * The page renders where the lazy page does, below the counter page, so it's
  * one row: on CI's 320x640 Android emulator, a second row would be off the
- * screen. The texts aren't flattened, so Maestro can see them on Android (see
- * counter.ts).
+ * screen. The row has no top margin, so "Remount" under the results doesn't
+ * make it taller. The texts aren't flattened, so Maestro can see them on
+ * Android (see counter.ts).
  */
 @Component({
   selector: 'app-gestures',
-  imports: [LYNX_ELEMENTS, LynxGestureDetector],
+  imports: [LYNX_ELEMENTS, LynxGestureDetector, GestureSlot],
   template: `
-    <view style="display: flex; flex-direction: row; margin-top: 16px;">
-      <view
-        [lynxGesture]="swipe"
-        style="width: 100px; padding: 12px; background-color: #e0e0e0;"
-      >
-        <text flatten="false">Swipe here</text>
-      </view>
+    <view style="display: flex; flex-direction: row;">
+      <app-gesture-slot [shown]="shown()">
+        <view
+          [lynxGesture]="swipe"
+          style="width: 100px; padding: 12px; background-color: #e0e0e0;"
+        >
+          <text flatten="false">Swipe here</text>
+        </view>
+      </app-gesture-slot>
       <view style="margin-left: 16px;">
         <text flatten="false"
           >Pan from touch: {{ panFromTouch() ? 'yes' : 'no' }}</text
         >
-        <text flatten="false" style="margin-top: 4px;"
+        <text flatten="false"
           >Fling ended: {{ flingEnded() ? 'yes' : 'no' }}</text
         >
+        <text flatten="false" (bindtap)="remount()">Remount</text>
       </view>
     </view>
   `,
@@ -56,6 +84,7 @@ const MIN_DISTANCE = 20;
 export class GesturesRoute {
   readonly panFromTouch = signal(false);
   readonly flingEnded = signal(false);
+  readonly shown = signal(true);
 
   readonly swipe = Gesture.Simultaneous(
     new PanGesture()
@@ -65,4 +94,19 @@ export class GesturesRoute {
       ),
     new FlingGesture().onEnd(() => this.flingEnded.set(true)),
   );
+
+  /**
+   * Takes the swipe area out, and puts it back in a later cycle, after the
+   * flush that destroyed its native elements: put back in the same one, it
+   * would only have moved. Its results clear as it comes back, so "Fling
+   * ended: no" says it's there to swipe again.
+   */
+  remount(): void {
+    this.shown.set(false);
+    setTimeout(() => {
+      this.shown.set(true);
+      this.panFromTouch.set(false);
+      this.flingEnded.set(false);
+    }, 300);
+  }
 }

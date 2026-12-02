@@ -316,6 +316,13 @@ const parseBody = (
 /**
  * Sends the request through the relay, and emits what FetchBackend would:
  * `Sent`, then the `HttpResponse`, or an `HttpErrorResponse`.
+ *
+ * Once HttpClient's injector is destroyed, it emits nothing more, as
+ * FetchBackend doesn't since Angular 22.3.1 (angular/angular#72139): not even
+ * `complete()`, which made `firstValueFrom()` reject with an `EmptyError`
+ * when a platform was destroyed mid-request. Destroying the injector while
+ * the request is in flight unsubscribes, which aborts it on the background
+ * thread, and a request subscribed to after that isn't sent.
  */
 const relay = (
   request: HttpRequest<unknown>,
@@ -323,6 +330,10 @@ const relay = (
   destroyRef: DestroyRef,
 ): Observable<HttpEvent<unknown>> =>
   new Observable<HttpEvent<unknown>>((observer) => {
+    if (destroyRef.destroyed) {
+      observer.unsubscribe();
+      return undefined;
+    }
     const id = nextRelayId();
     let settled = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -335,14 +346,21 @@ const relay = (
     /**
      * What FetchBackend reports when `fetch` rejects.
      */
-    const fail = (error: unknown) =>
+    const fail = (error: unknown) => {
+      if (destroyRef.destroyed) return;
       observer.error(
         new HttpErrorResponse({ error, status: 0, url: request.urlWithParams }),
       );
+    };
     const abort = () => {
       callOnBackground('abortFetch', id).catch(() => {});
     };
     const respond = (response: RelayedResponse) => {
+      // FetchBackend checks too, as well as unsubscribing on destroy: Angular
+      // marks the injector destroyed before it calls the services'
+      // ngOnDestroy(), and one that throws skips every onDestroy() hook,
+      // the one below included.
+      if (destroyRef.destroyed) return;
       const fields = responseHeaders(response.headers);
       const headers = new HttpHeaders(fields);
       const { statusText } = response;
@@ -350,11 +368,6 @@ const relay = (
       let status = response.status;
       let body: unknown = null;
       if (response.body !== null) {
-        // FetchBackend stops reading a body once its injector is destroyed.
-        if (destroyRef.destroyed) {
-          observer.complete();
-          return;
-        }
         // From the fields, not `headers.get()`: HttpHeaders builds its map
         // of every header the first time it's asked for one, which a request
         // for a body alone never does.
@@ -406,6 +419,11 @@ const relay = (
         );
       }
     };
+    // Before the request is sent, as FetchBackend does, so a destroy from
+    // anything that runs during the send (an observer of `Sent`) stops it
+    // too. Unsubscribing settles the request, so an answer that arrives
+    // later is ignored.
+    const stopOnDestroy = destroyRef.onDestroy(() => observer.unsubscribe());
     callOnBackground('fetch', id, relayed).then(
       (response) => {
         if (settle()) respond(response);
@@ -427,6 +445,7 @@ const relay = (
     // Unsubscribing before the response arrives aborts the request on the
     // background thread, as FetchBackend's abort does.
     return () => {
+      stopOnDestroy();
       if (settle()) abort();
     };
   });

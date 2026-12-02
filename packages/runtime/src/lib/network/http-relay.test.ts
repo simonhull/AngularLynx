@@ -30,7 +30,7 @@ import {
   BrowserTestingModule,
   platformBrowserTesting,
 } from '@angular/platform-browser/testing';
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import {
   afterEach,
   beforeAll,
@@ -516,35 +516,126 @@ describe('HttpClient through the relay', () => {
     );
   });
 
-  it("drops a body that arrives once HttpClient's injector is destroyed", async () => {
+  it("emits nothing more once HttpClient's injector is destroyed, and aborts the background request", async () => {
     for (const relay of [false, true]) {
-      let reply!: (value: RelayedResponse) => void;
-      vi.mocked(callOnBackground).mockImplementation(
-        () => new Promise<any>((resolve) => (reply = resolve)),
-      );
-      const env = injector(relay);
+      // A response without a body too, which FetchBackend has no body to stop
+      // reading for.
+      for (const body of [{ text: '{}' }, null]) {
+        // Destroyed by an observer of `Sent` too, while the request is sent.
+        for (const destroyOnSent of [false, true]) {
+          let reply!: (value: RelayedResponse) => void;
+          vi.mocked(callOnBackground).mockReset();
+          vi.mocked(callOnBackground).mockImplementation(((name: string) =>
+            name === 'abortFetch'
+              ? Promise.resolve()
+              : new Promise<any>((resolve) => (reply = resolve))) as never);
+          const env = injector(relay);
+          const events: unknown[] = [];
+          let settled = false;
+          env
+            .get(HttpClient)
+            .get(`${API}/data`, { observe: 'events' })
+            .subscribe({
+              next: (event) => {
+                events.push(event.type);
+                if (destroyOnSent) env.destroy();
+              },
+              error: () => (settled = true),
+              complete: () => (settled = true),
+            });
+          if (!destroyOnSent) env.destroy();
+          expect(callOnBackground).toHaveBeenLastCalledWith(
+            'abortFetch',
+            expect.any(Number),
+          );
+          reply(response({ body }));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect(events).toEqual([HttpEventType.Sent]);
+          // Neither complete() nor error(), as FetchBackend since Angular
+          // 22.3.1: complete() made firstValueFrom() reject with EmptyError.
+          expect(settled).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("sends nothing when subscribed to once HttpClient's injector is destroyed", async () => {
+    for (const relay of [false, true]) {
+      vi.mocked(callOnBackground).mockClear();
+      relayed = [];
+      let subscribeLater!: () => void;
+      const env = injector(relay, [
+        withInterceptors([
+          // An interceptor that subscribes to the rest of the chain once
+          // something else is done, which the injector doesn't outlive.
+          (request, next) => {
+            const events = next(request);
+            return new Observable<HttpEvent<unknown>>((observer) => {
+              subscribeLater = () => events.subscribe(observer);
+            });
+          },
+        ]).ɵproviders,
+      ]);
       const events: unknown[] = [];
-      const done = new Promise<void>((resolve) =>
+      let settled = false;
+      env
+        .get(HttpClient)
+        .get(`${API}/data`, { observe: 'events' })
+        .subscribe({
+          next: (event) => events.push(event.type),
+          error: () => (settled = true),
+          complete: () => (settled = true),
+        });
+      env.destroy();
+      subscribeLater();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(events).toEqual([]);
+      expect(settled).toBe(false);
+      expect(callOnBackground).not.toHaveBeenCalled();
+      expect(relayed).toEqual([]);
+    }
+  });
+
+  it("emits nothing once the injector is destroyed, when a service's ngOnDestroy() throws and the destroy hooks don't run", async () => {
+    class Faulty {
+      ngOnDestroy(): void {
+        throw new Error('faulty');
+      }
+    }
+    // What the background thread answers after the destroy: the answer
+    // settles in a microtask, after destroy() has returned.
+    const answers: Answer[] = [
+      response({ body: { text: '{}' } }),
+      response({ body: null }),
+      new Error('Could not connect to the server.'),
+      'never',
+    ];
+    for (const relay of [false, true]) {
+      for (const current of answers) {
+        answer = current;
+        const env = injector(relay, [Faulty]);
+        env.get(Faulty);
+        const events: unknown[] = [];
+        let settled = false;
         env
           .get(HttpClient)
-          .get(`${API}/data`, { observe: 'events' })
+          .get(`${API}/data`, {
+            observe: 'events',
+            timeout: current === 'never' ? 5 : undefined,
+          })
           .subscribe({
             next: (event) => events.push(event.type),
-            complete: resolve,
-          }),
-      );
-      env.destroy();
-      reply(response({ body: { text: '{}' } }));
-      await done;
-      expect(events).toEqual([0]);
-      // A response with no body still arrives.
-      const env2 = injector(relay);
-      const next = firstValueFrom(
-        env2.get(HttpClient).delete(`${API}/data`, { observe: 'response' }),
-      );
-      env2.destroy();
-      reply(response({ status: 204, headers: [], body: null }));
-      expect((await next).status).toBe(204);
+            error: () => (settled = true),
+            complete: () => (settled = true),
+          });
+        // Angular marks the injector destroyed before it calls the services'
+        // ngOnDestroy(), and the throw skips the onDestroy() hooks after
+        // them, the relay's and FetchBackend's included.
+        expect(() => env.destroy()).toThrow('faulty');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(events).toEqual([HttpEventType.Sent]);
+        expect(settled).toBe(false);
+      }
     }
   });
 

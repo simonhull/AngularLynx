@@ -4,6 +4,7 @@
 // collections that hold them are made on their first write.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ElementRef } from '../types/lynx';
+import { MainThreadElement } from '../main-thread/main-thread-element';
 import { LynxElement } from './lynx-element';
 
 type FakeEl = {
@@ -79,6 +80,8 @@ const view = (): LynxElement => {
 };
 
 const id = (el: LynxElement): number => (el.element as unknown as FakeEl).id;
+
+const g = (): Record<string, unknown> => globalThis as Record<string, unknown>;
 
 /**
  * Removes `el` for good, then puts it back, which rebuilds it (see
@@ -165,5 +168,38 @@ describe('LynxElement rebuilt from what it keeps', () => {
     const el = view();
 
     expect(rebuild(el, parent)).toEqual([]);
+  });
+
+  // What an element's owner put on the old native element itself, such as a
+  // gesture, it puts on the new one (#1133).
+  it('tells what asked with onRebuilt the new native element, until it stops', () => {
+    const el = view();
+    const old = el.element;
+    const listener = vi.fn();
+    const stop = el.onRebuilt(listener);
+
+    rebuild(el, parent);
+
+    expect(el.element).not.toBe(old);
+    expect(listener).toHaveBeenCalledExactlyOnceWith(el.element);
+
+    stop();
+    rebuild(el, parent);
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('gives a rebuilt element the attributes a main-thread script set', () => {
+    const el = view();
+    g()['__FlushElementTree'] = () => {};
+
+    new MainThreadElement(el.element).setAttribute(
+      'accessibility-label',
+      'Tapped',
+    );
+
+    expect(rebuild(el, parent)).toEqual([
+      ['__SetAttribute', id(el), 'accessibility-label', 'Tapped'],
+    ]);
   });
 });

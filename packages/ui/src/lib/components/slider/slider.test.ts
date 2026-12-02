@@ -1,4 +1,10 @@
-import { Component, type Provider, signal } from '@angular/core';
+// cspell:words Diminuer
+import {
+  Component,
+  type EnvironmentProviders,
+  type Provider,
+  signal,
+} from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { FormField, form } from '@angular/forms/signals';
 import {
@@ -10,6 +16,7 @@ import {
   LYNX_ELEMENTS,
   LynxAccessibilitySettings,
   LynxHaptics,
+  provideAccessibilityWords,
 } from '@blotch/angular-lynx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireLynxEvent } from '../../../test-utils/fire-lynx-event';
@@ -116,7 +123,7 @@ const style = (element: Element, name: string) =>
  */
 const renderSlider = async (
   platform?: { platform: string; osVersion: string },
-  providers: Provider[] = [],
+  providers: (Provider | EnvironmentProviders)[] = [],
 ) => {
   vi.stubGlobal('SystemInfo', platform);
   const result = await render(SliderHost, {
@@ -450,6 +457,37 @@ describe('UiSlider', () => {
     expect(host.value()).toBe(50);
   });
 
+  it("says the app's words for its value and actions, and takes only them", async () => {
+    const { host, slider } = await renderSlider(undefined, [
+      provideAccessibilityWords({
+        percent: (percent) => `${percent} %`,
+        increase: 'Augmenter',
+        decrease: 'Diminuer',
+      }),
+    ]);
+    expect(slider.getAttribute('accessibility-value')).toBe('50 %');
+    expect(slider.getAttribute('accessibility-actions')).toBe(
+      JSON.stringify(['Augmenter', 'Diminuer']),
+    );
+
+    fireLynxEvent(slider, 'accessibilityaction', {
+      detail: { name: 'Augmenter' },
+    });
+    // The English name is no action of this slider's any more: it's ignored.
+    fireLynxEvent(slider, 'accessibilityaction', {
+      detail: { name: 'Increase' },
+    });
+    await waitForUpdate();
+    expect(host.value()).toBe(60);
+    expect(slider.getAttribute('accessibility-value')).toBe('60 %');
+
+    fireLynxEvent(slider, 'accessibilityaction', {
+      detail: { name: 'Diminuer' },
+    });
+    await waitForUpdate();
+    expect(host.value()).toBe(50);
+  });
+
   it('steps by a tenth of its range for a screen reader', async () => {
     const { host, slider, tap } = await renderSlider();
 
@@ -666,7 +704,7 @@ describe('UiSlider', () => {
   describe('glass', () => {
     const renderGlass = async (
       platform: { platform: string; osVersion: string },
-      providers: Provider[] = [],
+      providers: (Provider | EnvironmentProviders)[] = [],
     ) => {
       const rendered = await renderSlider(platform, providers);
       await rendered.update(() => rendered.host.variant.set('glass'));

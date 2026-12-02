@@ -1,8 +1,13 @@
+// cspell:words Développé
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { globalEvents } from '../global-events';
 import { LynxBlob } from '../network/blob';
 import { createObjectURL, revokeObjectURL } from '../network/blob-urls';
 import type { ElementRef } from '../types/lynx';
+import {
+  ENGLISH_ACCESSIBILITY_WORDS,
+  setAccessibilityWords,
+} from './aria-words';
 import { LynxElement } from './lynx-element';
 import { setSafeAreaInsets } from './safe-area-insets';
 
@@ -982,6 +987,98 @@ describe('LynxElement', () => {
       element.setAttribute('role', 'button');
 
       expect(native()).toEqual({ 'aria-label': 'Close', role: 'button' });
+    });
+
+    it('says a checkbox’s state as its value, and follows it', () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('role', 'checkbox');
+      element.setAttribute('aria-checked', true);
+      expect(native()['accessibility-value']).toBe('Checked');
+
+      element.setAttribute('aria-checked', false);
+      expect(native()['accessibility-value']).toBe('Unchecked');
+
+      element.removeAttribute('aria-checked');
+      expect(native()).not.toHaveProperty('accessibility-value');
+    });
+
+    it("keeps the app's own accessibility-value over a state's", () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('accessibility-value', 'Own');
+      element.setAttribute('aria-expanded', 'true');
+
+      expect(native()['accessibility-value']).toBe('Own');
+    });
+
+    it("gives back today's output where the app sets the Lynx attributes itself", () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('accessibility-value', '');
+      element.setAttribute('accessibility-exclusive-focus', false);
+      element.setAttribute('accessibility-role-description', 'Own');
+      element.setAttribute('role', 'tab');
+      element.setAttribute('aria-expanded', 'true');
+      element.setAttribute('aria-modal', 'true');
+
+      expect(native()).toMatchObject({
+        'accessibility-value': '',
+        'accessibility-exclusive-focus': false,
+        'accessibility-role-description': 'Own',
+      });
+    });
+
+    it('makes a pressed toggle selected on iOS, and says it on both', () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('role', 'button');
+      element.setAttribute('aria-pressed', 'true');
+
+      expect(native()).toMatchObject({
+        'accessibility-traits': 'button,selected',
+        'accessibility-value': 'Pressed',
+      });
+    });
+
+    it('says aria-selected on Android, which drops the trait', () => {
+      vi.stubGlobal('SystemInfo', { platform: 'Android' });
+      element = new LynxElement(fakeRef);
+      element.setAttribute('role', 'tab');
+      element.setAttribute('aria-selected', 'true');
+
+      expect(native()).toMatchObject({
+        'accessibility-traits': 'button',
+        'accessibility-role-description': 'Tab',
+        'accessibility-value': 'Selected',
+      });
+    });
+
+    it('keeps the screen reader in an aria-modal dialog', () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('role', 'dialog');
+      element.setAttribute('aria-modal', 'true');
+
+      expect(native()['accessibility-exclusive-focus']).toBe(true);
+    });
+
+    it("says the app's words", () => {
+      setAccessibilityWords({
+        ...ENGLISH_ACCESSIBILITY_WORDS,
+        expanded: 'Développé',
+      });
+      try {
+        element = new LynxElement(fakeRef);
+        element.setAttribute('aria-expanded', 'true');
+
+        expect(native()['accessibility-value']).toBe('Développé');
+      } finally {
+        setAccessibilityWords(ENGLISH_ACCESSIBILITY_WORDS);
+      }
+    });
+
+    it('labels nothing from aria-labelledby with no page to find ids in', () => {
+      element = new LynxElement(fakeRef);
+      element.setAttribute('aria-labelledby', 'title');
+      LynxElement.commitPendingLabels();
+
+      expect(native()).toEqual({ 'aria-labelledby': 'title' });
     });
   });
 

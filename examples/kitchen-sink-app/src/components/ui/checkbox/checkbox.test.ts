@@ -1,4 +1,11 @@
-import { Component, type Provider, signal, viewChild } from '@angular/core';
+// cspell:words Coché coché
+import {
+  Component,
+  type EnvironmentProviders,
+  type Provider,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   FormControl,
   FormsModule,
@@ -6,7 +13,7 @@ import {
   ReactiveFormsModule,
 } from '@angular/forms';
 import { FormField, disabled, form, required } from '@angular/forms/signals';
-import { LynxTheme } from '@blotch/angular-lynx';
+import { LynxTheme, provideAccessibilityWords } from '@blotch/angular-lynx';
 import {
   fireEvent,
   render,
@@ -49,7 +56,9 @@ class CheckboxHost {
   readonly changes: boolean[] = [];
 }
 
-const renderCheckbox = async (providers: Provider[] = []) => {
+const renderCheckbox = async (
+  providers: (Provider | EnvironmentProviders)[] = [],
+) => {
   const result = await render(CheckboxHost, { providers });
   return {
     ...result,
@@ -286,6 +295,17 @@ describe('UiCheckbox accessibility', () => {
     fireEvent.tap(checkbox());
     await waitForUpdate();
     expect(checkbox().getAttribute('accessibility-value')).toBe('Checked');
+  });
+
+  it("says the app's words for checked and unchecked", async () => {
+    const { checkbox } = await renderCheckbox([
+      provideAccessibilityWords({ checked: 'Coché', unchecked: 'Non coché' }),
+    ]);
+    expect(checkbox().getAttribute('accessibility-value')).toBe('Non coché');
+
+    fireEvent.tap(checkbox());
+    await waitForUpdate();
+    expect(checkbox().getAttribute('accessibility-value')).toBe('Coché');
   });
 
   it('is dimmed to screen readers while disabled', async () => {

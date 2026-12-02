@@ -45,6 +45,14 @@ export const ARIA_ATTRIBUTES: ReadonlySet<string> = new Set([
   'aria-disabled',
   'aria-selected',
   'aria-valuetext',
+  'aria-checked',
+  'aria-pressed',
+  'aria-expanded',
+  'aria-valuenow',
+  'aria-valuemin',
+  'aria-valuemax',
+  'aria-modal',
+  'aria-labelledby',
 ]);
 
 /**

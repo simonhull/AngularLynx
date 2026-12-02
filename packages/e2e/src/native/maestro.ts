@@ -557,8 +557,9 @@ export const FLOWS: readonly Flow[] = [
   },
   {
     file: 'gestures.yaml',
-    seconds: 18,
-    description: 'measures a pan from the touch and ends a fling',
+    seconds: 30,
+    description:
+      'measures a pan from the touch and ends a fling, again once the swiped element is put back',
   },
   {
     file: 'http.yaml',
@@ -1377,32 +1378,62 @@ const SIMULATOR_LAUNCH_FAULT =
   /did not return a process handle nor launch error/;
 
 /**
- * Says so when `flow`'s `launchApp` failed because the simulator didn't start
- * the app; otherwise undefined. Every flow can take it, since every flow
- * opens the app (open-app.yaml).
- *
- * On GitHub's macOS runners the simulator sometimes fails to start the app
- * that Maestro has just stopped: `xcrun simctl launch` gives up after 10 to
- * 15 seconds with "Application launch for '<app>' did not return a process
- * handle nor launch error" (issue #987: main-thread.yaml and lazy-route.yaml
- * on runs of 2026-11-28). The flows after it, in the same session, launched
- * the app at once. Maestro reports these as "Unknown error", and its `retry`
- * command can't catch them: it retries only Maestro's own failures, and a
- * failed simctl call is an IllegalStateException. So the harness reads the
- * error from the flow's commands, and runs the flow once more.
+ * What simctl prints when it crashed in CoreSimulator, the Mac's framework
+ * that runs the simulators: an Objective-C exception whose stack goes through
+ * CoreSimulator. The app's own crashes can't look like this, since simctl
+ * prints only its own, and an app on the simulator doesn't load the Mac's
+ * CoreSimulator.
  */
-const simulatorLaunchFault = (
+const SIMCTL_CRASH = /uncaught exception[\s\S]*\bCoreSimulator\b/;
+
+/**
+ * Says so when the simulator, rather than the app, failed one of `flow`'s
+ * commands in Maestro's latest session in `outputDir`; otherwise undefined.
+ * Every flow can take it, since every flow opens the app (open-app.yaml).
+ *
+ * Maestro reports a failed simctl call as "Unknown error", and its `retry`
+ * command can't catch one: it retries only Maestro's own failures, and a
+ * failed simctl call is an IllegalStateException. So the harness reads the
+ * error from the flow's commands, and runs the flow once more. It finds:
+ *
+ * - `launchApp` failing because the simulator didn't start the app. On
+ *   GitHub's macOS runners the simulator sometimes fails to start the app
+ *   that Maestro has just stopped: `xcrun simctl launch` gives up after 10 to
+ *   15 seconds with "Application launch for '<app>' did not return a process
+ *   handle nor launch error" (issue #987: main-thread.yaml and lazy-route.yaml
+ *   on runs of 2026-11-28). The flows after it, in the same session, launched
+ *   the app at once.
+ * - simctl crashing in CoreSimulator ({@link SIMCTL_CRASH}), in any command
+ *   that calls it. On the nightly of 2026-11-30 (issue #1090), the simctl
+ *   that wifi.yaml's `launchApp` ran crashed as it connected to the
+ *   simulators, on a "device pair added" notification (the runner's
+ *   simulators include iPhones paired with Apple Watches) that carried no
+ *   pair: `NSInternalInconsistencyException`, "Invalid parameter not
+ *   satisfying: devicePair". The six flows after it, in the same session,
+ *   launched the app at once. Any command that calls simctl connects the same
+ *   way first, so a crash there says as little about the app.
+ */
+export const simulatorFault = (
   outputDir: string,
   flow: Flow,
-): string | undefined =>
-  (flowCommands(outputDir, flow) ?? []).some(
-    ({ command, metadata }) =>
-      command?.['launchAppCommand'] !== undefined &&
-      metadata?.status === 'FAILED' &&
-      SIMULATOR_LAUNCH_FAULT.test(metadata.error?.message ?? ''),
-  )
-    ? "the simulator didn't start the app"
+): string | undefined => {
+  const failed = (flowCommands(outputDir, flow) ?? []).filter(
+    ({ metadata }) => metadata?.status === 'FAILED',
+  );
+  const message = ({ metadata }: FlowCommand) => metadata?.error?.message ?? '';
+  if (
+    failed.some(
+      (command) =>
+        command.command?.['launchAppCommand'] !== undefined &&
+        SIMULATOR_LAUNCH_FAULT.test(message(command)),
+    )
+  ) {
+    return "the simulator didn't start the app";
+  }
+  return failed.some((command) => SIMCTL_CRASH.test(message(command)))
+    ? 'simctl crashed in CoreSimulator'
     : undefined;
+};
 
 /**
  * Saves what a maintainer needs to see why Maestro hung, since the CI log
@@ -1449,8 +1480,8 @@ const reportStall = async (
  *
  * A flow that ran and failed an assertion also runs again, up to
  * {@link DEVICE_FAULT_RETRIES} times, when its {@link Flow.deviceFault}
- * finds the device at fault in the app's log, or when the simulator didn't
- * start the app for it (see {@link simulatorLaunchFault}). And every flow
+ * finds the device at fault in the app's log, or when the simulator failed
+ * one of its commands (see {@link simulatorFault}). And every flow
  * that failed in
  * a session where Maestro lost the device runs again, once (see
  * {@link DEVICE_LOST_RETRIES}), after the device is brought back. Only these
@@ -1509,7 +1540,7 @@ export const runFlows = async (
       if (outcome.status === 'failed' && retries < allowed) {
         const fault = deviceLost
           ? 'Maestro lost the device in that session'
-          : (simulatorLaunchFault(options.outputDir, flow) ??
+          : (simulatorFault(options.outputDir, flow) ??
             flow.deviceFault?.(
               options.appLog?.().slice(appLogStart) ?? '',
               flowWindow(options.outputDir, flow),

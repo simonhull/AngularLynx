@@ -2,7 +2,9 @@
 # are checked by playwright/render.test.ts).
 # One quick swipe runs a pan and a fling together. The pan must report the
 # distance moved before it activated, and the fling's onEnd must run although
-# neither gesture registers onBegin (issue #56).
+# neither gesture registers onBegin (issue #56). Then the swipe area is taken
+# out and put back, which gives it new native elements, and a second swipe
+# must do the same (issue #1133).
 appId: ${APP_ID}
 ---
 - runFlow: open-app.yaml
@@ -24,3 +26,20 @@ appId: ${APP_ID}
     visible: 'Fling ended: yes'
     timeout: 15000
 - takeScreenshot: gestures
+# The results clear once the area is back.
+- tapOn: Remount
+- extendedWaitUntil:
+    visible: 'Fling ended: no'
+    timeout: 10000
+- swipe:
+    from:
+      text: Swipe here
+    direction: RIGHT
+    duration: 150
+- extendedWaitUntil:
+    visible: 'Pan from touch: yes'
+    timeout: 10000
+- extendedWaitUntil:
+    visible: 'Fling ended: yes'
+    timeout: 15000
+- takeScreenshot: gestures-remounted

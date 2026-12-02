@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { type FormValueControl } from '@angular/forms/signals';
 import {
+  ACCESSIBILITY_WORDS,
   LYNX_ELEMENTS,
   LynxAccessibilitySettings,
   LynxHaptics,
@@ -212,10 +213,6 @@ const MORPH = transitionOf(
   DURATION.fast,
   EASING.standard,
 );
-
-/** The names of the accessibility actions, which screen readers say. */
-const INCREASE = 'Increase';
-const DECREASE = 'Decrease';
 
 /** Where a touch or the mouse is, in what Lynx sends with its events. */
 type PointerEvent = {
@@ -443,8 +440,17 @@ export class UiSlider implements FormValueControl<number> {
   readonly #scheme = injectColorScheme();
   readonly #systemDrawsGlass = injectSystemDrawsGlass();
   readonly #web = platformOf(inject(Injector)) === 'web';
+  /**
+   * What a screen reader says for the value and the actions: the app's words
+   * (provideAccessibilityWords), "40%", "Increase" and "Decrease" in English.
+   */
+  readonly #words = inject(ACCESSIBILITY_WORDS);
 
-  protected readonly accessibilityActions = [INCREASE, DECREASE];
+  /** The names of the accessibility actions, which screen readers say. */
+  protected readonly accessibilityActions = [
+    this.#words.increase,
+    this.#words.decrease,
+  ];
   protected readonly sideways = SIDEWAYS;
 
   /** The slider's width, from its layout; 0 until it's laid out. */
@@ -518,7 +524,7 @@ export class UiSlider implements FormValueControl<number> {
     const format = this.valueText();
     return format
       ? format(this.#current())
-      : `${Math.round(this.#fraction() * 100)}%`;
+      : this.#words.percent(Math.round(this.#fraction() * 100));
   });
 
   protected readonly hostClass = computed(() => cn(this.userClass()));
@@ -816,10 +822,11 @@ export class UiSlider implements FormValueControl<number> {
 
   protected onAccessibilityAction(event: unknown): void {
     const name = (event as { detail?: { name?: string } }).detail?.name;
-    if (this.disabled() || (name !== INCREASE && name !== DECREASE)) return;
+    const { increase, decrease } = this.#words;
+    if (this.disabled() || (name !== increase && name !== decrease)) return;
     const step = this.#accessibilityStep();
     this.#glide.set(true);
-    this.#set(this.#current() + (name === INCREASE ? step : -step));
+    this.#set(this.#current() + (name === increase ? step : -step));
     this.#finish();
   }
 

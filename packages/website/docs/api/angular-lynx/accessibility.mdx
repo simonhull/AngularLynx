@@ -1,6 +1,6 @@
 # Accessibility
 
-`LynxAccessibility` speaks to screen readers from code, the `accessibility-*` attributes describe elements to them, `LynxAccessibilityTraits` adds traits such as `selected` from a binding, and `LynxAccessibilitySettings` reads the user's display settings. `import { LynxAccessibility, LynxAccessibilitySettings, LynxAccessibilityTraits } from '@blotch/angular-lynx';`
+`LynxAccessibility` speaks to screen readers from code, the `accessibility-*` attributes describe elements to them, `LynxAccessibilityTraits` adds traits such as `selected` from a binding, `LynxAccessibilitySettings` reads the user's display settings, and `provideAccessibilityWords()` gives the words ARIA states are said in. `import { LynxAccessibility, LynxAccessibilitySettings, LynxAccessibilityTraits, provideAccessibilityWords } from '@blotch/angular-lynx';`
 
 ## Usage
 
@@ -144,6 +144,24 @@ Lynx has no API for these, so they come from the [host app](/guide/glossary#host
 
 iOS 27's Liquid Glass setting (clear or tinted glass) has no public API, so it isn't here. iOS's own glass follows it.
 
+### `ACCESSIBILITY_WORDS`
+
+```typescript
+const ACCESSIBILITY_WORDS: InjectionToken<AccessibilityWords>;
+```
+
+The words screen readers say for the [ARIA attributes](#aria-attributes) that Lynx has no state or trait for, which AngularLynx gives as text: an `accessibility-value` such as "Checked", and on Android an `accessibility-role-description` such as "Tab". [Dolan](/dolan/)'s checkbox, switch and slider say theirs in the same words. English unless the app provides its own. The renderer reads them once, as the app starts.
+
+### `provideAccessibilityWords()`
+
+```typescript
+function provideAccessibilityWords(
+  words: Partial<AccessibilityWords> | (() => Partial<AccessibilityWords>),
+): EnvironmentProviders;
+```
+
+Provides `ACCESSIBILITY_WORDS`: the words given replace the English ones, and the rest stay English. A function runs in an injection context as the app starts, so `$localize` in it sees the translations main.ts loaded. See [Say states in your app's language](/guide/accessibility#say-states-in-your-apps-language).
+
 ## Attributes
 
 Every Lynx element accepts these attributes. Set them as static attributes, or bind them with `[accessibility-label]="label()"`, which type-checks.
@@ -182,7 +200,7 @@ Write the plural: Lynx ignores `accessibility-trait`. `ng update` renames it in 
 
 ## ARIA attributes
 
-On iOS and Android, `aria-label`, `aria-hidden`, `aria-valuetext`, `aria-selected`, `aria-disabled` and `role` give the attributes above, and the rest of ARIA does nothing. [Use ARIA attributes](/guide/accessibility#use-aria-attributes) has the table. An attribute above that you set yourself wins over the one ARIA gives.
+On iOS and Android, `aria-label`, `aria-labelledby`, `aria-hidden`, `aria-modal`, `aria-valuetext`, `aria-checked`, `aria-pressed`, `aria-expanded`, `aria-valuenow` (with `aria-valuemin` and `aria-valuemax`), `aria-selected`, `aria-disabled` and `role` give the attributes above, the states in the words of [`ACCESSIBILITY_WORDS`](#accessibility_words). The rest of ARIA does nothing. [Use ARIA attributes](/guide/accessibility#use-aria-attributes) has the table. An attribute above that you set yourself wins over the one ARIA gives.
 
 ## Types
 
@@ -218,6 +236,38 @@ type AccessibilityTraitStates = Partial<
 ```
 
 What `[lynxAccessibilityTraits]` takes: each trait to add, by name, with whether to add it now.
+
+### `AccessibilityWords`
+
+```typescript
+type AccessibilityWords = {
+  checked: string; // 'Checked'
+  unchecked: string; // 'Unchecked'
+  partiallyChecked: string; // 'Partially checked'
+  on: string; // 'On', aria-checked on a switch
+  off: string; // 'Off'
+  pressed: string; // 'Pressed'
+  notPressed: string; // 'Not pressed'
+  partiallyPressed: string; // 'Partially pressed'
+  expanded: string; // 'Expanded'
+  collapsed: string; // 'Collapsed'
+  selected: string; // 'Selected', aria-selected on Android
+  disabled: string; // 'Disabled', aria-disabled on Android
+  percent: (percent: number) => string; // '40%'
+  increase: string; // 'Increase', Dolan's slider's action
+  decrease: string; // 'Decrease'
+  tab: string; // 'Tab', TalkBack's name for role="tab"
+  radioButton: string; // 'Radio button': radio, menuitemradio
+  menuItem: string; // 'Menu item'
+  option: string; // 'Option'
+  slider: string; // 'Slider'
+  spinButton: string; // 'Spin button'
+  comboBox: string; // 'Combo box'
+  textField: string; // 'Text field': textbox
+};
+```
+
+The words of `ACCESSIBILITY_WORDS`, with their English.
 
 ## Related
 

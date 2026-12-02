@@ -117,13 +117,13 @@
     },
     "checkbox": {
       "checkbox.ts": {
-        "hash": "9847244c7b8a64ed"
+        "hash": "f9e95deb772bb3bb"
       },
       "index.ts": {
         "hash": "1f08373e69b58dcf"
       },
       "checkbox.test.ts": {
-        "hash": "00283989ee93e1cd"
+        "hash": "9525a551eb1453b1"
       }
     },
     "bottom-sheet": {

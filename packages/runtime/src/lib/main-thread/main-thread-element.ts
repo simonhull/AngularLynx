@@ -7,6 +7,7 @@ import type { MainThread } from './types';
 import { writePendingClasses } from '../lynx-element/class-writes';
 import { withSafeAreaInsets } from '../lynx-element/safe-area-insets';
 import { writeScriptStyles } from '../lynx-element/script-styles';
+import { writeScriptAttribute } from '../lynx-element/script-attributes';
 import { noteScriptFieldText } from '../lynx-element/script-field-text';
 import { noteFlush } from '../lynx-element/flushes';
 
@@ -44,8 +45,21 @@ export class MainThreadElement {
     this.#element = element;
   }
 
+  /**
+   * Sets an attribute. On an element Angular made, it goes through the
+   * element's LynxElement, as a template's attribute does (see
+   * script-attributes.ts): so the element keeps it when it's taken out and
+   * put back, and a `class`, `style`, `id`, `data-*` or ARIA attribute does
+   * what it does in a template.
+   */
   setAttribute(name: string, value: unknown): void {
-    __SetAttribute(this.#element, name, value);
+    // An element no LynxElement drives (one a script or the shell made, or
+    // one of a static block's, see static-blocks/) has nothing else that
+    // keeps its attributes: native gets it straight, and a static block
+    // built again builds it from its description.
+    if (!writeScriptAttribute(this.#element, name, value)) {
+      __SetAttribute(this.#element, name, value);
+    }
     scheduleFlush();
   }
 

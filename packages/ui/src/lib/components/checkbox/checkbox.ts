@@ -5,13 +5,14 @@ import {
   booleanAttribute,
   computed,
   effect,
+  inject,
   input,
   model,
   output,
   viewChild,
 } from '@angular/core';
 import { type FormCheckboxControl } from '@angular/forms/signals';
-import { LYNX_ELEMENTS } from '@blotch/angular-lynx';
+import { ACCESSIBILITY_WORDS, LYNX_ELEMENTS } from '@blotch/angular-lynx';
 
 import { type AnimationHandle, popIn, popOut } from '../../utils/animate';
 import { cn } from '../../utils/cn';
@@ -69,7 +70,7 @@ const ROW_HIT_SLOP = '2px';
     '[attr.accessibility-traits]': "disabled() ? 'button,disabled' : 'button'",
     '[attr.accessibility-role-description]': "'checkbox'",
     '[attr.accessibility-label]': 'label() || accessibilityLabel() || null',
-    '[attr.accessibility-value]': "checked() ? 'Checked' : 'Unchecked'",
+    '[attr.accessibility-value]': 'checked() ? words.checked : words.unchecked',
     '(bindtap)': 'toggle()',
   },
   template: `
@@ -119,6 +120,11 @@ export class UiCheckbox implements FormCheckboxControl {
   readonly touch = output<void>();
 
   readonly checkmarkRef = viewChild.required<ElementRef>('checkmark');
+  /**
+   * What a screen reader says for checked and unchecked: the app's words
+   * (provideAccessibilityWords), "Checked" and "Unchecked" in English.
+   */
+  protected readonly words = inject(ACCESSIBILITY_WORDS);
   readonly #resolveColor = injectIconColor();
   #checkAnim?: AnimationHandle;
   #previousChecked?: boolean;

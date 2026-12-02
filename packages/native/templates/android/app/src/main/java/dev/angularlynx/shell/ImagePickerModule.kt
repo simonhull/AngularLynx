@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
@@ -61,11 +62,21 @@ import kotlin.math.roundToInt
  * and the JavaScript that called `pick` end with it. The activity keeps what
  * was asked for in its saved state ([Request]), and the result that reaches
  * the recreated activity waits here ([keepLost]) until the new runtime asks
- * for it with `recover`, which only Android's module has.
+ * for it with `recover`, which only Android's module has. It waits as the
+ * picked image's URI or the camera's file, read only when it's asked for.
  */
 class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, param) {
     private val host = param as Host
     private val main = Handler(Looper.getMainLooper())
+
+    // Set, under `lost`, once Lynx lets the module go with its LynxView, so a
+    // photo isn't handed to a runtime that has ended.
+    private var destroyed = false
+
+    override fun destroy() {
+        forgetWaiters(this)
+        super.destroy()
+    }
 
     interface Host {
         /**
@@ -126,7 +137,7 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
      */
     @LynxMethod
     fun recover(callback: Callback) {
-        takeLost { callback.invoke(it) }
+        takeLost(Waiter(this) { callback.invoke(it) })
     }
 
     // angular-lynx:image-picker-camera
@@ -184,7 +195,18 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
         }
         val opened = try {
             host.takePicture(uri, Request(maxDimension, quality, file.path)) { taken ->
-                finishPhoto(file, taken, maxDimension, quality) { callback.invoke(it) }
+                if (!taken || file.length() == 0L) {
+                    file.delete()
+                    callback.invoke(canceled())
+                } else {
+                    worker.execute {
+                        try {
+                            callback.invoke(prepareTaken(file, maxDimension, quality))
+                        } finally {
+                            file.delete()
+                        }
+                    }
+                }
             }
         } catch (_: ActivityNotFoundException) {
             callback.invoke(error("unavailable", "This device has no camera app."))
@@ -237,10 +259,10 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
     companion object {
         const val NAME = "AngularLynxImagePicker"
 
-        // The answer for a request an activity Android has since recreated
-        // opened, kept for the new runtime's `recover`. A module, like the
-        // LynxView, lasts only as long as its activity, so it's kept here.
-        // All three are guarded by `lost`.
+        // What reached an activity Android recreated, for a request an
+        // earlier activity opened, kept for the new runtime's `recover`. A
+        // module, like the LynxView, lasts only as long as its activity, so
+        // it's kept here. All of these are guarded by `lost`.
         private val lost = Any()
 
         /**
@@ -248,31 +270,44 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
          * waits for it too, rather than answer that there's none.
          */
         private var lostExpected = false
-        private var lostAnswer: JavaOnlyMap? = null
-        private val lostWaiting = mutableListOf<(JavaOnlyMap) -> Unit>()
+        private var lostKept: Lost? = null
+
+        /** Being read for a `recover`, so its file isn't deleted meanwhile. */
+        private var lostReading: Lost? = null
+        private val lostWaiting = mutableListOf<Waiter>()
+
+        /**
+         * How long a result nobody has asked for is kept. The runtime that
+         * started with the recreated activity asks for it as it starts, so a
+         * later `recover` is for something else, and mustn't get an old
+         * photo.
+         */
+        private const val LOST_FOR_MS = 60_000L
 
         /**
          * Called by an activity that restored a [Request] from its saved
          * state, before its LynxView starts: Android hands it the result
-         * soon, and `recover` waits for it until then.
+         * soon, and `recover` waits for it until then. What an older
+         * request left, which no runtime asked for, is dropped: the person
+         * has picked again since.
          */
         fun expectLost() {
-            synchronized(lost) { lostExpected = true }
+            synchronized(lost) {
+                lostExpected = true
+                lostKept?.drop()
+                lostKept = null
+            }
         }
 
         /**
          * Keeps the image the Photo Picker gave for [request], which an
          * earlier activity opened, until the runtime asks for it with
-         * `recover`. The image is read now, while the activity that holds
-         * the grant to read it is alive.
+         * `recover`. Only its URI is kept: it's read then, so an app that
+         * never asks doesn't read it. The Photo Picker lets the app read it
+         * until the app's process ends.
          */
         fun keepLost(context: Context, request: Request, picked: Uri?) {
-            if (picked == null) {
-                settleLost(canceled())
-                return
-            }
-            val app = context.applicationContext
-            worker.execute { settleLost(prepare(app, picked, request.maxDimension, request.quality)) }
+            settleLost(picked?.let { Picked(context.applicationContext, it, request) })
         }
 
         /**
@@ -282,37 +317,127 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
          */
         fun nothingLost(request: Request) {
             request.photo?.let { path -> worker.execute { File(path).delete() } }
-            settleLost(canceled())
+            settleLost(null)
         }
 
         /**
-         * Hands [answer] to the `recover` waiting for it, or keeps it for
-         * the next one. A closed picker leaves nothing to keep.
+         * Keeps [found], or nothing when the picker or camera closed without
+         * a photo, in place of anything kept before, and hands it to a
+         * `recover` waiting for it. Called on the main thread, as the result
+         * reaches the activity, so a later result can't overtake it.
          */
-        private fun settleLost(answer: JavaOnlyMap) {
-            val waiting = synchronized(lost) {
+        private fun settleLost(found: Lost?) {
+            synchronized(lost) {
                 lostExpected = false
-                val callbacks = lostWaiting.toList()
-                lostWaiting.clear()
-                if (callbacks.isEmpty() && !answer.hasKey("canceled")) lostAnswer = answer
-                callbacks
+                lostKept?.drop()
+                lostKept = found
             }
-            // Only one gets the image: as `pick`'s, it's answered once.
-            waiting.forEachIndexed { index, done -> done(if (index == 0) answer else canceled()) }
+            handOver()
         }
 
-        /** Calls [done] with what [settleLost] kept, or once it has come. */
-        private fun takeLost(done: (JavaOnlyMap) -> Unit) {
-            val answer = synchronized(lost) {
-                val kept = lostAnswer
-                lostAnswer = null
-                if (kept == null && lostExpected) {
-                    lostWaiting.add(done)
-                    return
-                }
-                kept ?: canceled()
+        /** Answers [waiter] with what [settleLost] kept, or once it has come. */
+        private fun takeLost(waiter: Waiter) {
+            synchronized(lost) {
+                // A runtime that has ended has nobody to answer.
+                if (waiter.owner.destroyed) return
+                lostWaiting.add(waiter)
             }
-            done(answer)
+            handOver()
+        }
+
+        /**
+         * Stops [module]'s `recover` waiting: its runtime has ended, and the
+         * photo goes to the next runtime that asks instead.
+         */
+        private fun forgetWaiters(module: ImagePickerModule) {
+            synchronized(lost) {
+                module.destroyed = true
+                lostWaiting.removeAll { it.owner === module }
+            }
+        }
+
+        /** [lostKept], unless it has been kept longer than [LOST_FOR_MS]. Under `lost`. */
+        private fun fresh(): Lost? {
+            val kept = lostKept ?: return null
+            if (SystemClock.elapsedRealtime() - kept.at < LOST_FOR_MS) return kept
+            kept.drop()
+            lostKept = null
+            return null
+        }
+
+        /**
+         * Answers the waiting `recover`s once the result is in: the first
+         * gets the photo, read and prepared on the worker, and the others
+         * `{ canceled: true }`, as `pick`'s is answered once. When the
+         * first's runtime ends while its photo is read, the photo is kept
+         * for the next.
+         */
+        private fun handOver() {
+            val (found, waiters) = synchronized(lost) {
+                if (lostExpected || lostWaiting.isEmpty()) return
+                val found = fresh()
+                lostKept = null
+                lostReading = found
+                val waiters = lostWaiting.toList()
+                lostWaiting.clear()
+                found to waiters
+            }
+            val first = waiters.first()
+            waiters.drop(1).forEach { it.done(canceled()) }
+            if (found == null) {
+                first.done(canceled())
+                return
+            }
+            worker.execute {
+                val answer = found.read()
+                val live = synchronized(lost) {
+                    lostReading = null
+                    when {
+                        !first.owner.destroyed -> true
+                        // A newer result, or a newer request, replaces it.
+                        lostKept == null && !lostExpected -> {
+                            lostKept = found
+                            false
+                        }
+                        else -> {
+                            found.drop()
+                            false
+                        }
+                    }
+                }
+                if (live) {
+                    first.done(answer)
+                    found.drop()
+                } else {
+                    handOver()
+                }
+            }
+        }
+
+        /** Whose `recover` is waiting: its [owner], the module of its runtime. */
+        private class Waiter(val owner: ImagePickerModule, val done: (JavaOnlyMap) -> Unit)
+
+        /**
+         * A result kept for `recover`: as little as it takes to read it,
+         * which happens only when it's asked for.
+         */
+        private abstract class Lost {
+            /** When it was kept, for [LOST_FOR_MS]. */
+            val at = SystemClock.elapsedRealtime()
+
+            /** The camera's file it's in, which mustn't be deleted while it's kept. */
+            open val photo: String? = null
+
+            /** Reads and prepares it, as `pick` would have. On the worker. */
+            abstract fun read(): JavaOnlyMap
+
+            /** Lets it go, once it's been answered or replaced. */
+            open fun drop() {}
+        }
+
+        /** The image the Photo Picker gave, read with the app's grant to its URI. */
+        private class Picked(private val app: Context, private val uri: Uri, private val request: Request) : Lost() {
+            override fun read() = prepare(app, uri, request.maxDimension, request.quality)
         }
 
         // angular-lynx:image-picker-camera
@@ -333,49 +458,41 @@ class ImagePickerModule(context: Context, param: Any?) : LynxModule(context, par
          * activity opened, until the runtime asks for it with `recover`.
          */
         fun keepLostPhoto(request: Request, taken: Boolean) {
-            val path = request.photo ?: return settleLost(canceled())
-            finishPhoto(File(path), taken, request.maxDimension, request.quality, ::settleLost)
-        }
-
-        /**
-         * Deletes the camera's photos that nothing will read, but [keep]'s:
-         * a photo is deleted once it's read, but one whose activity and
-         * process Android ended before the camera closed, and the person
-         * never went back to, stays until Android clears the cache. Runs on
-         * the worker, after any photo still being read there.
-         */
-        fun deleteUnusedPhotos(context: Context, keep: String?) {
-            val folder = cameraFolder(context.applicationContext)
-            worker.execute {
-                folder.listFiles()?.filter { it.path != keep }?.forEach { it.delete() }
-            }
-        }
-
-        /**
-         * Answers [done] for the camera's photo in [file]: a JPEG of it, or
-         * `{ canceled: true }` when the person took none. The file goes once
-         * it's read.
-         */
-        private fun finishPhoto(
-            file: File,
-            taken: Boolean,
-            maxDimension: Int?,
-            quality: Double?,
-            done: (JavaOnlyMap) -> Unit,
-        ) {
+            val path = request.photo ?: return settleLost(null)
+            val file = File(path)
             // A camera app that closes without a photo leaves the file
             // empty, or doesn't make it.
             if (!taken || file.length() == 0L) {
                 file.delete()
-                done(canceled())
+                settleLost(null)
                 return
             }
-            worker.execute {
-                try {
-                    done(prepareTaken(file, maxDimension, quality))
-                } finally {
-                    file.delete()
-                }
+            settleLost(Taken(file, request))
+        }
+
+        /**
+         * Deletes the camera's photos that nothing will read, but [keep]'s
+         * and the one kept for `recover`: a photo is deleted once it's read,
+         * but one whose activity and process Android ended before the camera
+         * closed, and the person never went back to, stays until Android
+         * clears the cache. They're listed now, as the activity starts, so a
+         * photo the camera takes later isn't one of them, and deleted on the
+         * worker, after any photo still being read there.
+         */
+        fun deleteUnusedPhotos(context: Context, keep: String?) {
+            val kept = synchronized(lost) { setOfNotNull(keep, fresh()?.photo, lostReading?.photo) }
+            val unused = cameraFolder(context.applicationContext).listFiles()?.filter { it.path !in kept }.orEmpty()
+            worker.execute { unused.forEach { it.delete() } }
+        }
+
+        /** The camera's photo in [file], which goes once it's read or replaced. */
+        private class Taken(private val file: File, private val request: Request) : Lost() {
+            override val photo: String = file.path
+
+            override fun read() = prepareTaken(file, request.maxDimension, request.quality)
+
+            override fun drop() {
+                worker.execute { file.delete() }
             }
         }
 

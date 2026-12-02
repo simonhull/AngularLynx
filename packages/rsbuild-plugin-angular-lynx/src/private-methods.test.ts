@@ -25,10 +25,20 @@ const rename = (code: string, file = FILE): string =>
   renamePrivateMethods(code, file, { root: ROOT });
 
 /**
- * The new name the module gave `#name`, e.g. `__m_3f9a1c0`.
+ * The variable whose symbol keys the private field `#name`, e.g.
+ * `__x_3f9a1c0`.
  */
 const renamed = (code: string, name: string): string[] => [
   ...new Set(code.match(new RegExp(`__${name}_[0-9a-f]{6}\\d+`, 'g'))),
+];
+
+/**
+ * The names the module gave its private methods, `$<key><n>` (e.g.
+ * `$3f9a1c0`), in the order they first appear. They leave out the method's
+ * own name, which is why the tests find them by their order.
+ */
+const methodNames = (code: string): string[] => [
+  ...new Set(code.match(/\$[0-9a-f]{6}[0-9a-z]+/g)),
 ];
 
 /**
@@ -950,8 +960,8 @@ describe('renamePrivateMethods', () => {
     const code = rename(
       'class A { #m() { return 1; } f(o) { return [this.#m(), o?.#m(), this.#m?.()]; } }',
     );
-    const [name] = renamed(code, 'm');
-    expect(renamed(code, 'm')).toHaveLength(1);
+    const [name] = methodNames(code);
+    expect(methodNames(code)).toHaveLength(1);
     expect(code).toBe(
       `class A { ${name}() { return 1; } f(o) { return [this.${name}(), o?.${name}(), this.${name}?.()]; } }`,
     );
@@ -961,7 +971,8 @@ describe('renamePrivateMethods', () => {
     const code = rename(
       'class A { get #x() { return 1; } set #x(v) {} static f(a) { a.#x = a.#x; } }',
     );
-    const [name] = renamed(code, 'x');
+    const [name] = methodNames(code);
+    expect(methodNames(code)).toHaveLength(1);
     expect(code).toBe(
       `class A { get ${name}() { return 1; } set ${name}(v) {} static f(a) { a.${name} = a.${name}; } }`,
     );
@@ -971,9 +982,10 @@ describe('renamePrivateMethods', () => {
     const code = rename(
       'class A { async #a() {} *#g() {} async *#ag() {} f() { this.#a(); this.#g(); this.#ag(); } }',
     );
-    expect(code).toMatch(/async __a_[0-9a-f]{6}0\(\)/);
-    expect(code).toMatch(/\*__g_[0-9a-f]{6}0\(\)/);
-    expect(code).toMatch(/async \*__ag_[0-9a-f]{6}0\(\)/);
+    // Counted in the order they're declared.
+    expect(code).toMatch(/async \$[0-9a-f]{6}0\(\)/);
+    expect(code).toMatch(/\*\$[0-9a-f]{6}1\(\)/);
+    expect(code).toMatch(/async \*\$[0-9a-f]{6}2\(\)/);
   });
 
   it('keys an instance private field by a symbol', () => {
@@ -1038,7 +1050,7 @@ describe('renamePrivateMethods', () => {
     const code = rename(
       'class A { static #s() { return 1; } static #t = 2; static f() { return A.#s() + this.#t; } }',
     );
-    const [s] = renamed(code, 's');
+    const [s] = methodNames(code);
     const [t] = renamed(code, 't');
     expect(code).toBe(
       `var ${t} = Symbol("t"); let A = /*#__PURE__*/ (() => class A { static ${s}() { return 1; } static [${t}] = 2;; static { Object.defineProperty(this, ${t}, { enumerable: false }); } static f() { return A.${s}() + this[${t}]; } })();`,
@@ -1049,7 +1061,7 @@ describe('renamePrivateMethods', () => {
     const code = rename(
       'const Symbol = globalThis.Symbol; class A { #f = 1; static #t = 2; #m() { return this.#f + A.#t; } g() { return this.#m(); } }',
     );
-    const [m] = renamed(code, 'm');
+    const [m] = methodNames(code);
     expect(code).toBe(
       `const Symbol = globalThis.Symbol; class A { #f = 1; static #t = 2; ${m}() { return this.#f + A.#t; } g() { return this.${m}(); } }`,
     );
@@ -1084,22 +1096,35 @@ describe('renamePrivateMethods', () => {
     expect(rename(code)).toBe(code);
   });
 
-  it('gives each class its own names, numbered in source order', () => {
+  it('gives each class its own names, counted in source order', () => {
     const code = rename(
       'class A { #m() {} a() { this.#m(); } } class B extends A { #m() {} b() { this.#m(); } }',
     );
-    const names = renamed(code, 'm');
+    const names = methodNames(code);
     expect(names).toHaveLength(2);
     expect(names[0]).toMatch(/0$/);
     expect(names[1]).toMatch(/1$/);
   });
 
+  it('counts past 9 in base 36, after the six characters of the key', () => {
+    // The key's length is fixed, so `<key>1` and `<key>10` can't be read as
+    // each other with another count.
+    const methods = Array.from({ length: 37 }, (_, i) => `#m${i}() {}`);
+    const code = rename(`class A { ${methods.join(' ')} }`);
+    const names = methodNames(code);
+    expect(names).toHaveLength(37);
+    expect(names.map((name) => name.slice(7))).toEqual(
+      Array.from({ length: 37 }, (_, i) => i.toString(36)),
+    );
+    expect(new Set(names.map((name) => name.slice(0, 7))).size).toBe(1);
+  });
+
   it('gives the same class different names in different files', () => {
     const code = 'class A { #m() {} a() { this.#m(); } }';
-    const first = renamed(rename(code), 'm');
-    expect(renamed(rename(code), 'm')).toEqual(first);
+    const first = methodNames(rename(code));
+    expect(methodNames(rename(code))).toEqual(first);
     expect(
-      renamed(rename(code, '/app/node_modules/@blotch/other/index.mjs'), 'm'),
+      methodNames(rename(code, '/app/node_modules/@blotch/other/index.mjs')),
     ).not.toEqual(first);
   });
 
@@ -1120,12 +1145,13 @@ describe('renamePrivateMethods', () => {
     ].join('\n');
     const result = rename(code);
     expect(result).toBe(
+      // A function, as a `$` in a replacement string can name a group.
       code.replace(/#m\(\) \{\} run\(\) \{ this\.#m\(\)/, (match) =>
-        match.replaceAll('#m', renamed(result, 'm')[0]!),
+        match.replaceAll('#m', () => methodNames(result)[0]!),
       ),
     );
-    expect(renamed(result, 'm')).toHaveLength(1);
-    expect(renamed(result, 'o')).toEqual([]);
+    // Only Other's `#m`: Outer's `#o` is left too.
+    expect(methodNames(result)).toHaveLength(1);
   });
 
   it.each([
@@ -1159,7 +1185,7 @@ describe('renamePrivateMethods', () => {
         'CLASS',
         'class { #m() { return 1; } run() { return this.#m(); } }',
       );
-      expect(renamed(rename(plain), 'm')).toHaveLength(1);
+      expect(methodNames(rename(plain))).toHaveLength(1);
     },
   );
 
@@ -1178,7 +1204,7 @@ describe('renamePrivateMethods', () => {
         'CLASS',
         'class extends Base { #m() { return 1; } run() { return this.#m(); } }',
       );
-      expect(renamed(rename(code), 'm')).toHaveLength(1);
+      expect(methodNames(rename(code))).toHaveLength(1);
     },
   );
 
@@ -1186,7 +1212,7 @@ describe('renamePrivateMethods', () => {
   it('leaves a private name that no class declares', () => {
     const code = rename('class A { #m() {} f() { return this.#missing; } }');
     expect(code).toContain('this.#missing');
-    expect(renamed(code, 'm')).toHaveLength(1);
+    expect(methodNames(code)).toHaveLength(1);
   });
 
   it('returns the same string when nothing applies', () => {
@@ -1202,7 +1228,7 @@ describe('renamePrivateMethods', () => {
       'export class Page { #load<T>(value: T): T { return value; } run(): number { return this.#load<number>(1); } }',
       '/app/node_modules/@blotch/angular-lynx/src/page.ts',
     );
-    const [name] = renamed(code, 'load');
+    const [name] = methodNames(code);
     expect(code).toContain(`${name}<T>(value: T): T`);
     expect(code).toContain(`this.${name}<number>(1)`);
   });
@@ -1302,15 +1328,19 @@ describe('renamePrivateMethods and hidePrivateMethods with a source map', () => 
   };
 
   /**
-   * `code` with the private names put back.
+   * `code` with the private names put back. `methods` holds the methods'
+   * own names by their new ones, which leave them out.
    */
-  const withPrivateNames = (code: string): string =>
+  const withPrivateNames = (
+    code: string,
+    methods: ReadonlyMap<string, string>,
+  ): string =>
     code
       // A field's: `[__x_<key>0]` for `#x` in its declaration, and for `.#x`
       // in a use, whose `.` goes (see samePrivateNames).
       .replace(/\[__(\w+?)_[0-9a-f]{6}\d+\]/g, '#$1')
       // A method's.
-      .replace(/__(\w+?)_[0-9a-f]{6}\d+/g, '#$1');
+      .replace(/\$[0-9a-f]{6}[0-9a-z]+/g, (name) => `#${methods.get(name)}`);
 
   /**
    * `code` with a field's `.#x` written `#x`, as withPrivateNames writes
@@ -1364,8 +1394,13 @@ describe('renamePrivateMethods and hidePrivateMethods with a source map', () => 
       fileName: 'counter.ts',
     });
     const result = renameWithMap(outputText);
-    expect(renamed(result, 'step')).toHaveLength(1);
-    expect(renamed(result, 'double')).toHaveLength(1);
+    // `#step` and `#double`, counted as they're declared.
+    const names = methodNames(result);
+    expect(names).toHaveLength(2);
+    const methods = new Map([
+      [names[0]!, 'step'],
+      [names[1]!, 'double'],
+    ]);
 
     const before = decodeMappings(mapOf(outputText).mappings);
     const after = decodeMappings(mapOf(result).mappings);
@@ -1383,15 +1418,17 @@ describe('renamePrivateMethods and hidePrivateMethods with a source map', () => 
         const shifted = after[line]![index]![0]!;
         if (shifted !== column) moved++;
         expect(
-          samePrivateNames(withPrivateNames(outputLines[line]!.slice(shifted))),
+          samePrivateNames(
+            withPrivateNames(outputLines[line]!.slice(shifted), methods),
+          ),
         ).toBe(samePrivateNames(inputLines[line]!.slice(column)));
       }),
     );
     expect(moved).toBeGreaterThan(0);
   });
 
-  // `#m` (2 characters) becomes `__m_<key>0` (11), so columns after each
-  // `#m` on its line move 9 to the right.
+  // `#m` (2 characters) becomes `$<key>0` (8), so columns after each `#m` on
+  // its line move 6 to the right.
   const LINE = 'class A { #m() { return this.#m; } }';
   const mapWith = (lines: number[][][]) => ({
     version: 3,
@@ -1416,7 +1453,7 @@ describe('renamePrivateMethods and hidePrivateMethods with a source map', () => 
     const result = renameWithMap(
       withMap(`${LINE}\nconst b = 1;`, mapWith([segments, [[6, 0, 1, 6]]])),
     );
-    expect(columnsOf(result)).toEqual([[0, 10, 10, 21, 38, 49], [6]]);
+    expect(columnsOf(result)).toEqual([[0, 10, 10, 18, 35, 43], [6]]);
     expect(result.endsWith('\n')).toBe(true);
   });
 
@@ -1443,7 +1480,7 @@ describe('renamePrivateMethods and hidePrivateMethods with a source map', () => 
         ]),
       ),
     );
-    expect(columnsOf(result)).toEqual([[49, 10]]);
+    expect(columnsOf(result)).toEqual([[43, 10]]);
   });
 
   it("drops a map that isn't JSON, and hands on one whose mappings it can't read", () => {
@@ -2122,7 +2159,7 @@ describe('transformPrivateMethods', () => {
   it("renames an AngularLynx package's private methods", () => {
     expect(transform(FILE)).toBe(rename(code));
     expect(transform('/repo/packages/runtime/dist/fesm2022/x.mjs')).toMatch(
-      /^class A \{ __m_\w+\(\) \{\}/,
+      /^class A \{ \$[0-9a-f]{6}0\(\) \{\}/,
     );
   });
 

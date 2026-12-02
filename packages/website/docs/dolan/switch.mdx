@@ -137,7 +137,7 @@ A disabled switch dims and ignores taps and drags.
 
 ## Accessibility
 
-- **A screen reader reads it as a button with its label and an "On" or "Off" value.** Android's reads it as a switch. Give it an `accessibility-label`, since the label beside it is a separate element.
+- **A screen reader reads it as a button with its label and an "On" or "Off" value,** in the words of [`provideAccessibilityWords()`](/guide/accessibility#say-states-in-your-apps-language) when the app gives its own. Android's reads it as a switch. Give it an `accessibility-label`, since the label beside it is a separate element.
 - **Reduce Motion:** the thumb jumps across instead of sliding, and turns to glass and back without growing.
 - **Reduce Transparency:** iOS makes its own lens opaque. On Android and the web, the solid thumb grows instead of turning to glass.
 

@@ -229,6 +229,13 @@
   ],
   "words": [
     "accessibilityaction",
+    "describedby",
+    "labelledby",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "spinbutton",
+    "valuemax",
+    "valuemin",
     "valuenow",
     "valuetext",
     "angularlynx",

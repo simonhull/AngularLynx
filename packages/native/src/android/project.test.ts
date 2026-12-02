@@ -1035,6 +1035,14 @@ describe('androidGenerator', () => {
     expect(readFileSync(activity, 'utf8')).toContain(
       'ImagePickerModule.deleteUnusedPhotos(',
     );
+    const withCamera = readFileSync(module, 'utf8');
+    // The camera's file is kept, not read, until recover() asks for it.
+    expect(withCamera).toContain('settleLost(Taken(file, request))');
+    // The photos to delete are listed when the activity starts, so a photo
+    // the camera writes after that isn't one of them.
+    expect(withCamera).toMatch(
+      /val unused = cameraFolder\([^\n]*\.listFiles\(\)[\s\S]{0,200}\n\s*worker\.execute \{ unused\.forEach \{ it\.delete\(\) \} \}/,
+    );
     expect(readFileSync(paths, 'utf8')).toContain('angular-lynx-camera/');
 
     generate({});
@@ -1046,7 +1054,25 @@ describe('androidGenerator', () => {
     // recreates the activity.
     expect(kept).toContain('fun pick(');
     expect(kept).toContain('fun recover(');
-    expect(kept).not.toMatch(/keepLostPhoto|deleteUnusedPhotos/);
+    expect(kept).not.toMatch(/keepLostPhoto|deleteUnusedPhotos|class Taken/);
+    // A picked image is kept as its URI and read only for recover(), so an
+    // app that never asks for it doesn't read it.
+    const keepLost = /fun keepLost\([\s\S]*?\n {8}\}/.exec(kept)?.[0];
+    expect(keepLost).toContain(
+      'Picked(context.applicationContext, it, request)',
+    );
+    expect(keepLost).not.toMatch(/prepare\(|worker\./);
+    // A runtime that ends stops waiting, so the photo goes to a live one.
+    expect(kept).toMatch(
+      /override fun destroy\(\) \{[\s\S]*?forgetWaiters\(this\)[\s\S]*?super\.destroy\(\)/,
+    );
+    expect(kept).toContain('lostWaiting.removeAll { it.owner === module }');
+    // A newer restored request replaces what an older one kept, and what
+    // nobody asks for goes after LOST_FOR_MS.
+    expect(kept).toMatch(
+      /fun expectLost\(\) \{[\s\S]*?lostExpected = true[\s\S]*?drop\(\)/,
+    );
+    expect(kept).toMatch(/const val LOST_FOR_MS = /);
     const activityKept = readFileSync(activity, 'utf8');
     expect(activityKept).not.toMatch(
       /TakePicture|takePicture|keepLostPhoto|deleteUnusedPhotos|\/\/ angular-lynx:image-picker-camera/,

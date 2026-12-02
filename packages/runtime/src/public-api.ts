@@ -3,9 +3,12 @@
  */
 
 export {
+  ACCESSIBILITY_WORDS,
   LynxAccessibility,
   LynxAccessibilitySettings,
+  provideAccessibilityWords,
 } from './lib/accessibility';
+export type { AccessibilityWords } from './lib/lynx-element/aria-words';
 export type {
   AccessibilityTrait,
   AccessibilityTraitStates,

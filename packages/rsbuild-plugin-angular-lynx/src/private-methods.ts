@@ -606,12 +606,22 @@ const dotOf = (
  * to create one under V8 without its JIT (`node --jitless`), the nearest
  * stand-in for PrimJS, which has no JIT to take that cost away.
  *
- * `#m(…) {…}` becomes `__m_<key><n>(…) {…}`, where `<key>` comes from the
- * file and `<n>` counts the module's classes, so a subclass's `#m` doesn't
- * override its base's, even in another module. Every `x.#m` and `x?.#m`
- * that names it becomes `x.__m_<key><n>` (or `x?.…`). A private name belongs
- * to the innermost class that declares it, so a nested class's own `#m` is
- * renamed apart from the outer one's.
+ * `#m(…) {…}` becomes `$<key><n>(…) {…}`, where `<key>` is six hex digits
+ * from the file's path and `<n>` counts the module's renamed methods in base
+ * 36, so a subclass's `#m` doesn't override its base's, even in another
+ * module. Every `x.#m` and `x?.#m` that names it becomes `x.$<key><n>` (or
+ * `x?.…`). A private name belongs to the innermost class that declares it,
+ * so a nested class's own `#m` is renamed apart from the outer one's.
+ *
+ * The new name leaves out the method's own. It's a property's name, which
+ * the minifier keeps as it is, as code elsewhere could read it: the names
+ * this gave before, `__<name>_<key><class>`, took 15.5 kB of hello-world's
+ * main-thread script (667 uses of 190 names), and these take 6 kB. The
+ * bundle carries the script as bytecode, which holds each name once, so
+ * there it saved 2.8 kB. A stack trace names the method `$<key><n>`, and
+ * the source map still points at its code. The key is the same for each of
+ * a module's methods, so it costs little to keep, and it's what keeps a
+ * subclass's names apart from those of a base in another module.
  *
  * The names are per class in the source, not per class made, which is the
  * same thing for a class the module makes once: one at the top level, or in
@@ -741,6 +751,11 @@ export const renamePrivateMethods = (
   // in after the symbols' line, so a class at the very start of the module
   // still comes after the symbols it uses.
   const wraps: Edit[] = [];
+  // Counts the module's renamed methods, for their names (see above): one
+  // count across its classes, so two of them that declare the same `#m`
+  // don't share a name, and its one key keeps them apart from another
+  // module's.
+  let methods = 0;
   for (const info of analyzeClasses(sourceFile)) {
     // Every class it makes would share these names, and one made from
     // another would override its base's methods (see above).
@@ -760,9 +775,16 @@ export const renamePrivateMethods = (
           (member) => ts.isMethodDeclaration(member) || ts.isAccessor(member),
         )
       ) {
+        // The key is six characters, so the count that follows it can't
+        // make one name another's start.
+        const method = `$${key}${(methods++).toString(36)}`;
         // Its declarations' names are among its uses.
         for (const use of uses) {
-          edits.push({ start: use.getStart(sourceFile), end: use.end, text });
+          edits.push({
+            start: use.getStart(sourceFile),
+            end: use.end,
+            text: method,
+          });
         }
         continue;
       }

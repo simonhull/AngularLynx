@@ -29,6 +29,12 @@ type AnyGesture = BaseGesture<any, any>;
 type GestureInput = AnyGesture | AnyGesture[] | ComposedGesture;
 
 /**
+ * A LynxElement's onRebuilt, which the renderer's in-memory test double
+ * doesn't have: it's never rebuilt.
+ */
+type WithOnRebuilt = { onRebuilt?(listener: () => void): () => void };
+
+/**
  * Directive that bridges Angular's gesture binding to Lynx's native gesture
  * system (__SetGestureDetector / __RemoveGestureDetector, or on Lynx for Web,
  * which has none, the runtime's port of it: see gesture-papi.ts). Accepts a single
@@ -49,10 +55,13 @@ type GestureInput = AnyGesture | AnyGesture[] | ComposedGesture;
 export class LynxGestureDetector implements OnChanges, OnDestroy {
   readonly #el: BaseLynxElement = inject(ElementRef).nativeElement;
   /**
-   * Unbinds each bound gesture: stops following its options, and removes it
-   * from Lynx.
+   * Each bound gesture's `register`, which registers it with Lynx on the
+   * element's native element as it is now, and `unbind`, which stops
+   * following its options and removes it from Lynx.
    */
-  #unbinds: (() => void)[] = [];
+  #bindings: { register: () => void; unbind: () => void }[] = [];
+  /** Stops the element telling this directive it was rebuilt. */
+  readonly #stopRebuilt: (() => void) | undefined;
 
   lynxGesture!: GestureInput;
 
@@ -72,8 +81,17 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
     // ngOnChanges came too late for a routed component's elements and for a
     // gesture bound after the first render (`[lynxGesture]="on ? pan : []"`),
     // and those gestures never fired on Android (issue #56).
-    const elementRef = (this.#el as any).element;
-    if (elementRef) __SetAttribute(elementRef, 'flatten', false);
+    //
+    // Through the element, which keeps it for a new native element: an
+    // element that's taken out and put back, as projected content in a
+    // toggled `@if` is, gets one, with only what the element kept. Written
+    // straight to native, `flatten` was lost there (issue #1133).
+    if ((this.#el as any).element) this.#el.setAttribute('flatten', false);
+    // The gestures are registered on the native element, which keeps none of
+    // them for a new one: they're registered on it again.
+    this.#stopRebuilt = (this.#el as WithOnRebuilt).onRebuilt?.(() => {
+      for (const binding of this.#bindings) binding.register();
+    });
   }
 
   /**
@@ -88,21 +106,22 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
 
     // An element with no native handle (.element is undefined), such as the
     // renderer's in-memory test double, has nothing to register a gesture on.
-    const elementRef = (this.#el as any).element;
-    if (!elementRef) return;
+    if (!(this.#el as any).element) return;
 
-    for (const g of gestures) this.#bind(g, elementRef);
+    for (const g of gestures) this.#bind(g);
   }
 
   ngOnDestroy(): void {
     this.#unbindAll();
+    this.#stopRebuilt?.();
   }
 
   /**
    * Registers a gesture with Lynx, and again whenever one of its options
    * changes (BaseGesture's `_option`): Lynx reads a gesture's options only when
    * it's registered, and the runtime builds the checks for the options Lynx
-   * doesn't read from them then too (./callback-gate.ts).
+   * doesn't read from them then too (./callback-gate.ts). And again on the
+   * element's new native element, when it's rebuilt (see the constructor).
    *
    * A disabled gesture isn't registered. Lynx's handlers don't read `enabled`
    * (as of Lynx 4.1), and a registered gesture competes for every touch: even
@@ -112,8 +131,13 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
    * `simultaneousWith`) then names a gesture Lynx doesn't have, which Lynx
    * passes over, as if it had failed.
    */
-  #bind(gesture: AnyGesture, elementRef: NativeElementRef): void {
-    let registered = false;
+  #bind(gesture: AnyGesture): void {
+    /**
+     * The native element the gesture is registered on, while it is: the
+     * element's old one, once the element has been rebuilt (see onRebuilt in
+     * the constructor), until it's registered on the new one.
+     */
+    let registeredOn: NativeElementRef | null = null;
     /**
      * Whether the current registration's callbacks may run. Lynx may still
      * deliver events it queued for a registration that's since been replaced
@@ -122,11 +146,12 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
     let live = { current: false };
     const register = (): void => {
       live.current = false;
-      if (registered) {
-        detach(elementRef, gesture.id);
-        registered = false;
+      if (registeredOn) {
+        detach(registeredOn, gesture.id);
+        registeredOn = null;
       }
       if (gesture._config['enabled'] === false) return;
+      const elementRef: NativeElementRef = (this.#el as any).element;
       // GestureStateManager allows callbacks to programmatically fail/activate
       // the gesture (e.g. to implement conditional gesture recognition).
       const stateManager = new GestureStateManager(elementRef, gesture.id);
@@ -155,20 +180,23 @@ export class LynxGestureDetector implements OnChanges, OnDestroy {
         config,
         relationMap,
       );
-      registered = true;
+      registeredOn = elementRef;
     };
     register();
     gesture._bindings.add(register);
-    this.#unbinds.push(() => {
-      live.current = false;
-      gesture._bindings.delete(register);
-      if (registered) detach(elementRef, gesture.id);
+    this.#bindings.push({
+      register,
+      unbind: () => {
+        live.current = false;
+        gesture._bindings.delete(register);
+        if (registeredOn) detach(registeredOn, gesture.id);
+      },
     });
   }
 
   #unbindAll(): void {
-    for (const unbind of this.#unbinds) unbind();
-    this.#unbinds = [];
+    for (const binding of this.#bindings) binding.unbind();
+    this.#bindings = [];
   }
 
   #resolveGestures(): AnyGesture[] {
