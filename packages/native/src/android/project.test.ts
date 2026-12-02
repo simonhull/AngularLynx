@@ -405,6 +405,27 @@ describe('androidGenerator and the file picker', () => {
     expect(lostFor('LostResult.kt')).toBe(lostFor('ImagePickerModule.kt'));
   });
 
+  it('hands over what was lost as the image picker does, while it is read and once something newer replaces it', () => {
+    const lost = read(path.join(shell, 'LostResult.kt'));
+    // A recover() that asks while the answer is read waits for the read,
+    // and gets it when the runtime it was read for has ended.
+    expect(lost).toContain(
+      'if (expected || reading || waiting.isEmpty()) return',
+    );
+    expect(lost).toMatch(
+      /!first\.asker\.hasEnded\(\) -> first\n\s*!current -> \{[\s\S]*?found\.drop\(\)[\s\S]*?waiting\.isNotEmpty\(\) -> waiting\.removeAt\(0\)/,
+    );
+    // A newer request or result, even one that came to nothing, replaces an
+    // answer whose runtime ended while it was read.
+    expect(lost).toMatch(
+      /fun expect\(\) \{\s*synchronized\(this\) \{[^}]*generation\+\+/,
+    );
+    expect(lost).toMatch(
+      /fun settle\(found: Lost\?\) \{\s*synchronized\(this\) \{[^}]*generation\+\+/,
+    );
+    expect(lost).toContain('val current = generation == asked');
+  });
+
   it('takes them all out of an app without filePicker', () => {
     androidGenerator.configure(dir, app(), dir);
     androidGenerator.leaveOut(

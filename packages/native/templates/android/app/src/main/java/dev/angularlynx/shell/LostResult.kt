@@ -23,8 +23,10 @@ import java.util.concurrent.Executor
  * - **A waiting `recover` belongs to its runtime.** Each module asks through
  *   its own [Asker], which it ends when Lynx destroys it, so a runtime that
  *   ended while it waited can't take the answer from the one that replaced
- *   it. When the asking runtime ends while its answer is read, the answer is
- *   kept for the next.
+ *   it. A `recover` that asks while the answer is read waits for the read,
+ *   and when the runtime it was read for has ended by then, the answer goes
+ *   to that `recover`, or is kept for the next, unless a newer request or
+ *   result has replaced it.
  * - **The answer is read when it's asked for.** What's kept is a [Lost], as
  *   little as it takes to read it, such as the documents' URIs, so an app
  *   that never calls `recover` doesn't read them. One nobody asks for within
@@ -89,7 +91,7 @@ class LostResult(private val none: () -> JavaOnlyMap, private val worker: Execut
 
     private class Waiter(val asker: LostResult.Asker, val done: (JavaOnlyMap) -> Unit)
 
-    // All three are guarded by this.
+    // All of these are guarded by this.
     /**
      * The recreated activity is waiting for its result, so `recover` waits
      * for it too, rather than answer that there's none.
@@ -97,6 +99,16 @@ class LostResult(private val none: () -> JavaOnlyMap, private val worker: Execut
     private var expected = false
     private var kept: Lost? = null
     private val waiting = mutableListOf<Waiter>()
+
+    /** An answer is being read, so a `recover` that asks meanwhile waits for it. */
+    private var reading = false
+
+    /**
+     * Counts the requests and results [expect] and [settle] see, so an answer
+     * whose runtime ended while it was read is handed on, or kept, only when
+     * nothing has replaced it since.
+     */
+    private var generation = 0
 
     /**
      * Called by an activity that restored a request from its saved state,
@@ -107,6 +119,7 @@ class LostResult(private val none: () -> JavaOnlyMap, private val worker: Execut
     fun expect() {
         synchronized(this) {
             expected = true
+            generation++
             kept?.drop()
             kept = null
         }
@@ -121,6 +134,7 @@ class LostResult(private val none: () -> JavaOnlyMap, private val worker: Execut
     fun settle(found: Lost?) {
         synchronized(this) {
             expected = false
+            generation++
             kept?.drop()
             kept = found
         }
@@ -139,46 +153,52 @@ class LostResult(private val none: () -> JavaOnlyMap, private val worker: Execut
     /**
      * Answers the waiting `recover`s once the result is in: the first gets
      * it, read on the worker, and the others `none`, as the lost call's is
-     * answered once. When the first's runtime ends while it's read, it's
-     * kept for the next.
+     * answered once. A `recover` that asks while it's read waits for the
+     * read: when the first's runtime has ended by then, the answer goes to
+     * the `recover` that asked next, or is kept for one, unless a newer
+     * request or result has replaced it.
      */
     private fun handOver() {
-        val (found, waiters) = synchronized(this) {
-            if (expected || waiting.isEmpty()) return
+        val (read, waiters) = synchronized(this) {
+            if (expected || reading || waiting.isEmpty()) return
             val found = fresh()
             kept = null
+            reading = found != null
             val waiters = waiting.toList()
             waiting.clear()
-            found to waiters
+            found?.let { it to generation } to waiters
         }
         val first = waiters.first()
         waiters.drop(1).forEach { it.done(none()) }
-        if (found == null) {
+        if (read == null) {
             first.done(none())
             return
         }
+        val (found, asked) = read
         worker.execute {
             val answer = found.read()
-            val live = synchronized(this) {
+            val to = synchronized(this) {
+                reading = false
+                val current = generation == asked
                 when {
-                    !first.asker.hasEnded() -> true
-                    // A newer result, or a newer request, replaces it.
-                    kept == null && !expected -> {
-                        kept = found
-                        false
-                    }
-                    else -> {
+                    !first.asker.hasEnded() -> first
+                    !current -> {
                         found.drop()
-                        false
+                        null
+                    }
+                    waiting.isNotEmpty() -> waiting.removeAt(0)
+                    else -> {
+                        kept = found
+                        null
                     }
                 }
             }
-            if (live) {
-                first.done(answer)
+            to?.let {
+                it.done(answer)
                 found.drop()
-            } else {
-                handOver()
             }
+            // What came, or asked, while it was read.
+            handOver()
         }
     }
 
