@@ -75,9 +75,13 @@ export { LynxErrorHandler } from './lib/error-handler/lynx-error-handler';
 export { GeolocationError, LynxGeolocation } from './lib/geolocation';
 export type {
   GeolocationAccuracy,
+  GeolocationBackgroundOptions,
   GeolocationErrorCode,
   GeolocationOptions,
+  GeolocationPermissionOptions,
   GeolocationPosition,
+  GeolocationRegion,
+  GeolocationRegionEvent,
   GeolocationState,
   GeolocationWatch,
   GeolocationWatchOptions,

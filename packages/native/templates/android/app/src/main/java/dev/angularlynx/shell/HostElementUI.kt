@@ -198,7 +198,8 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
     @SuppressLint("ViewConstructor")
     private class HostedFrame(context: Context, private val host: HostElementUI) :
         FrameLayout(context) {
-        private val dispatcher = HostedTouchEventDispatcher(host.lynxContext)
+        private val dispatcher =
+            HostedTouchEventDispatcher(host.lynxContext) { block -> withWindowShift(block) }
 
         /** Whether an element took this touch's moves for itself (`consume-slide-event`). */
         private var slideConsumed = false
@@ -241,31 +242,130 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
          * place: Lynx maps through each view's matrix, so in a container that scales the frame a
          * moved touch would be in the frame's units and the child's place in the page's.
          *
-         * In a window that fills the screen, as a `BottomSheetDialog`'s does, the touch is then
-         * where the finger is from the LynxView's top left, as on iOS, and moves with the finger
-         * rather than the sheet while a sheet is dragged. Lynx goes from one window's views to the
-         * other's without their places on the screen, so in a window that starts elsewhere (a
-         * `PopupWindow`, a dialog in the middle of the screen) `pageX` and `pageY` are off by the
-         * window's place. Moving the touch by that too would put `x` and `y` off instead, since
-         * Lynx measures the target the same way.
+         * The touch is then where the finger is from the LynxView's top left, as on iOS, and moves
+         * with the finger rather than the sheet while a sheet is dragged. Lynx goes from one
+         * window's views to the other's without their places on the screen, so while this runs the
+         * frame's matrix also carries its window's place ([windowShift]): Lynx measures the touch
+         * and the target through it alike, which puts `pageX` and `pageY` right in a window that
+         * starts elsewhere (a `PopupWindow`, a dialog in the middle of the screen), and leaves `x`
+         * and `y` right. Moving the touch alone would put `x` and `y` off instead.
          *
          * Moved and moved back, as Lynx's `<overlay>` does, rather than copied and recycled: the
          * touch Lynx sends keeps the event it was given (`LynxTouchEvent.setMotionEvent`), and a
          * recycled one can come back as another touch's.
          */
-        private inline fun <T> dispatchOnPage(ev: MotionEvent, block: () -> T): T {
-            val toPage = frameToPage()
-            val toFrame = Matrix()
-            // A frame scaled to nothing has no touches to move, and none land on it.
-            if (!toPage.invert(toFrame)) return block()
-            host.pageToFrame = toFrame
-            ev.transform(toPage)
+        private inline fun <T> dispatchOnPage(ev: MotionEvent, block: () -> T): T =
+            withWindowShift {
+                val toPage = frameToPage()
+                val toFrame = Matrix()
+                // A frame scaled to nothing has no touches to move, and none land on it.
+                if (!toPage.invert(toFrame)) return@withWindowShift block()
+                host.pageToFrame = toFrame
+                ev.transform(toPage)
+                try {
+                    block()
+                } finally {
+                    ev.transform(toFrame)
+                    host.pageToFrame = null
+                }
+            }
+
+        /**
+         * Runs [block] with the frame's matrix carrying its window's place ([windowShift]), for
+         * Lynx to measure a touch in the frame and its target through. Around the dispatch, and
+         * around a long press, which Lynx fires later from a copy of the moved DOWN (see
+         * [HostedTouchEventDispatcher.fireLongpress]). It puts back what it found, rather than
+         * none, in case a long press ever fires inside a dispatch.
+         */
+        private inline fun <T> withWindowShift(block: () -> T): T {
+            val outer = measuredMatrix
+            measuredMatrix = windowShift()
             try {
                 return block()
             } finally {
-                ev.transform(toFrame)
-                host.pageToFrame = null
+                measuredMatrix = outer
             }
+        }
+
+        /**
+         * The frame's matrix with its window's place added, while Lynx measures a touch in a window
+         * that isn't the LynxView's ([withWindowShift]): see [windowShift].
+         */
+        private var measuredMatrix: Matrix? = null
+
+        /**
+         * Lynx's `ViewHelper` reads each view's matrix on its way through the views, and nothing
+         * else draws or dispatches with this one meanwhile: the views draw from their render
+         * nodes, and Android's own touch dispatch reads `getInverseMatrix()`. So only Lynx's
+         * measuring, for the touch and its target, sees the window's place.
+         */
+        override fun getMatrix(): Matrix = measuredMatrix ?: super.getMatrix()
+
+        /**
+         * The frame's matrix moved by how far its window is from the LynxView's on the screen, or
+         * null in the LynxView's own window, where Lynx measures through views that share a root.
+         *
+         * Between windows, Lynx's `ViewHelper.convertPointFromViewToAnother` and
+         * `convertRectFromViewToAnother` (Lynx 4.1.0, and master) go from a view up to its window's
+         * root view, then take that place as one in the other window's root, without the windows'
+         * places on the screen. That leaves the touch's `pageX` and `pageY` off by the frame
+         * window's place in a `PopupWindow` or a dialog that doesn't fill the screen, while `x` and
+         * `y`, the touch less its target, come out right (issue #1105). Every view Lynx measures
+         * for a touch in the frame is the frame or inside it, so moving the frame's matrix by the
+         * window's place puts it into the touch and the target alike. Once Lynx adds the places
+         * itself, this would count them twice: drop it then.
+         *
+         * The windows' places come from the root views' places on the screen less their places in
+         * their windows, which leaves out a root view's own transform, as Lynx's ancestor step
+         * does. The matrix moves the frame in its parent's units, so the distance is taken back
+         * through the views above, the root included, in case one scales the frame.
+         */
+        private fun windowShift(): Matrix? {
+            val page = host.lynxContext.uiBody?.view ?: return null
+            val root = rootView
+            val pageRoot = page.rootView
+            if (root === pageRoot) return null
+            val here = windowOrigin(root)
+            val there = windowOrigin(pageRoot)
+            val shift = floatArrayOf(here.x - there.x, here.y - there.y)
+            if (shift[0] == 0f && shift[1] == 0f) return null
+            val parentView = parent as? View ?: return null
+            val parentToRoot = Matrix()
+            if (parentView === root) {
+                // ViewHelper gives a point in the root back as it is, but Lynx's way up from the
+                // frame still goes through the root's own matrix: take that.
+                parentToRoot.set(root.matrix)
+            } else {
+                val origin =
+                    ViewHelper.convertPointFromViewToAnother(parentView, root, PointF(0f, 0f))
+                val right =
+                    ViewHelper.convertPointFromViewToAnother(parentView, root, PointF(1f, 0f))
+                val down =
+                    ViewHelper.convertPointFromViewToAnother(parentView, root, PointF(0f, 1f))
+                parentToRoot.setValues(
+                    floatArrayOf(
+                        right.x - origin.x, down.x - origin.x, 0f,
+                        right.y - origin.y, down.y - origin.y, 0f,
+                        0f, 0f, 1f,
+                    ),
+                )
+            }
+            val rootToParent = Matrix()
+            if (!parentToRoot.invert(rootToParent)) return null
+            rootToParent.mapVectors(shift)
+            return Matrix(super.getMatrix()).apply { postTranslate(shift[0], shift[1]) }
+        }
+
+        /** Where [root]'s window starts on the screen. */
+        private fun windowOrigin(root: View): PointF {
+            val onScreen = IntArray(2)
+            val inWindow = IntArray(2)
+            root.getLocationOnScreen(onScreen)
+            root.getLocationInWindow(inWindow)
+            return PointF(
+                (onScreen[0] - inWindow[0]).toFloat(),
+                (onScreen[1] - inWindow[1]).toFloat(),
+            )
         }
 
         /**
@@ -352,8 +452,11 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
      * under the element is unaffected, since each starts its touch afresh, and Lynx checks the
      * gesture's element against the touched element's ancestors.
      */
-    private class HostedTouchEventDispatcher(private val context: LynxContext) :
-        TouchEventDispatcher(context.lynxUIOwner) {
+    private class HostedTouchEventDispatcher(
+        private val context: LynxContext,
+        /** Runs Lynx's measuring of a touch in the frame as the frame dispatches it. */
+        private val measureInFrame: (() -> Unit) -> Unit,
+    ) : TouchEventDispatcher(context.lynxUIOwner) {
         /** The dispatcher the context held when this one took its place, until [endTouch]. */
         private var below: TouchEventDispatcher? = null
 
@@ -415,6 +518,19 @@ open class HostElementUI(context: LynxContext) : UIView(context) {
 
         override fun isTouchMoving(): Boolean =
             super.isTouchMoving() || below?.isTouchMoving() == true
+
+        /**
+         * Lynx's gesture recognizer keeps a copy of the DOWN it was given, at the touch's place on
+         * the page, and fires the long press from it later, from a `Handler` message, after the
+         * frame has finished dispatching. Lynx then measures the target for the event's `x` and
+         * `y` again, so that runs with the frame's window place too, as the DOWN's measuring did:
+         * without it, a long press in a `PopupWindow` would read `x` and `y` off by the window's
+         * place. The copy is at its place on the page already, so it isn't moved again. Taps and
+         * clicks fire from the UP, while the frame dispatches it.
+         */
+        override fun fireLongpress(e: MotionEvent) {
+            measureInFrame { super.fireLongpress(e) }
+        }
 
         // LynxContext.reset(), when the page is loaded again, is meant for the LynxView's.
         override fun reset() {

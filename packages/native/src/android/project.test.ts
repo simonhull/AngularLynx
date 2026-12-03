@@ -44,6 +44,10 @@ import {
   queriesEntries,
   propertyValue,
   backgroundAudioEntries,
+  backgroundLocationEntries,
+  locationRegionEntries,
+  ANDROID_LOCATION_REGION_RECEIVER_SOURCE,
+  ANDROID_LOCATION_SERVICE_SOURCES,
   shareTargetEntries,
   shareTargetStringsXml,
   shortcutStringsXml,
@@ -1198,6 +1202,107 @@ describe('androidGenerator', () => {
     expect(pathsKept).toContain('angular-lynx-share/');
   });
 
+  it('keeps the location service, its icon and its permissions only in an app with backgroundLocation', () => {
+    const manifestPath = path.join(dir, 'app/src/main/AndroidManifest.xml');
+    const generate = (options: object) => {
+      rmSync(dir, { recursive: true, force: true });
+      cpSync(path.join(TEMPLATES_DIR, 'android'), dir, { recursive: true });
+      const resolved = app({
+        permissions: { location: 'Follows your run' },
+        ...options,
+      });
+      androidGenerator.configure(dir, resolved, dir);
+      androidGenerator.leaveOut(
+        dir,
+        { canvas: true, webgl: true, secureRandom: true },
+        resolved,
+      );
+    };
+
+    generate({ backgroundLocation: true });
+    for (const file of ANDROID_LOCATION_SERVICE_SOURCES) {
+      expect(existsSync(path.join(dir, file))).toBe(true);
+    }
+    const manifest = readFileSync(manifestPath, 'utf8');
+    for (const permission of [
+      'FOREGROUND_SERVICE',
+      'FOREGROUND_SERVICE_LOCATION',
+    ]) {
+      expect(manifest).toContain(
+        `<uses-permission android:name="android.permission.${permission}" />`,
+      );
+    }
+    expect(manifest.indexOf('android:name=".LocationService"')).toBeGreaterThan(
+      manifest.indexOf('<application'),
+    );
+    // A foreground service keeps the "while using" location: no
+    // background location, which Google Play reviews.
+    expect(manifest).not.toContain('ACCESS_BACKGROUND_LOCATION');
+
+    // With background audio too, FOREGROUND_SERVICE is declared once.
+    generate({ backgroundLocation: true, backgroundAudio: true });
+    expect(
+      readFileSync(manifestPath, 'utf8').match(
+        /android\.permission\.FOREGROUND_SERVICE"/g,
+      ),
+    ).toHaveLength(1);
+
+    generate({});
+    for (const file of ANDROID_LOCATION_SERVICE_SOURCES) {
+      expect(existsSync(path.join(dir, file))).toBe(false);
+    }
+    const without = readFileSync(manifestPath, 'utf8');
+    expect(without).not.toContain('android:name=".LocationService"');
+    expect(without).not.toContain('FOREGROUND_SERVICE');
+  });
+
+  it('keeps the Always and area code, its receiver and ACCESS_BACKGROUND_LOCATION only in an app with permissions.locationAlways', () => {
+    const manifestPath = path.join(dir, 'app/src/main/AndroidManifest.xml');
+    const receiver = path.join(dir, ANDROID_LOCATION_REGION_RECEIVER_SOURCE);
+    const module = path.join(dir, ANDROID_GEOLOCATION_SOURCE);
+    const generate = (permissions: object) => {
+      rmSync(dir, { recursive: true, force: true });
+      cpSync(path.join(TEMPLATES_DIR, 'android'), dir, { recursive: true });
+      const resolved = app({ permissions });
+      androidGenerator.configure(dir, resolved, dir);
+      androidGenerator.leaveOut(
+        dir,
+        { canvas: true, webgl: true, secureRandom: true },
+        resolved,
+      );
+    };
+
+    generate({ location: 'Shops', locationAlways: 'Arrivals' });
+    expect(existsSync(receiver)).toBe(true);
+    const manifest = readFileSync(manifestPath, 'utf8');
+    expect(manifest).toContain(
+      '<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />',
+    );
+    expect(
+      manifest.indexOf('android:name=".GeolocationRegionReceiver"'),
+    ).toBeGreaterThan(manifest.indexOf('<application'));
+    const kept = readFileSync(module, 'utf8');
+    expect(kept).toContain('fun startRegionWatch(');
+    expect(kept).toContain('GeolocationRegionReceiver.pendingIntent(');
+
+    generate({ location: 'Shops' });
+    expect(existsSync(receiver)).toBe(false);
+    const without = readFileSync(manifestPath, 'utf8');
+    expect(without).not.toContain('ACCESS_BACKGROUND_LOCATION');
+    expect(without).not.toContain('android:name=".GeolocationRegionReceiver"');
+    const stripped = readFileSync(module, 'utf8');
+    expect(stripped).not.toContain('fun startRegionWatch(');
+    expect(stripped).not.toContain('GeolocationRegionReceiver');
+    expect(stripped).not.toMatch(/^\s*\/\/ \/?angular-lynx:location-always$/m);
+    // What "while using the app" allows stays.
+    expect(stripped).toContain('fun startWatch(');
+
+    // Without the module, there are no markers to take out.
+    generate({});
+    expect(existsSync(receiver)).toBe(false);
+    expect(existsSync(module)).toBe(false);
+  });
+
   it('keeps the geolocation module, its registration and the location permissions only in an app with permissions.location', () => {
     const module = path.join(dir, ANDROID_GEOLOCATION_SOURCE);
     const read = (file: string) => readFileSync(path.join(dir, file), 'utf8');
@@ -1515,8 +1620,10 @@ describe('androidGenerator', () => {
     const onPage = kotlin.slice(
       kotlin.indexOf('private inline fun <T> dispatchOnPage('),
     );
-    const body = onPage.slice(0, onPage.indexOf('\n        }\n'));
-    expect(body).toContain('if (!toPage.invert(toFrame)) return block()');
+    const body = onPage.slice(0, onPage.indexOf('\n\n'));
+    expect(body).toContain(
+      'if (!toPage.invert(toFrame)) return@withWindowShift block()',
+    );
     expect(body).toContain('host.pageToFrame = toFrame');
     expect(body).toContain('ev.transform(toPage)');
     // Mapped back, even if the dispatch throws: the views in the frame get
@@ -1559,6 +1666,70 @@ describe('androidGenerator', () => {
       'val toFrame = pageToFrame ?: return super.hitTest(x, y, ignoreUserInteraction)',
     );
     expect(kotlin).toContain('toFrame.mapPoints(point)');
+  });
+
+  it("adds the hosted frame's window place to a touch, for a window that doesn't fill the screen", () => {
+    androidGenerator.configure(dir, app(), dir);
+    // Lynx's ViewHelper goes from one window's views to another's without
+    // the windows' places on the screen, so in a PopupWindow pageX and pageY
+    // were off by the window's place (issue #1105). Moving the touch alone
+    // would put x and y off instead, since Lynx measures the target the same
+    // way: the frame's matrix carries the place while the frame dispatches,
+    // so Lynx measures both through it.
+    const kotlin = readFileSync(
+      path.join(
+        dir,
+        'app/src/main/java/dev/angularlynx/shell/HostElementUI.kt',
+      ),
+      'utf8',
+    );
+    expect(kotlin).toContain(
+      'override fun getMatrix(): Matrix = measuredMatrix ?: super.getMatrix()',
+    );
+    const onPage = kotlin.slice(
+      kotlin.indexOf('private inline fun <T> dispatchOnPage('),
+    );
+    const body = onPage.slice(0, onPage.indexOf('\n\n'));
+    // Set before frameToPage() measures the frame, so the touch and its
+    // target both get the place.
+    expect(body).toMatch(/withWindowShift \{\s*val toPage = frameToPage\(\)/);
+    // Put back even if the dispatch throws.
+    expect(kotlin).toMatch(
+      /val outer = measuredMatrix\s*measuredMatrix = windowShift\(\)\s*try \{\s*return block\(\)\s*\} finally \{\s*measuredMatrix = outer/,
+    );
+    // Lynx fires a long press later, from a copy of the moved DOWN, and
+    // measures its target again then: without the place, its x and y were
+    // off by it.
+    expect(kotlin).toContain(
+      'HostedTouchEventDispatcher(host.lynxContext) { block -> withWindowShift(block) }',
+    );
+    expect(kotlin).toContain(
+      'override fun fireLongpress(e: MotionEvent) {\n            measureInFrame { super.fireLongpress(e) }',
+    );
+    const shift = kotlin.slice(kotlin.indexOf('private fun windowShift()'));
+    // In the LynxView's own window, Lynx measures right without it.
+    expect(shift).toContain('if (root === pageRoot) return null');
+    // The frame's window less the LynxView's: Lynx took the frame's root for
+    // the LynxView's, so the frame's window's place is what it left out. The
+    // other way round would double the error rather than undo it.
+    expect(shift).toMatch(
+      /val here = windowOrigin\(root\)\s*val there = windowOrigin\(pageRoot\)\s*val shift = floatArrayOf\(here\.x - there\.x, here\.y - there\.y\)/,
+    );
+    // Taken back through the views above the frame, in case one scales it.
+    expect(shift).toContain('rootToParent.mapVectors(shift)');
+    // The root's own matrix too, when the frame sits right in the root:
+    // ViewHelper hands a point from the root to itself back unchanged, but
+    // Lynx's way up from the frame goes through that matrix.
+    expect(shift).toMatch(
+      /if \(parentView === root\) \{[^}]*parentToRoot\.set\(root\.matrix\)/,
+    );
+    expect(shift).toContain(
+      'return Matrix(super.getMatrix()).apply { postTranslate(shift[0], shift[1]) }',
+    );
+    // The window's place, not the root view's, whose own transform Lynx
+    // already counts on its way up.
+    expect(kotlin).toContain('root.getLocationOnScreen(onScreen)');
+    expect(kotlin).toContain('root.getLocationInWindow(inWindow)');
   });
 
   it("leaves Lynx's INFO lines out of a release build's Android log", () => {
@@ -1934,6 +2105,51 @@ describe('backgroundAudioEntries', () => {
         '    android:exported="false"',
         '    android:foregroundServiceType="mediaPlayback" />',
       ].join('\n'),
+    );
+  });
+});
+
+describe('backgroundLocationEntries', () => {
+  it('writes nothing for an app without backgroundLocation', () => {
+    expect(backgroundLocationEntries(app())).toBe('');
+  });
+
+  it('declares the location service, not exported, stopping with the task', () => {
+    expect(
+      backgroundLocationEntries(
+        app({
+          backgroundLocation: true,
+          permissions: { location: 'Follows your run' },
+        }),
+      ),
+    ).toBe(
+      [
+        '<service',
+        '    android:name=".LocationService"',
+        '    android:exported="false"',
+        '    android:stopWithTask="true"',
+        '    android:foregroundServiceType="location" />',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('locationRegionEntries', () => {
+  it('writes nothing for an app without permissions.locationAlways', () => {
+    expect(
+      locationRegionEntries(app({ permissions: { location: 'Shops' } })),
+    ).toBe('');
+  });
+
+  it('declares the area receiver, not exported', () => {
+    expect(
+      locationRegionEntries(
+        app({
+          permissions: { location: 'Shops', locationAlways: 'Arrivals' },
+        }),
+      ),
+    ).toBe(
+      '<receiver android:name=".GeolocationRegionReceiver" android:exported="false" />',
     );
   });
 });

@@ -4,7 +4,7 @@ Put the phone somewhere, tilt it, ask for Face ID, record audio or play it in a 
 
 ## Location
 
-Fakes the phone behind [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation). Each test starts with permission `unknown` and no location.
+Fakes the phone behind [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation). Each test starts with permission `unknown`, not allowed all the time, and no location. It acts as an app with `backgroundLocation` and `permissions.locationAlways`, so a background watch runs as any other, and areas work.
 
 ```typescript
 setLocationPermission('precise');
@@ -34,6 +34,7 @@ type FakeLocation = {
 Puts the phone at `location`. It's what `getCurrentPosition()` resolves with, and the next position each running watch gets.
 
 - **A watch skips it** when it's nearer the last one than the watch's `distanceFilter`.
+- **An area `watchRegion()` watches** hears `enter` when it takes the phone into it, and `exit` when it takes it out. An area started with the phone inside hears `enter` at once.
 - **Only `latitude` and `longitude` are needed.** `accuracy` is 5 meters and `timestamp` now, unless you give them.
 - **Until a spec sets one, or after `null`**, the phone can't find itself. `getCurrentPosition()` rejects with `timeout`.
 
@@ -49,6 +50,24 @@ Sets what the app is allowed, as if the person had answered the prompt or change
 
 - **At `unknown`**, the first call that needs the location shows the prompt.
 - **`denied`** ends every running watch with `denied`, as it does on a phone.
+- **Anything but `precise`** ends every area with `denied`, since areas need the precise location.
+
+### `setLocationAlways()`
+
+```typescript
+function setLocationAlways(allowed: boolean): void;
+```
+
+Sets whether the app may find the phone all the time, as if the person had chosen in Settings. It's what `always()` reports while the location is allowed. `false` ends every area with `denied`.
+
+```typescript
+setLocationPermission('precise');
+setLocationAlways(true);
+setLocation({ latitude: 51.5007, longitude: -0.1246 });
+await render(ShopArrival);
+
+expect(await screen.findByText("You're at the shop")).toBeInTheDocument();
+```
 
 ### `setLocationAnswer()`
 
@@ -58,13 +77,21 @@ function setLocationAnswer(answer: 'denied' | 'approximate' | 'precise'): void;
 
 What the person answers when the prompt shows: `precise` by default. The prompt shows only while the permission is `unknown`.
 
+### `setLocationAlwaysAnswer()`
+
+```typescript
+function setLocationAlwaysAnswer(allowed: boolean): void;
+```
+
+What the person answers when `requestPermission({ always: true })` or `watchRegion()` asks for the location all the time: `true` (allow it) by default. It asks once, after the location prompt if that shows too, as iOS does, and not after `setLocationAlways()`.
+
 ### `setLocationEnabled()`
 
 ```typescript
 function setLocationEnabled(enabled: boolean): void;
 ```
 
-Turns Location on or off for the whole phone. Off, `state()` is `off` whatever the app is allowed. Calls reject with `off`, and every running watch ends with `off`.
+Turns Location on or off for the whole phone. Off, `state()` is `off` whatever the app is allowed. Calls reject with `off`, and every running watch and area ends with `off`.
 
 ### `locationPrompts()`
 
@@ -72,7 +99,7 @@ Turns Location on or off for the whole phone. Off, `state()` is `off` whatever t
 function locationPrompts(): number;
 ```
 
-How many times the location prompt showed in this test. A spec can check the app asks at the right moment, and only once. Each test starts at 0.
+How many times a location prompt showed in this test, the one for the location all the time included. A spec can check the app asks at the right moment, and only once. Each test starts at 0.
 
 ## Motion
 

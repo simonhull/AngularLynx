@@ -7,9 +7,14 @@
 // __QuerySelector for ids, so Angular's own creates, updates and removals
 // reach it as they do on a device.
 import '@angular/compiler';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  Directive,
+  ElementRef,
+  inject,
   Injector,
   provideZonelessChangeDetection,
   RendererFactory2,
@@ -34,10 +39,13 @@ import {
 import { LynxDocument } from '../lynx-document';
 import { setPageElementRef } from '../lynx-document/page-ref';
 import {
-  type LynxElement,
+  LynxElement,
+  markLabelTargetsMoved,
   markTreeFlushed,
   needsTreeFlush,
+  processPendingAttributeRemovals,
   processPendingLabels,
+  processPendingRemovals,
   setBoundListItem,
   settleAfterListItems,
 } from '../lynx-element';
@@ -775,6 +783,604 @@ describe('aria-labelledby, element by element', () => {
   });
 });
 
+// A label is read again only when a cycle may have changed it: something it
+// was read from, or which elements its ids find (see LynxElement's
+// #staleLabels). The rest keep the label they have, without a lookup.
+describe('aria-labelledby, reading only the labels that may have changed', () => {
+  let doc: LynxDocument;
+  let page: LynxElement;
+  let lookups: string[];
+
+  /**
+   * The fake native element a wrapper drives.
+   */
+  const native = (el: LynxElement): FakeEl => el.element as unknown as FakeEl;
+
+  /**
+   * The label a screen reader reads for `el`.
+   */
+  const labelOf = (el: LynxElement): unknown =>
+    native(el).attrs.get('accessibility-label') ?? null;
+
+  /**
+   * A `<view role="dialog">` on the page, labeled by `ids`.
+   */
+  const labeled = (ids: string): LynxElement => {
+    const dialog = doc.createElement('view');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-labelledby', ids);
+    page.appendChild(dialog);
+    return dialog;
+  };
+
+  /**
+   * A `<text>` in `parent` with a run of `value`, and the run.
+   */
+  const textIn = (parent: LynxElement, value: string): LynxElement => {
+    const text = doc.createElement('text');
+    const run = doc.createText(value);
+    text.appendChild(run);
+    parent.appendChild(text);
+    return run;
+  };
+
+  /**
+   * A `<view>` on the page with `id`.
+   */
+  const viewWithId = (id: string): LynxElement => {
+    const view = doc.createElement('view');
+    view.setAttribute('id', id);
+    page.appendChild(view);
+    return view;
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('__MAIN_THREAD__', true);
+    installNativeFakes();
+    doc = new LynxDocument();
+    page = doc.createRootElement();
+    lookups = [];
+    const g = globalThis as unknown as { __QuerySelector: Function };
+    const query = g.__QuerySelector;
+    g.__QuerySelector = (root: FakeEl, selector: string) => {
+      lookups.push(selector);
+      return query(root, selector);
+    };
+  });
+
+  it('reads no label again when nothing it was read from changed', () => {
+    const title = viewWithId('title');
+    textIn(title, 'Settings');
+    const row = textIn(page, 'Row 1');
+    const dialog = labeled('title');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings');
+    lookups = [];
+
+    row.setAttribute('text', 'Row 2');
+    processPendingLabels();
+    processPendingLabels();
+
+    expect(lookups).toEqual([]);
+    expect(labelOf(dialog)).toBe('Settings');
+  });
+
+  it('reads it again when text deep in an element it names changes', () => {
+    const title = viewWithId('title');
+    const inner = doc.createElement('view');
+    title.appendChild(inner);
+    const run = textIn(inner, 'Settings');
+    const dialog = labeled('title');
+    processPendingLabels();
+
+    run.setAttribute('text', 'Privacy');
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Privacy');
+  });
+
+  it('reads it again when an element goes in or out of one it names', () => {
+    const title = viewWithId('title');
+    textIn(title, 'Settings');
+    const dialog = labeled('title');
+    processPendingLabels();
+
+    const more = doc.createElement('text');
+    more.appendChild(doc.createText('page'));
+    title.appendChild(more);
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings page');
+
+    more.remove();
+    processPendingRemovals();
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings');
+  });
+
+  it('reads it again when an element moves out of one it names', () => {
+    const title = viewWithId('title');
+    textIn(title, 'Settings');
+    const more = doc.createElement('view');
+    textIn(more, 'page');
+    title.appendChild(more);
+    const elsewhere = doc.createElement('view');
+    page.appendChild(elsewhere);
+    const dialog = labeled('title');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings page');
+
+    elsewhere.appendChild(more);
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Settings');
+  });
+
+  it('reads it again when a lone text or a static block changes', () => {
+    const lone = doc.createElement('text');
+    lone.setAttribute('id', 'lone');
+    page.appendChild(lone);
+    lone.setLoneText('Old');
+    const block = viewWithId('block');
+    const dialog = labeled('lone block');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Old');
+
+    lone.setLoneText('New');
+    block.setStaticBlock(['Static'], '', false);
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('New Static');
+  });
+
+  it('reads it again when a descendant is shown or given an aria-label', () => {
+    const title = viewWithId('title');
+    textIn(title, 'Settings');
+    const hidden = doc.createElement('text');
+    hidden.setAttribute('aria-hidden', 'true');
+    hidden.appendChild(doc.createText('Debug'));
+    title.appendChild(hidden);
+    const dialog = labeled('title');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings');
+
+    hidden.setAttribute('aria-hidden', null);
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Settings Debug');
+
+    title.setAttribute('aria-label', 'Preferences');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Preferences');
+  });
+
+  it('follows an id that moves to another element', () => {
+    const first = viewWithId('title');
+    textIn(first, 'First');
+    const second = doc.createElement('view');
+    page.appendChild(second);
+    textIn(second, 'Second');
+    const dialog = labeled('title');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('First');
+
+    first.setAttribute('id', 'other');
+    second.setAttribute('id', 'title');
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Second');
+  });
+
+  it('reads a removed element’s label when it’s put back, if its text changed meanwhile', () => {
+    const title = viewWithId('title');
+    const run = textIn(title, 'Settings');
+    const dialog = labeled('title');
+    processPendingLabels();
+
+    dialog.remove();
+    processPendingRemovals();
+    run.setAttribute('text', 'Privacy');
+    processPendingLabels();
+    page.appendChild(dialog);
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Privacy');
+  });
+
+  it('looks the ids up again once a list’s items may have changed', () => {
+    const title = doc.createElement('text');
+    title.setAttribute('id', 'title');
+    title.setLoneText('Item');
+    const dialog = labeled('title');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBeNull();
+
+    // A list puts an item's element in the native list itself, not through
+    // its wrapper (see create-list-element.ts).
+    pageRoot.children.push(native(title));
+    native(title).parent = pageRoot;
+    processPendingLabels();
+    expect(labelOf(dialog)).toBeNull();
+
+    markLabelTargetsMoved();
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Item');
+  });
+
+  it('looks the ids up again once native lets go of a list’s item, and shows it again', () => {
+    type Enqueue = (list: FakeEl, listId: number, sign: number) => void;
+    type Show = (
+      list: FakeEl,
+      listId: number,
+      index: number,
+      opId: number,
+    ) => number | undefined;
+    let show: Show | undefined;
+    let enqueue: Enqueue | undefined;
+    vi.stubGlobal(
+      '__CreateList',
+      (_page: number, atIndex: Show, letGo: Enqueue) => {
+        show = atIndex;
+        enqueue = letGo;
+        return makeEl('list');
+      },
+    );
+    vi.stubGlobal('__UpdateListCallbacks', () => {});
+    markFirstRenderComplete();
+    const list = doc.createElement('list');
+    page.appendChild(list);
+    const item = doc.createElement('list-item');
+    const title = doc.createElement('text');
+    title.setAttribute('id', 'title');
+    title.setLoneText('Item');
+    item.appendChild(title);
+    list.appendChild(item);
+    const dialog = labeled('title');
+    (list as unknown as { _processUpdate(): boolean })._processUpdate();
+    const sign = show!(native(list), 1, 0, 1);
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Item');
+
+    // Native recycles the item that scrolled away, and its element leaves
+    // the page.
+    enqueue!(native(list), 1, sign!);
+    detach(native(item));
+    processPendingLabels();
+    processPendingAttributeRemovals();
+    expect(labelOf(dialog)).toBeNull();
+
+    // Native asks for it again, and puts the element it kept back itself.
+    native(list).children.push(native(item));
+    native(item).parent = native(list);
+    show!(native(list), 1, 0, 2);
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Item');
+  });
+
+  it('looks the ids up again once an element with no JS parent is removed', () => {
+    // A wrapper for an element already in the tree, as LynxHydrateDocument
+    // makes for a server render's: no runtime insert put it in its parent.
+    const box = makeEl('view');
+    box.attrs.set('id', 'box');
+    pageRoot.children.push(box);
+    box.parent = pageRoot;
+    const hydrated = new LynxElement(box as never);
+    hydrated.setAttribute('aria-label', 'Box');
+    const dialog = labeled('box');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('Box');
+
+    hydrated.remove();
+    processPendingRemovals();
+    processPendingLabels();
+    processPendingAttributeRemovals();
+
+    expect(labelOf(dialog)).toBeNull();
+  });
+
+  /**
+   * Makes the page's lookup of `selector` throw the next time it's asked.
+   */
+  const failNextLookupOf = (selector: string): void => {
+    const g = globalThis as unknown as { __QuerySelector: Function };
+    const query = g.__QuerySelector;
+    g.__QuerySelector = (root: FakeEl, asked: string) => {
+      if (asked !== selector) return query(root, asked);
+      g.__QuerySelector = query;
+      throw new Error('lookup');
+    };
+  };
+
+  it('reads a label again in a quiet cycle when its read threw', () => {
+    const heading = viewWithId('heading');
+    const run = textIn(heading, 'Settings');
+    const dialog = labeled('heading');
+    processPendingLabels();
+
+    run.setAttribute('text', 'Privacy');
+    failNextLookupOf('#heading');
+    expect(() => processPendingLabels()).toThrow('lookup');
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Privacy');
+  });
+
+  it('looks the ids up again in a quiet cycle when a lookup threw', () => {
+    // Two elements with the id, the first of which the id finds, so taking
+    // it away changes nothing the label was read from.
+    const first = viewWithId('caption');
+    textIn(first, 'First');
+    textIn(viewWithId('caption'), 'Second');
+    const dialog = labeled('caption');
+    processPendingLabels();
+    expect(labelOf(dialog)).toBe('First');
+
+    first.remove();
+    processPendingRemovals();
+    failNextLookupOf('#caption');
+    expect(() => processPendingLabels()).toThrow('lookup');
+    processPendingLabels();
+
+    expect(labelOf(dialog)).toBe('Second');
+  });
+
+  it('reads a label again once the element its id found is gone and collected', () => {
+    /**
+     * A WeakRef whose element can be let go of, as a collector would.
+     */
+    class Collectable<T extends object> {
+      static made: Collectable<object>[] = [];
+      #target: T | undefined;
+      constructor(target: T) {
+        this.#target = target;
+        Collectable.made.push(this);
+      }
+      deref(): T | undefined {
+        return this.#target;
+      }
+      collect(): void {
+        this.#target = undefined;
+      }
+    }
+    vi.stubGlobal('WeakRef', Collectable);
+    try {
+      const title = viewWithId('title');
+      textIn(title, 'Settings');
+      const dialog = labeled('title');
+      processPendingLabels();
+      expect(labelOf(dialog)).toBe('Settings');
+
+      // Out of the page with no removal of the runtime's, as a list's item
+      // native lets go of, and then collected.
+      detach(native(title));
+      for (const made of Collectable.made) {
+        if (made.deref() === title) made.collect();
+      }
+      markLabelTargetsMoved();
+      processPendingLabels();
+      processPendingAttributeRemovals();
+
+      expect(labelOf(dialog)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    [
+      'whose attribute was taken away',
+      (dialog: LynxElement) => dialog.removeAttribute('aria-labelledby'),
+    ],
+    [
+      'that was removed',
+      (dialog: LynxElement) => {
+        dialog.remove();
+        processPendingRemovals();
+      },
+    ],
+  ])('looks up no id for a label %s', (_, drop) => {
+    viewWithId('old');
+    const dialog = labeled('old');
+    processPendingLabels();
+    // Read again, so the removed one's label is stale no longer.
+    processPendingLabels();
+
+    drop(dialog);
+    markLabelTargetsMoved();
+    lookups = [];
+    failNextLookupOf('#old');
+
+    expect(() => processPendingLabels()).not.toThrow();
+    expect(lookups).not.toContain('#old');
+  });
+
+  it.each([
+    [
+      'a change to what it read',
+      (run: LynxElement) => run.setAttribute('text', 'Dropped'),
+    ],
+    ['a lookup of the ids', () => markLabelTargetsMoved()],
+  ])(
+    'stops visiting a collected label once %s drops it, however often what it read changes',
+    (_, drop) => {
+      /**
+       * A WeakRef whose element can be let go of, as a collector would, and
+       * that counts the times it's asked for it.
+       */
+      class Collectable<T extends object> {
+        static made: Collectable<object>[] = [];
+        asks = 0;
+        #target: T | undefined;
+        constructor(target: T) {
+          this.#target = target;
+          Collectable.made.push(this);
+        }
+        deref(): T | undefined {
+          this.asks++;
+          return this.#target;
+        }
+        collect(): void {
+          this.#target = undefined;
+        }
+      }
+      const original = globalThis.WeakRef;
+      globalThis.WeakRef = Collectable as unknown as WeakRefConstructor;
+      try {
+        const title = viewWithId('long-lived');
+        const run = textIn(title, 'Settings');
+        Collectable.made = [];
+        const dialog = labeled('long-lived');
+        processPendingLabels();
+        expect(labelOf(dialog)).toBe('Settings');
+        const ref = Collectable.made.find((made) => made.deref() === dialog)!;
+        ref.collect();
+        drop(run);
+        processPendingLabels();
+        ref.asks = 0;
+
+        for (const text of ['One', 'Two', 'Three']) {
+          run.setAttribute('text', text);
+          processPendingLabels();
+        }
+
+        expect(ref.asks).toBe(0);
+      } finally {
+        globalThis.WeakRef = original;
+      }
+    },
+  );
+});
+
+@Component({
+  selector: 'rows-host',
+  encapsulation: ViewEncapsulation.None,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <view role="dialog" aria-labelledby="second"></view>
+    <view>
+      @for (row of rows(); track row) {
+        <view [attr.id]="row" [attr.aria-label]="row"></view>
+      }
+    </view>
+  `,
+})
+class RowsHost {
+  readonly rows = signal(['first']);
+}
+
+describe('aria-labelledby, with rows that @for adds', () => {
+  beforeEach(() => {
+    vi.stubGlobal('__MAIN_THREAD__', true);
+    installNativeFakes();
+    markFirstRenderComplete();
+    const doc = new LynxDocument();
+    doc.createRootElement();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: LYNX_DOCUMENT, useValue: doc },
+        LynxRendererFactory2,
+        { provide: RendererFactory2, useExisting: LynxRendererFactory2 },
+      ],
+    });
+  });
+
+  it('finds the element a row added, which an id names', () => {
+    const fixture = TestBed.createComponent(RowsHost);
+    fixture.detectChanges();
+    expect(labelOf('dialog')).toBeUndefined();
+
+    // The second row is appended natively before the @for's anchor, which
+    // goes back after it (see LynxElement's #appendRow).
+    fixture.componentInstance.rows.set(['first', 'next', 'second']);
+    fixture.detectChanges();
+
+    expect(labelOf('dialog')).toBe('second');
+  });
+});
+
+/**
+ * WeakRefs to the elements `[probed]` was put on, to see whether the
+ * collector has let them go.
+ */
+const probes: WeakRef<object>[] = [];
+
+@Directive({ selector: '[probed]' })
+class Probed {
+  constructor() {
+    probes.push(new WeakRef(inject(ElementRef).nativeElement as object));
+  }
+}
+
+@Component({
+  selector: 'dialog-host',
+  imports: [Probed],
+  encapsulation: ViewEncapsulation.None,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    @if (open()) {
+      <view probed role="dialog" aria-labelledby="heading">
+        <text id="heading">Settings</text>
+      </view>
+    }
+  `,
+})
+class DialogHost {
+  readonly open = signal(true);
+}
+
+/**
+ * Collects garbage, as the engine would. A WeakRef's target stays alive
+ * until the task that made or read it ends, so it waits a task first.
+ */
+const collectGarbage = async (): Promise<void> => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  await flush();
+  gc();
+};
+
+// What a label was read from mustn't keep the elements it names alive, nor
+// through them the labeled element: a dialog named by a heading inside it
+// reaches itself through the heading's parent.
+describe('aria-labelledby, once Angular destroys the labeled element', () => {
+  beforeEach(() => {
+    vi.stubGlobal('__MAIN_THREAD__', true);
+    installNativeFakes();
+    markFirstRenderComplete();
+    const doc = new LynxDocument();
+    doc.createRootElement();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: LYNX_DOCUMENT, useValue: doc },
+        LynxRendererFactory2,
+        { provide: RendererFactory2, useExisting: LynxRendererFactory2 },
+      ],
+    });
+    probes.length = 0;
+  });
+
+  it('lets the collector have a dialog that a heading inside it names', async () => {
+    const fixture = TestBed.createComponent(DialogHost);
+    fixture.detectChanges();
+    expect(labelOf('dialog')).toBe('Settings');
+
+    for (const open of [false, true, false]) {
+      fixture.componentInstance.open.set(open);
+      fixture.detectChanges();
+      await flush();
+    }
+    await collectGarbage();
+
+    expect(probes).toHaveLength(2);
+    expect(probes.map((probe) => probe.deref())).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 // The app's percentage formatter (provideAccessibilityWords) runs with a
 // range's other ARIA whenever its label changes. One that throws keeps that
 // element's label, and its error is thrown once the cycle has done the rest.
@@ -916,5 +1522,28 @@ describe("aria-labelledby, when the app's words throw", () => {
     expect(thrown).toEqual([new Error('formatter')]);
     expect(labelOf(dialog)).toBe('New');
     expect(flushes).toBeGreaterThan(0);
+  });
+
+  it('reads each label once a cycle, even when the words change what it read', async () => {
+    const renderer = factory();
+    const { title, range } = await setUp();
+    let calls = 0;
+    setAccessibilityWords({
+      ...ENGLISH_ACCESSIBILITY_WORDS,
+      percent: (percent) => {
+        calls++;
+        if (calls < 100) title.setLoneText(`Text ${calls}`);
+        return `${percent}%`;
+      },
+    });
+    renderer.begin!();
+    title.setLoneText('New');
+    renderer.end!();
+
+    // As it was read, before the words changed it.
+    expect(labelOf(range)).toBe('New');
+    // Stale, and read at the next commit.
+    await flush();
+    expect(labelOf(range)).toMatch(/^Text \d+$/);
   });
 });

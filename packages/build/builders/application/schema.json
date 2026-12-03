@@ -277,6 +277,10 @@
           "type": "string",
           "description": "Why the app finds where the phone is while it's in use (LynxGeolocation): iOS shows it in the location prompt (NSLocationWhenInUseUsageDescription), and Android declares the coarse and fine location permissions, which it asks for at runtime. Without it, the app has no geolocation module."
         },
+        "locationAlways": {
+          "type": "string",
+          "description": "Why the app finds where the phone is while it isn't in use, with LynxGeolocation's requestPermission({ always: true }) and watchRegion(): iOS shows it when it offers Always (NSLocationAlwaysAndWhenInUseUsageDescription), and Android declares ACCESS_BACKGROUND_LOCATION, which Android 11 and later grant in Settings. Needs permissions.location. Google Play accepts it only with its background location declaration. A watch that goes on in the background doesn't need it: see backgroundLocation. Without it, the app has no Always or area code."
+        },
         "photos": {
           "type": "string",
           "description": "Why the app reads the photo library (NSPhotoLibraryUsageDescription), on iOS only: Android declares nothing for it, since Google Play rejects READ_MEDIA_IMAGES without a core need. LynxImagePicker and LynxPhotoLibrary don't need it."
@@ -389,6 +393,11 @@
       "type": "boolean",
       "default": false,
       "description": "Whether LynxAudioPlayer plays on with the app in the background and the phone locked: iOS's audio background mode (UIBackgroundModes), and on Android a media playback foreground service, whose notification holds the controls, with FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK and WAKE_LOCK. false still plays while the app is on the screen, and pauses when it leaves. App Review rejects an app with the audio mode that plays nothing in the background (guideline 2.5.4)."
+    },
+    "backgroundLocation": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether LynxGeolocation's watchPosition({ background: true }) goes on finding the phone with the app in the background and the phone locked, as a run tracker's does: iOS's location background mode (UIBackgroundModes), and on Android a foreground service of the location type, whose notification shows while the watch runs, with FOREGROUND_SERVICE and FOREGROUND_SERVICE_LOCATION. Needs permissions.location, and only its \"while using the app\" permission. App Review rejects an app with the location mode that has no use for it (guideline 2.5.4)."
     },
     "deepLinkSchemes": {
       "type": "array",

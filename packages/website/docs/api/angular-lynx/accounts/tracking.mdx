@@ -14,7 +14,7 @@ Add `tracking` to `permissions` in the `build` target's options in angular.json,
 
 What it adds:
 
-- **iOS:** `NSUserTrackingUsageDescription` in [Info.plist](/guide/glossary#infoplist), and the native code behind App Tracking Transparency's prompt.
+- **iOS:** `NSUserTrackingUsageDescription` in [Info.plist](/guide/glossary#infoplist), and the native code behind App Tracking Transparency's prompt. It doesn't declare tracking in the app's privacy manifest (`PrivacyInfo.xcprivacy`): Apple requires [`NSPrivacyTracking`](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacytracking) to come with the domains the app tracks with, which the build doesn't know. If your app connects to tracking domains, [eject](/guide/native-apps/eject) the iOS project and add both keys to `ios/App/PrivacyInfo.xcprivacy`. From iOS 17, requests to a listed domain fail until the person allows tracking.
 - **Android:** the `com.google.android.gms.permission.AD_ID` permission in the [manifest](/guide/glossary#android-manifest), the native code, and Google Play services' advertising ID library.
 
 Without it, the native code is left out of both apps, and the advertising ID library out of the Android one. That's because iOS ends an app that shows the prompt without a reason. Nothing rejects: `status()` becomes `unsupported`, and `requestPermission()` resolves with it.

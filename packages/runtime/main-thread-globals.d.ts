@@ -16,13 +16,15 @@
  * Where Lynx's version does less than the web's, the type here does less
  * too: `setTimeout` passes no extra arguments to its callback, `crypto` has
  * no `subtle`, `TextDecoder` decodes only UTF-8, a request body can't be
- * `FormData` or a stream, and `AbortSignal` has no `timeout()` or `any()`.
+ * `FormData` or a stream, `AbortSignal` has no `timeout()` or `any()`, and a
+ * request's `redirect`, `mode` and `integrity` can only be what Lynx does:
+ * it follows every redirect, makes no CORS checks and checks no integrity.
  *
  * Some exist only because AngularLynx adds them before the app starts (`URL`,
  * the timers, `queueMicrotask`, `AbortController`, `atob`). `fetch`,
  * `Headers`, `Request`, `Response`, `ReadableStream`, `Blob`, `TextEncoder`,
- * `TextDecoder`, `crypto.getRandomValues()`, `structuredClone` and
- * `EventTarget` come into an app's bundle when a file of the app or its
+ * `TextDecoder`, `crypto.getRandomValues()`, `structuredClone`,
+ * `EventTarget` and `EventSource` come into an app's bundle when a file of the app or its
  * libraries names them, which code typed by this file does.
  *
  * Left out on purpose:
@@ -600,17 +602,37 @@ type ResponseType =
   | 'opaque'
   | 'opaqueredirect';
 
+/**
+ * A request's options. On iOS and Android, Lynx's HTTP service gets only
+ * the method, the headers and the body (Lynx's own `Request` keeps no other
+ * option), so the options a browser enforces as protections are typed to
+ * what Lynx does: it follows every redirect, makes no CORS checks and checks
+ * no integrity. `cache`, `credentials`, `keepalive`, `priority`, `referrer`
+ * and `referrerPolicy` are accepted, since a browser running the same code
+ * applies them, but don't change the request on a phone: cookies and caching
+ * are the platform's own HTTP stack's. In the web preview the browser
+ * applies them all.
+ *
+ * A call that needs one of the refused options belongs in the web app. One
+ * kept in a shared library that only ever runs on the web takes
+ * `// @ts-ignore` and its reason above the option: the web app compiles the
+ * same file and accepts the line, so `// @ts-expect-error` would be an unused
+ * directive there, which is an error.
+ */
 interface RequestInit {
   body?: BodyInit | null;
   cache?: RequestCache;
   credentials?: RequestCredentials;
   headers?: HeadersInit;
-  integrity?: string;
+  /** Lynx doesn't check a response's integrity. */
+  integrity?: never;
   keepalive?: boolean;
   method?: string;
-  mode?: RequestMode;
+  /** Lynx makes no CORS checks, so it can't refuse a cross-origin request. */
+  mode?: 'cors';
   priority?: RequestPriority;
-  redirect?: RequestRedirect;
+  /** Lynx follows every redirect, and can't report one or refuse it. */
+  redirect?: 'follow';
   referrer?: string;
   referrerPolicy?: ReferrerPolicy;
   signal?: AbortSignal | null;
@@ -716,3 +738,101 @@ declare function fetch(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response>;
+
+// --- EventSource ---------------------------------------------------------
+
+/**
+ * A message's event. Lynx has no `MessageEvent` constructor: only an
+ * `EventSource` makes these.
+ */
+interface MessageEvent<T = any> extends Event {
+  readonly data: T;
+  readonly lastEventId: string;
+  /**
+   * The origin of the response's URL. On iOS and Android, Lynx reports the
+   * requested URL as the response's, so it's the requested URL's origin, even
+   * after a redirect.
+   */
+  readonly origin: string;
+}
+
+interface EventSourceEventMap {
+  error: Event;
+  message: MessageEvent;
+  open: Event;
+}
+
+interface EventSourceInit {
+  /**
+   * Sends the request with `credentials: 'include'`, which only the web
+   * preview's browser applies: on iOS and Android the platform's own HTTP
+   * stack keeps and sends cookies whatever it says.
+   */
+  withCredentials?: boolean;
+}
+
+/**
+ * AngularLynx's, on `fetch`, following the HTML Standard's server-sent
+ * events: it reconnects when the stream ends or drops, with the last
+ * event's ID as `Last-Event-ID`, and closes for good on a response that
+ * isn't a `200` `text/event-stream`. The URL must be absolute. It isn't an
+ * `EventTarget`, though it has the same methods.
+ */
+interface EventSource {
+  onerror: ((this: EventSource, ev: Event) => any) | null;
+  onmessage: ((this: EventSource, ev: MessageEvent) => any) | null;
+  onopen: ((this: EventSource, ev: Event) => any) | null;
+  readonly readyState: number;
+  readonly url: string;
+  /** What it was made with. It doesn't change the request on iOS or Android. */
+  readonly withCredentials: boolean;
+  /**
+   * Closes it for good: no more events, and no reconnection. Lynx's HTTP
+   * service can't cancel a request, so a response that's still arriving
+   * carries on downloading in the background, unread, until the server ends
+   * it.
+   */
+  close(): void;
+  readonly CONNECTING: 0;
+  readonly OPEN: 1;
+  readonly CLOSED: 2;
+  addEventListener<K extends keyof EventSourceEventMap>(
+    type: K,
+    listener: (this: EventSource, ev: EventSourceEventMap[K]) => any,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: (this: EventSource, event: MessageEvent) => any,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  removeEventListener<K extends keyof EventSourceEventMap>(
+    type: K,
+    listener: (this: EventSource, ev: EventSourceEventMap[K]) => any,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: (this: EventSource, event: MessageEvent) => any,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  dispatchEvent(event: Event): boolean;
+}
+
+declare var EventSource: {
+  prototype: EventSource;
+  new (url: string | URL, eventSourceInitDict?: EventSourceInit): EventSource;
+  readonly CONNECTING: 0;
+  readonly OPEN: 1;
+  readonly CLOSED: 2;
+};

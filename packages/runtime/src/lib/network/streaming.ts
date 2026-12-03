@@ -104,6 +104,43 @@ export const streamingScope = <T>(run: () => T): T => {
 /** Whether provideFetchStreaming() turned streaming off. */
 export const streamingDisabled = (): boolean => mode() === 'never';
 
+/**
+ * What each request's signal calls once its stream is live (onLiveStream()).
+ */
+const liveWatchers = new WeakMap<AbortSignal, () => void>();
+
+/**
+ * Calls `onLive` once the main thread's `fetch` hears that the request sent
+ * with `signal` is a live stream: it went to Lynx's fetch module with
+ * streaming on, so its head comes as soon as the server answers, and not
+ * only once the whole body has come. That isn't so for a request that
+ * doesn't stream (provideFetchStreaming('never'), or one nothing marks), nor
+ * for one whose background thread has no fetch module to stream through,
+ * which goes through the thread's `fetch` and answers with the whole body;
+ * for those `onLive` is never called. It's called before the head arrives,
+ * if at all, and before the fetch module is called, so a host whose HTTP
+ * service ignores the streaming flag and answers in one piece still counts
+ * as live.
+ *
+ * @param signal - The signal the request is sent with.
+ * @param onLive - What to call.
+ */
+export const onLiveStream = (signal: AbortSignal, onLive: () => void): void => {
+  liveWatchers.set(signal, onLive);
+};
+
+/**
+ * Tells onLiveStream()'s watcher of `signal`, if any, that its request is a
+ * live stream; it's told once.
+ *
+ * @param signal - The request's signal.
+ */
+export const announceLiveStream = (signal: AbortSignal): void => {
+  const onLive = liveWatchers.get(signal);
+  liveWatchers.delete(signal);
+  onLive?.();
+};
+
 const EVENT_STREAM = 'text/event-stream';
 
 /**

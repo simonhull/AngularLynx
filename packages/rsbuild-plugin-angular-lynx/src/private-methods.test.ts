@@ -2331,6 +2331,12 @@ describe("over the runtime's build", () => {
     );
     expect(own.length).toBeLessThan(5);
     expect(defaults.length).toBeGreaterThan(30);
+    // Only what the constructor writes: a field that starts as an object
+    // (an empty array, a Map) would be made again for every element.
+    expect(own.map((key) => key.description).sort()).toEqual([
+      'nativeRef',
+      'uniqueId',
+    ]);
     // A field without an initializer starts undefined, as a missing one reads.
     expect(own.length + defaults.length).toBeLessThanOrEqual(
       fieldSites(before.main),

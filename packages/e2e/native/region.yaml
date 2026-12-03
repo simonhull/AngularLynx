@@ -1,0 +1,94 @@
+# Layer 6, the app's own builds only: LynxGeolocation.watchRegion() (issue
+# #1007). The harness asks for angular.json's permissions.locationAlways
+# (addLocation in src/scaffold.ts), which keeps the shells' Always and area
+# code, writes iOS's Always reason and declares Android's
+# ACCESS_BACKGROUND_LOCATION. The places page's "Area" (fixtures/places.ts)
+# watches 200 meters around Westminster, and lists its events.
+#
+# The emulator starts inside it, so the watch enters at once (Android's
+# proximity alert fires with the phone inside), then goes 3 kilometers north,
+# out of it. The iOS Simulator can't watch areas (below).
+#
+# Watching an area asks for the location all the time, after the location
+# itself if no earlier flow has answered that:
+# - iOS: one prompt when nothing's answered yet, whose "Allow While Using
+#   App" grants Always for now. After geolocation.yaml's or wifi.yaml's
+#   "while using" answer, a second prompt to change to Always.
+# - Android: its prompt, then the app's location settings page, where the
+#   flow picks "Allow all the time" and goes back.
+appId: ${APP_ID}
+---
+- setLocation:
+    latitude: 51.5007
+    longitude: -0.1246
+- runFlow: open-app.yaml
+- tapOn: Open contacts
+- tapOn: Open audio
+- tapOn: Open places
+- tapOn: 'Area: tap'
+- extendedWaitUntil:
+    visible: 'Allow While Using App|(Allow only while|While) using the app|Change to Always Allow|Allow all the time|Area: (enter|watching|denied|off|failed|unavailable|busy)'
+    timeout: 15000
+# iOS's prompt to change to Always first, and straight away: iOS doesn't say
+# when the person keeps "While Using", so the module answers after 20 seconds
+# when nothing else does (see promptForAlways in GeolocationModule.swift).
+- runFlow:
+    when:
+      visible: Change to Always Allow
+    commands:
+      - tapOn: Change to Always Allow
+- runFlow:
+    when:
+      visible: 'Allow While Using App|(Allow only while|While) using the app'
+    commands:
+      - tapOn: 'Allow While Using App|(Allow only while|While) using the app'
+      - extendedWaitUntil:
+          visible: 'Change to Always Allow|Allow all the time|Area: (enter|watching|denied|off|failed|unavailable|busy)'
+          timeout: 15000
+      - runFlow:
+          when:
+            visible: Change to Always Allow
+          commands:
+            - tapOn: Change to Always Allow
+- runFlow:
+    when:
+      visible: Allow all the time
+    commands:
+      - takeScreenshot: region-always-settings
+      - tapOn: Allow all the time
+      - back
+# The iOS Simulator can't watch areas: Core Location's isMonitoringAvailable
+# is false there, even with Always and the precise location, so the module
+# answers `failed` once the person has allowed it all the time. That still
+# shows the Always prompt was answered (it would be `denied` otherwise) and
+# the call reached Core Location. Android's emulator watches it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: 'Area: (enter|failed|denied|off|unavailable|busy)'
+          timeout: 30000
+      - takeScreenshot: region-ios
+      - assertVisible:
+          text: 'Area: (enter|failed)'
+          label: 'The app may find the phone all the time, which the Simulator can''t watch an area with (on failure the "Area:" line says why)'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: 'Area: enter'
+          timeout: 30000
+          label: 'The phone is in the area it started in (on failure the "Area:" line says why)'
+      - takeScreenshot: region-enter
+      - setLocation:
+          latitude: 51.5307
+          longitude: -0.1246
+      - extendedWaitUntil:
+          visible: 'Area: enter exit'
+          timeout: 60000
+          label: The phone left the area
+      - takeScreenshot: region-exit
+- tapOn: Stop places
+- assertVisible: 'Area: tap'

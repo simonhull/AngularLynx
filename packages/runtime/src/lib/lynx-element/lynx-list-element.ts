@@ -1,6 +1,10 @@
 import type { ElementRef, ListElementRef } from '../types/lynx';
 import { cancelListUpdate, scheduleListUpdate } from './list-updates';
-import { bindListItemElement, LynxElement } from './lynx-element';
+import {
+  bindListItemElement,
+  LynxElement,
+  markLabelTargetsMoved,
+} from './lynx-element';
 
 /**
  * Manages list children in a virtual tree instead of the native element tree.
@@ -672,6 +676,9 @@ export class LynxListElement extends LynxElement {
    */
   _processUpdate(): boolean {
     if (this.#destroyed) return false;
+    // Native adds and removes the items it's sent: an aria-labelledby's id
+    // may find another element after it (see markLabelTargetsMoved).
+    markLabelTargetsMoved();
 
     const newSlots = this.#collectSlots();
     const oldSlots = this.#committed;

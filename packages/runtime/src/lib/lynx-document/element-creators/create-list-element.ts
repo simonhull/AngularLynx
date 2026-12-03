@@ -1,4 +1,8 @@
-import { LynxListElement, settleAfterListItems } from '../../lynx-element';
+import {
+  LynxListElement,
+  markLabelTargetsMoved,
+  settleAfterListItems,
+} from '../../lynx-element';
 import { noteFlush } from '../../lynx-element/flushes';
 import type { ListSlot } from '../../lynx-element/lynx-list-element';
 import type { ElementRef, ListElementRef } from '../../types/lynx';
@@ -54,6 +58,9 @@ export const createListElement = (pageId: number): LynxListElement => {
       __AppendElement(listRef, item.element);
       listEl.markAppendedToNativeList(sign);
     }
+    // In the page now, where an aria-labelledby's id may find it: appended,
+    // or shown again after native let go of it (see enqueueComponent).
+    markLabelTargetsMoved();
     return { element: item.element, reused: item.reused, sign };
   };
 
@@ -162,6 +169,9 @@ export const createListElement = (pageId: number): LynxListElement => {
     _listId: number,
     eleId: number,
   ) => {
+    // Native may take the element out of the page, where an
+    // aria-labelledby's id found it (see markLabelTargetsMoved).
+    markLabelTargetsMoved();
     listEl.enqueue(eleId);
   };
 

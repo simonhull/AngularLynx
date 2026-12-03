@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callOnBackground } from '../background-call';
 import type { RelayedResponse, StreamMessage } from './background-fetch';
 import { relayFetch } from './fetch';
-import { setFetchStreaming, streamingScope } from './streaming';
+import { onLiveStream, setFetchStreaming, streamingScope } from './streaming';
 
 const listeners = vi.hoisted(
   () => new Map<number, (message: StreamMessage) => void>(),
@@ -103,6 +103,40 @@ describe('the main thread’s fetch, streaming', () => {
     expect(decode((await reader.read()).value)).toBe('data: two\n\n');
     push({ end: true });
     expect(await reader.read()).toEqual({ done: true, value: undefined });
+  });
+
+  it('tells whoever watches the request’s signal when the background thread says the stream is live, before the head', async () => {
+    let resolveHead!: (value: RelayedResponse) => void;
+    answerWith(new Promise((resolve) => (resolveHead = resolve)));
+    const controller = new AbortController();
+    const onLive = vi.fn();
+    onLiveStream(controller.signal, onLive);
+    const pending = relayFetch(URL_, {
+      headers: { accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+    expect(onLive).not.toHaveBeenCalled();
+    push({ live: true });
+    expect(onLive).toHaveBeenCalledTimes(1);
+    // Once is enough.
+    push({ live: true });
+    expect(onLive).toHaveBeenCalledTimes(1);
+    resolveHead(head());
+    const reader = (await pending).body!.getReader();
+    push({ text: 'data: a\n\n' });
+    expect(decode((await reader.read()).value)).toBe('data: a\n\n');
+  });
+
+  it('tells no one the stream is live once the head has come', async () => {
+    const controller = new AbortController();
+    const onLive = vi.fn();
+    onLiveStream(controller.signal, onLive);
+    await relayFetch(URL_, {
+      headers: { accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+    push({ live: true });
+    expect(onLive).not.toHaveBeenCalled();
   });
 
   it('takes chunks that arrive before the head', async () => {
@@ -210,6 +244,37 @@ describe('the main thread’s fetch, streaming', () => {
     await expect(pending).rejects.toBe(controller.signal.reason);
     expect(call).toHaveBeenCalledWith('abortFetch', id);
     expect(listeners.size).toBe(0);
+  });
+
+  it('rejects when aborted after the body’s end but before the head, as a body in one piece arrives', async () => {
+    let resolveHead!: (value: RelayedResponse) => void;
+    answerWith(new Promise((resolve) => (resolveHead = resolve)));
+    const controller = new AbortController();
+    const pending = relayFetch(URL_, {
+      headers: { accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+    // The background thread's fallback sends the whole body, and its end,
+    // before it answers with the head.
+    push({ text: 'whole' });
+    push({ end: true });
+    controller.abort();
+    resolveHead(head());
+
+    await expect(pending).rejects.toBe(controller.signal.reason);
+  });
+
+  it('ignores an abort once the head has come and the body has ended', async () => {
+    const controller = new AbortController();
+    const response = await relayFetch(URL_, {
+      headers: { accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+    push({ text: 'all' });
+    push({ end: true });
+    controller.abort();
+
+    expect(await response.text()).toBe('all');
   });
 
   it('errors the body with the signal’s reason when aborted mid-stream, and stops the background thread', async () => {

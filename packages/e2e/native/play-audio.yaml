@@ -34,8 +34,14 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: 'Away: \d+s \w+'
     timeout: 15000
+# Playing, or ended: the track is 20 seconds long, and on a slow CI runner the
+# app can be away longer than what's left of it. On a PR's run of 2026-12-02
+# (46946226368), launchApp took 10 seconds and the 6-second wait took 9, so
+# the app came back after about 19 and read "Away: 15s ended": the track had
+# played on to its end. A track the shell paused as the app left reads
+# "Away: 0s paused", which this still fails.
 - assertVisible:
-    text: 'Away: ([4-9]|1\d)s playing'
+    text: 'Away: ([4-9]|1\d)s (playing|ended)'
     label: The track played on while the app was on the home screen
 - tapOn: Stop audio
 - assertVisible: 'Play: tap'

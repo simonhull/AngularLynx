@@ -1057,6 +1057,7 @@ const applyFixtures = (appDir: string, tailwind: '3' | '4' | false) => {
     'overlays.ts',
     'contacts.ts',
     'audio.ts',
+    'places.ts',
     'globals.ts',
     'recycled-list.ts',
   ]) {
@@ -1123,6 +1124,10 @@ export const routes: Routes = [
   {
     path: 'audio',
     loadComponent: () => import('./audio').then((m) => m.AudioRoute),
+  },
+  {
+    path: 'places',
+    loadComponent: () => import('./places').then((m) => m.PlacesRoute),
   },
   {
     path: 'globals',
@@ -1849,8 +1854,12 @@ const addNfc = (appDir: string) => {
 /**
  * Asks for the location (`permissions.location`), so the native builds keep
  * the shells' geolocation module (#916), and geolocation.yaml finds the
- * phone where Maestro puts the simulator and the emulator. compile-features.ts
- * builds the shells without it, as most apps get them.
+ * phone where Maestro puts the simulator and the emulator. It asks for the
+ * location all the time too (`permissions.locationAlways`), and turns on
+ * `backgroundLocation`, which keep the shells' Always and area code and the
+ * background watches' mode and service (#1007), for the places page's
+ * flows. compile-features.ts builds the shells without any of it, and with
+ * the location alone, as most apps get them.
  */
 const addLocation = (appDir: string) => {
   step('Layer 2: ask for the location, so the native builds keep their module');
@@ -1870,7 +1879,9 @@ const addLocation = (appDir: string) => {
   options['permissions'] = {
     ...(options['permissions'] as Record<string, string> | undefined),
     location: 'Finds the phone in the end-to-end tests',
+    locationAlways: 'Hears the phone reach an area in the end-to-end tests',
   };
+  options['backgroundLocation'] = true;
   writeFileSync(workspacePath, `${JSON.stringify(workspace, null, 2)}\n`);
 };
 

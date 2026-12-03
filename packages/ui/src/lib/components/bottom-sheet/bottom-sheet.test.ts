@@ -597,10 +597,12 @@ class DetentHost {
   imports: [UiBottomSheet, LYNX_ELEMENTS],
   template: `
     <ui-bottom-sheet><text>First</text></ui-bottom-sheet>
-    <ui-bottom-sheet><text>Second</text></ui-bottom-sheet>
+    <ui-bottom-sheet [(open)]="secondOpen"><text>Second</text></ui-bottom-sheet>
   `,
 })
-class TwoSheets {}
+class TwoSheets {
+  readonly secondOpen = signal(false);
+}
 
 /**
  * Two sheets an app shows one after the other, for a warm-up its first
@@ -1145,6 +1147,28 @@ describe('UiBottomSheet detents and glass variant', () => {
       expect(style(sheet.panel, 'transform')).toBe('translateY(0px)');
     });
 
+    it("doesn't move up off the screen's bottom when the screen grows during a drag", async () => {
+      const sheet = await renderDetents();
+      await layOut(sheet);
+      await openSheet(sheet.host);
+
+      fireEvent.touchstart(sheet.handle, touchAt(MEDIUM));
+      // The screen grows under the finger, as on a rotation or a foldable's
+      // window: the large detent with it.
+      fireEvent.layoutchange(sheet.backdrop, {
+        detail: { height: SCREEN + 100, width: WIDTH },
+      });
+      fireEvent.layoutchange(sheet.large, { detail: { height: LARGE + 100 } });
+      await waitForUpdate();
+      fireEvent.touchmove(sheet.handle, touchAt(0));
+      await waitForUpdate();
+      // Laid out at the large detent as it was when the drag began, and
+      // drawn no higher than that layout: its bottom stays on the screen's.
+      expect(style(sheet.panel, 'transform')).toMatch(/^translateY\(0px\)/);
+      fireEvent.touchend(sheet.handle, { eventType: 'catchEvent' });
+      await waitForUpdate();
+    });
+
     it('waits for the screen to be laid out before opening at a detent', async () => {
       const sheet = await renderDetents();
       sheet.host.open.set(true);
@@ -1611,6 +1635,39 @@ describe('UiBottomSheet detents and glass variant', () => {
         await after(3 * FRAME + WARM_UP);
         expect(first!.getAttribute('visible')).toBe('false');
         expect(second!.getAttribute('visible')).toBe('false');
+      });
+
+      it("doesn't once another sheet has opened before its time", async () => {
+        vi.stubGlobal('SystemInfo', ANDROID);
+        const { container, componentRef } = await render(TwoSheets, {
+          providers: [
+            { provide: LynxAccessibilitySettings, useValue: settings },
+          ],
+        });
+        await waitForUpdate();
+        const [first, second] = container.querySelectorAll('overlay');
+        // Each time the first sheet's overlay, which holds the claim, shows
+        // or hides.
+        const shown: (string | null)[] = [];
+        const observer = new MutationObserver(() =>
+          shown.push(first!.getAttribute('visible')),
+        );
+        observer.observe(first!, { attributes: true });
+
+        // The second sheet opens and closes before the first's warm-up is
+        // due: its opening drew what the warm-up would have.
+        componentRef.instance.secondOpen.set(true);
+        for (let i = 0; i < 3; i++) await waitForUpdate();
+        await after(FRAME + 4);
+        expect(second!.getAttribute('visible')).toBe('true');
+        componentRef.instance.secondOpen.set(false);
+        await after(CLOSED);
+        expect(second!.getAttribute('visible')).toBe('false');
+
+        await untilWarm();
+        await after(4 * FRAME);
+        observer.disconnect();
+        expect(shown).not.toContain('true');
       });
     });
   });

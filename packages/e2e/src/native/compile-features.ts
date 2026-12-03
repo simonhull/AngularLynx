@@ -61,6 +61,13 @@ import {
  * with `"join": true` alone, which keeps the module without its location
  * code (`// angular-lynx:wifi-read`): only a build shows the module still
  * compiles once those lines are taken out.
+ *
+ * The E2E app asks for `permissions.location`, `permissions.locationAlways`
+ * and `backgroundLocation` (#1007). `canvas-2d` keeps the location alone, as
+ * an app that finds the phone only while it's in use, which keeps the
+ * geolocation module without its Always and area code
+ * (`// angular-lynx:location-always`), Android's area receiver, its location
+ * service and iOS's location background mode.
  */
 export const VARIANTS: readonly {
   readonly name: string;
@@ -71,6 +78,11 @@ export const VARIANTS: readonly {
   readonly savePhotos: boolean;
   /** Whether it sets `"wifi": { "join": true }`, and no more of `wifi`. */
   readonly wifiJoin: boolean;
+  /**
+   * Whether it keeps `permissions.location`, without `locationAlways` or
+   * `backgroundLocation`.
+   */
+  readonly location: boolean;
   readonly plugin?: boolean;
 }[] = [
   {
@@ -81,6 +93,7 @@ export const VARIANTS: readonly {
     camera: false,
     savePhotos: false,
     wifiJoin: false,
+    location: false,
     plugin: true,
   },
   {
@@ -91,6 +104,7 @@ export const VARIANTS: readonly {
     camera: true,
     savePhotos: true,
     wifiJoin: true,
+    location: true,
   },
 ];
 
@@ -260,12 +274,41 @@ const WIFI_PROBES: Record<Platform, string> = {
 };
 
 /**
- * The geolocation module, which the variants build without, as most apps
- * are: the E2E app sets angular.json's `permissions.location` (issue #916).
+ * The geolocation module, which a variant keeps only with `location`: the
+ * E2E app sets angular.json's `permissions.location` (issue #916), which
+ * most apps don't.
  */
 const GEOLOCATION_PROBES: Record<Platform, string> = {
   ios: 'App/GeolocationModule.swift',
   android: 'app/src/main/java/dev/angularlynx/shell/GeolocationModule.kt',
+};
+
+/**
+ * What `permissions.locationAlways` and `backgroundLocation` add, which no
+ * variant keeps (issue #1007): a call only the Always and area code makes
+ * (whose markers it's between), and on Android the area receiver and the
+ * location service, and on iOS the location background mode.
+ */
+const LOCATION_ALWAYS_PROBES: Record<
+  Platform,
+  {
+    readonly call: string;
+    readonly files: readonly string[];
+    readonly infoPlistText?: string;
+  }
+> = {
+  ios: {
+    call: 'requestAlwaysAuthorization()',
+    files: [],
+    infoPlistText: '<string>location</string>',
+  },
+  android: {
+    call: 'addProximityAlert(',
+    files: [
+      'app/src/main/java/dev/angularlynx/shell/GeolocationRegionReceiver.kt',
+      'app/src/main/java/dev/angularlynx/shell/LocationService.kt',
+    ],
+  },
 };
 
 /**
@@ -346,6 +389,7 @@ export const compileFeatureVariants = async ({
       camera,
       savePhotos,
       wifiJoin,
+      location,
       plugin,
     } of VARIANTS) {
       step(`The ${platform} project with ${name}`);
@@ -385,10 +429,11 @@ export const compileFeatureVariants = async ({
           outputDir: path.join(variantDir, 'out'),
           log,
           // Without storeReview, calendar, signInWithApple, tracking, nfc,
-          // microphone, contacts, motion, backgroundAudio and location, which the E2E app sets and most
-          // apps don't, and the app's permissions without the ones the variant
-          // leaves out. The plugin is relative to the project's root, as
-          // angular.json would list it.
+          // microphone, contacts, motion, backgroundAudio,
+          // backgroundLocation and locationAlways, which the E2E app sets
+          // and most apps don't, and the app's permissions without the ones
+          // the variant leaves out (location among them). The plugin is
+          // relative to the project's root, as angular.json would list it.
           overrides: {
             storeReview: false,
             calendar: false,
@@ -397,6 +442,7 @@ export const compileFeatureVariants = async ({
             wifi: wifiJoin ? { join: true } : {},
             motion: false,
             backgroundAudio: false,
+            backgroundLocation: false,
             permissions: Object.fromEntries(
               Object.entries(appPermissions).filter(
                 ([permission]) =>
@@ -404,7 +450,8 @@ export const compileFeatureVariants = async ({
                   permission !== 'nfc' &&
                   permission !== 'microphone' &&
                   permission !== 'contacts' &&
-                  permission !== 'location' &&
+                  permission !== 'locationAlways' &&
+                  (location || permission !== 'location') &&
                   (biometrics || permission !== 'biometrics') &&
                   (camera || permission !== 'camera') &&
                   (savePhotos || permission !== 'savePhotos'),
@@ -491,9 +538,41 @@ export const compileFeatureVariants = async ({
             `${name}: the generated project still has ${TRACKING_PROBES[platform]}, though the variant builds without permissions.tracking.`,
           );
         }
-        if (existsSync(path.join(projectDir, GEOLOCATION_PROBES[platform]))) {
+        const geolocationModule = path.join(
+          projectDir,
+          GEOLOCATION_PROBES[platform],
+        );
+        if (existsSync(geolocationModule) !== location) {
           failures.push(
-            `${name}: the generated project still has ${GEOLOCATION_PROBES[platform]}, though the variant builds without permissions.location.`,
+            `${name}: the generated project ${location ? 'has no' : 'still has'} ${GEOLOCATION_PROBES[platform]}, though the variant builds ${location ? 'with' : 'without'} permissions.location.`,
+          );
+        }
+        const always = LOCATION_ALWAYS_PROBES[platform];
+        if (
+          location &&
+          existsSync(geolocationModule) &&
+          readFileSync(geolocationModule, 'utf8').includes(always.call)
+        ) {
+          failures.push(
+            `${name}: ${GEOLOCATION_PROBES[platform]} still calls ${always.call}, though the variant builds without permissions.locationAlways.`,
+          );
+        }
+        for (const file of always.files) {
+          if (existsSync(path.join(projectDir, file))) {
+            failures.push(
+              `${name}: the generated project still has ${file}, though the variant builds without permissions.locationAlways and backgroundLocation.`,
+            );
+          }
+        }
+        if (
+          always.infoPlistText &&
+          readFileSync(
+            path.join(projectDir, 'App/Info.plist'),
+            'utf8',
+          ).includes(always.infoPlistText)
+        ) {
+          failures.push(
+            `${name}: App/Info.plist still has the location background mode, though the variant builds without backgroundLocation.`,
           );
         }
         if (existsSync(path.join(projectDir, NFC_PROBES[platform]))) {

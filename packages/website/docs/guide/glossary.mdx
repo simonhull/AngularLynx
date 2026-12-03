@@ -226,6 +226,10 @@ The NFC Data Exchange Format: the list of records an NFC tag holds, such as a li
 
 ## Native code
 
+### Eject
+
+Writing the generated Xcode and Android Studio projects into your project, with `ng generate @blotch/angular-lynx:eject`, so you can change anything in them. It's one-way: angular.json's app options stop applying to them, except the signing options, and AngularLynx updates no longer update them. See [Eject the native projects](/guide/native-apps/eject).
+
 ### Selector
 
 The name Objective-C gives a method, which Swift writes as `#selector(greet(_:))`. Lynx calls a native module's methods, and sets an element's props, by these names: a module's `methodLookup` maps each JavaScript method name to one. See [Write a native module](/guide/native-plugins/modules).

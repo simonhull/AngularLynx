@@ -212,7 +212,7 @@ On iOS and Android, its background, border, box shadow and `outline` go into the
 - **`x` and `y`** on a child's touch are measured from the child.
 - **`pageX` and `pageY`** are where the finger is from the Lynx view's top left.
 
-On Android, `pageX` and `pageY` are right for a container whose window fills the screen, as a `BottomSheetDialog`'s does. Some containers start elsewhere, such as a `PopupWindow` or a dialog in the middle of the screen. There, `pageX` and `pageY` are off by the window's place on the screen, since Lynx measures from one window to another without it. `x` and `y` are still right.
+They hold in any container, including one whose window doesn't fill the screen, such as a `PopupWindow` or a dialog in the middle of the screen.
 
 ## Related
 

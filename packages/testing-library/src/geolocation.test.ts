@@ -21,6 +21,8 @@ import {
   render,
   screen,
   setLocation,
+  setLocationAlways,
+  setLocationAlwaysAnswer,
   setLocationAnswer,
   setLocationEnabled,
   setLocationPermission,
@@ -101,6 +103,84 @@ class RunTracker {
         (watch) => this.#watch.set(watch),
         (error: GeolocationError) => this.#refused.set(error.code),
       );
+  }
+}
+
+/** About 200 meters around Westminster. */
+const SHOP = { ...WESTMINSTER, radius: 200 };
+
+/** About 1.1 kilometers north of it. */
+const AWAY = { latitude: 51.5107, longitude: -0.1246 };
+
+@Component({
+  selector: 'shop-arrival',
+  imports: [LYNX_ELEMENTS],
+  template: `
+    <view (bindtap)="askAlways()"><text>Ask always</text></view>
+    <text>Always: {{ geolocation.always() }}</text>
+    <text>Events: {{ events().join(' ') || 'none' }}</text>
+    <text>Ended: {{ ended() }}</text>
+  `,
+})
+class ShopArrival {
+  readonly geolocation = inject(LynxGeolocation);
+  readonly events = signal<string[]>([]);
+  readonly #watch = signal<GeolocationWatch | undefined>(undefined);
+  readonly #refused = signal<string | undefined>(undefined);
+  /** Why the watch ended, or didn't start: `no` while it runs. */
+  readonly ended = computed(() => {
+    const watch = this.#watch();
+    if (this.#refused()) return this.#refused();
+    if (!watch || watch.watching()) return 'no';
+    return watch.error()?.code ?? 'yes';
+  });
+
+  constructor() {
+    this.geolocation
+      .watchRegion(SHOP, (event) =>
+        this.events.update((events) => [...events, event]),
+      )
+      .then(
+        (watch) => this.#watch.set(watch),
+        (error: GeolocationError) => this.#refused.set(error.code),
+      );
+  }
+
+  async askAlways() {
+    await this.geolocation.requestPermission({ always: true });
+  }
+}
+
+@Component({
+  selector: 'always-ask',
+  imports: [LYNX_ELEMENTS],
+  template: `
+    <view (bindtap)="ask()"><text>Ask always</text></view>
+    <text>State: {{ geolocation.state() }}</text>
+    <text>Always: {{ geolocation.always() }}</text>
+  `,
+})
+class AlwaysAsk {
+  readonly geolocation = inject(LynxGeolocation);
+
+  async ask() {
+    await this.geolocation.requestPermission({ always: true });
+  }
+}
+
+@Component({
+  selector: 'background-run',
+  imports: [LYNX_ELEMENTS],
+  template: `<text>Points: {{ route().length }}</text>`,
+})
+class BackgroundRun {
+  readonly route = signal<GeolocationPosition[]>([]);
+
+  constructor() {
+    void inject(LynxGeolocation).watchPosition(
+      { background: { title: 'Run in progress' } },
+      (position) => this.route.update((route) => [...route, position]),
+    );
   }
 }
 
@@ -249,6 +329,172 @@ describe('LynxGeolocation under the testing library', () => {
 
   it('starts each test from a fresh install', () => {
     expect(locationPrompts()).toBe(0);
+  });
+
+  it('asks for the location all the time after the location, once, and allows it by default', async () => {
+    await render(AlwaysAsk);
+    await settle();
+    expect(screen.getByText('Always: false')).toBeInTheDocument();
+    tap('Ask always');
+    await settle();
+    expect(screen.getByText('State: precise')).toBeInTheDocument();
+    expect(screen.getByText('Always: true')).toBeInTheDocument();
+    expect(locationPrompts()).toBe(2);
+    tap('Ask always');
+    await settle();
+    expect(locationPrompts()).toBe(2);
+  });
+
+  it('keeps the location to while the app is in use as setLocationAlwaysAnswer() says, and asks for it once', async () => {
+    setLocationAlwaysAnswer(false);
+    setLocationPermission('approximate');
+    await render(AlwaysAsk);
+    tap('Ask always');
+    await settle();
+    expect(screen.getByText('Always: false')).toBeInTheDocument();
+    expect(locationPrompts()).toBe(1);
+    tap('Ask always');
+    await settle();
+    expect(locationPrompts()).toBe(1);
+  });
+
+  it('asks for nothing all the time once the location is refused, or Location is off', async () => {
+    setLocationAnswer('denied');
+    await render(AlwaysAsk);
+    tap('Ask always');
+    await settle();
+    expect(screen.getByText('State: denied')).toBeInTheDocument();
+    expect(screen.getByText('Always: false')).toBeInTheDocument();
+    expect(locationPrompts()).toBe(1);
+    setLocationPermission('precise');
+    setLocationEnabled(false);
+    tap('Ask always');
+    await settle();
+    expect(screen.getByText('State: off')).toBeInTheDocument();
+    expect(locationPrompts()).toBe(1);
+  });
+
+  it('reports the location all the time as setLocationAlways() sets it, while the location is allowed', async () => {
+    setLocationAlways(true);
+    await render(AlwaysAsk);
+    await settle();
+    // Not yet asked for the location at all.
+    expect(screen.getByText('Always: false')).toBeInTheDocument();
+    setLocationPermission('approximate');
+    await settle();
+    expect(screen.getByText('Always: true')).toBeInTheDocument();
+    setLocationAlways(false);
+    await settle();
+    expect(screen.getByText('Always: false')).toBeInTheDocument();
+    // Chosen in Settings, so asking shows no prompt.
+    tap('Ask always');
+    await settle();
+    expect(locationPrompts()).toBe(0);
+  });
+
+  it('enters an area the phone is in as the watch starts, after asking, and leaves it as the phone does', async () => {
+    setLocation(WESTMINSTER);
+    await render(ShopArrival);
+    await settle();
+    expect(locationPrompts()).toBe(2);
+    expect(screen.getByText('Always: true')).toBeInTheDocument();
+    expect(screen.getByText('Events: enter')).toBeInTheDocument();
+    // Still inside, about 110 meters north: nothing new.
+    setLocation({ latitude: 51.5017, longitude: -0.1246 });
+    setLocation(AWAY);
+    await settle();
+    expect(screen.getByText('Events: enter exit')).toBeInTheDocument();
+    expect(screen.getByText('Ended: no')).toBeInTheDocument();
+  });
+
+  it('says nothing for a phone outside the area at the start, and enters as it comes in', async () => {
+    setLocationPermission('precise');
+    setLocationAlways(true);
+    setLocation(AWAY);
+    await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Events: none')).toBeInTheDocument();
+    setLocation(AWAY);
+    setLocation(WESTMINSTER);
+    await settle();
+    expect(screen.getByText('Events: enter')).toBeInTheDocument();
+  });
+
+  it('refuses an area without the location all the time', async () => {
+    setLocationAlwaysAnswer(false);
+    await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Ended: denied')).toBeInTheDocument();
+  });
+
+  it('refuses an area without the precise location', async () => {
+    setLocationPermission('approximate');
+    setLocationAlways(true);
+    await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Ended: denied')).toBeInTheDocument();
+  });
+
+  it('refuses an area while Location is off, or the location is refused', async () => {
+    setLocationEnabled(false);
+    const { unmount } = await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Ended: off')).toBeInTheDocument();
+    unmount();
+    setLocationEnabled(true);
+    setLocationAnswer('denied');
+    await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Ended: denied')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the location all the time is taken back', () => setLocationAlways(false)],
+    [
+      'only the approximate location is left',
+      () => setLocationPermission('approximate'),
+    ],
+    ['the location is refused', () => setLocationPermission('denied')],
+  ])('ends an area when %s', async (_, change) => {
+    setLocationPermission('precise');
+    setLocationAlways(true);
+    await render(ShopArrival);
+    await settle();
+    expect(screen.getByText('Ended: no')).toBeInTheDocument();
+    change();
+    await settle();
+    expect(screen.getByText('Ended: denied')).toBeInTheDocument();
+  });
+
+  it('ends an area when Location turns off', async () => {
+    setLocationPermission('precise');
+    setLocationAlways(true);
+    await render(ShopArrival);
+    await settle();
+    setLocationEnabled(false);
+    await settle();
+    expect(screen.getByText('Ended: off')).toBeInTheDocument();
+  });
+
+  it('stops an area with its component', async () => {
+    setLocationPermission('precise');
+    setLocationAlways(true);
+    const { unmount } = await render(ShopArrival);
+    await settle();
+    unmount();
+    await settle();
+    expect(() => setLocation(WESTMINSTER)).not.toThrow();
+  });
+
+  it('runs a background watch as any other', async () => {
+    setLocationPermission('precise');
+    setLocation(WESTMINSTER);
+    await render(BackgroundRun);
+    await settle();
+    expect(screen.getByText('Points: 1')).toBeInTheDocument();
+    setLocation(AWAY);
+    await settle();
+    expect(screen.getByText('Points: 2')).toBeInTheDocument();
   });
 
   it('needs the environment the setup file installs', () => {

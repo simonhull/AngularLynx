@@ -846,6 +846,27 @@ export const FLOWS: readonly Flow[] = [
     only: { host: 'shell' },
   },
   {
+    file: 'background-location.yaml',
+    seconds: 40,
+    description:
+      'follows the phone with a watch that goes on through the home screen',
+    // Only the app's own builds have the geolocation module, and the
+    // background mode or service only with angular.json's
+    // backgroundLocation, which the harness sets. Lynx Explorer answers
+    // unavailable.
+    only: { host: 'shell' },
+  },
+  {
+    file: 'region.yaml',
+    seconds: 45,
+    description:
+      'hears the phone enter and leave an area, after asking for the location all the time',
+    // Only the app's own builds have the area code, and only with
+    // angular.json's permissions.locationAlways, which the harness sets.
+    // Lynx Explorer answers unavailable.
+    only: { host: 'shell' },
+  },
+  {
     file: 'save-photo.yaml',
     seconds: 34,
     description: 'saves a photo to the library with LynxPhotoLibrary',

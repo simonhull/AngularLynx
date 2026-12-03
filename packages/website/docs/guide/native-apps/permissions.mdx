@@ -36,20 +36,21 @@ The biometrics reason is the exception. It's also the prompt's default text, on 
 
 ## Every key
 
-| Key             | What it's for                                                    | Turns on                                                                                                                                           |
-| --------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `camera`        | Taking photos and scanning codes                                 | [`LynxBarcodeScanner`](/api/angular-lynx/hardware/barcode-scanner), [`LynxImagePicker`](/guide/image-picker#take-a-photo-with-the-camera)'s camera |
-| `microphone`    | Recording audio                                                  | [`LynxAudioRecorder`](/api/angular-lynx/hardware/audio-recorder)                                                                                   |
-| `location`      | Finding the phone while the app is in use                        | [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation)                                                                                        |
-| `photos`        | Reading the photo library, on iOS only                           | Nothing. `LynxImagePicker` and `LynxPhotoLibrary` don't need it                                                                                    |
-| `savePhotos`    | Adding images and videos to the photo library                    | [`LynxPhotoLibrary`](/api/angular-lynx/media/photo-library)                                                                                        |
-| `contacts`      | Reading the address book                                         | [`LynxContacts`](/api/angular-lynx/media/contacts)`.getAll()`. Picking a contact needs no permission                                               |
-| `notifications` | Showing notifications                                            | Nothing. It declares Android's permission                                                                                                          |
-| `localNetwork`  | Connecting to devices or servers on the local network            | Nothing. iOS 14 and later ask first                                                                                                                |
-| `biometrics`    | Face ID, Touch ID or a fingerprint                               | [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics), and `LynxSecureStorage`'s `requireBiometrics`                                           |
-| `bluetooth`     | Connecting to Bluetooth LE devices                               | [`LynxBluetooth`](/api/angular-lynx/hardware/bluetooth)                                                                                            |
-| `tracking`      | The tracking prompt an app with ads or install attribution needs | [`LynxTracking`](/api/angular-lynx/accounts/tracking)                                                                                              |
-| `nfc`           | Reading and writing NFC tags                                     | [`LynxNfc`](/api/angular-lynx/hardware/nfc), and iOS's NFC Tag Reading [entitlement](/guide/glossary#entitlement)                                  |
+| Key              | What it's for                                                    | Turns on                                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `camera`         | Taking photos and scanning codes                                 | [`LynxBarcodeScanner`](/api/angular-lynx/hardware/barcode-scanner), [`LynxImagePicker`](/guide/image-picker#take-a-photo-with-the-camera)'s camera                             |
+| `microphone`     | Recording audio                                                  | [`LynxAudioRecorder`](/api/angular-lynx/hardware/audio-recorder)                                                                                                               |
+| `location`       | Finding the phone while the app is in use                        | [`LynxGeolocation`](/api/angular-lynx/hardware/geolocation)                                                                                                                    |
+| `locationAlways` | Finding the phone while the app isn't in use, for areas          | `LynxGeolocation`'s [`always`](/api/angular-lynx/hardware/geolocation#always) and [`watchRegion()`](/api/angular-lynx/hardware/geolocation#hear-when-the-phone-enters-an-area) |
+| `photos`         | Reading the photo library, on iOS only                           | Nothing. `LynxImagePicker` and `LynxPhotoLibrary` don't need it                                                                                                                |
+| `savePhotos`     | Adding images and videos to the photo library                    | [`LynxPhotoLibrary`](/api/angular-lynx/media/photo-library)                                                                                                                    |
+| `contacts`       | Reading the address book                                         | [`LynxContacts`](/api/angular-lynx/media/contacts)`.getAll()`. Picking a contact needs no permission                                                                           |
+| `notifications`  | Showing notifications                                            | Nothing. It declares Android's permission                                                                                                                                      |
+| `localNetwork`   | Connecting to devices or servers on the local network            | Nothing. iOS 14 and later ask first                                                                                                                                            |
+| `biometrics`     | Face ID, Touch ID or a fingerprint                               | [`LynxBiometrics`](/api/angular-lynx/hardware/biometrics), and `LynxSecureStorage`'s `requireBiometrics`                                                                       |
+| `bluetooth`      | Connecting to Bluetooth LE devices                               | [`LynxBluetooth`](/api/angular-lynx/hardware/bluetooth)                                                                                                                        |
+| `tracking`       | The tracking prompt an app with ads or install attribution needs | [`LynxTracking`](/api/angular-lynx/accounts/tracking)                                                                                                                          |
+| `nfc`            | Reading and writing NFC tags                                     | [`LynxNfc`](/api/angular-lynx/hardware/nfc), and iOS's NFC Tag Reading [entitlement](/guide/glossary#entitlement)                                                              |
 
 Without its key, a feature's native code is left out of the app. See [Without the setting](/guide/native-apps/device-features#without-the-setting).
 
@@ -57,6 +58,7 @@ Without its key, a feature's native code is left out of the app. See [Without th
 
 - **`camera`:** Android's barcode scanner runs in Google Play services and needs no permission. Android still declares the camera, which it asks for before `LynxImagePicker` opens the camera app.
 - **`location`:** Android asks for both coarse and fine location, so from Android 12 the person can choose approximate. Reading the Wi-Fi network's name with `wifi.readCurrentNetwork` needs it too.
+- **`locationAlways`:** needs `location` too. Google Play accepts `ACCESS_BACKGROUND_LOCATION` only with its background location declaration. A watch that goes on in the background doesn't need it: that's the `backgroundLocation` switch. See [Follow the phone in the background](/api/angular-lynx/hardware/geolocation#follow-the-phone-in-the-background).
 - **`photos`:** Android declares nothing for it. Google Play rejects an app that asks to read the whole library without a core need for it.
 - **`bluetooth`:** Android asks for nearby devices from Android 12, and for location before it. An app without `bluetooth` has no Bluetooth code at all.
 - **`tracking`:** it also adds Google Play's advertising ID library to the Android app. Android 13 and later give an app that doesn't declare `AD_ID` a zeroed advertising ID.
@@ -67,20 +69,21 @@ Without its key, a feature's native code is left out of the app. See [Without th
 :::details What each key writes
 The camera, microphone, location, Bluetooth LE and NFC hardware are also declared with `android:required="false"`.
 
-| Key             | iOS (Info.plist)                      | Android (manifest)                                                                                                 |
-| --------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `camera`        | `NSCameraUsageDescription`            | `CAMERA`                                                                                                           |
-| `microphone`    | `NSMicrophoneUsageDescription`        | `RECORD_AUDIO`                                                                                                     |
-| `location`      | `NSLocationWhenInUseUsageDescription` | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`                                                                   |
-| `photos`        | `NSPhotoLibraryUsageDescription`      | None                                                                                                               |
-| `savePhotos`    | `NSPhotoLibraryAddUsageDescription`   | `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`, up to Android 9                                              |
-| `contacts`      | `NSContactsUsageDescription`          | `READ_CONTACTS`                                                                                                    |
-| `notifications` | None                                  | `POST_NOTIFICATIONS`                                                                                               |
-| `localNetwork`  | `NSLocalNetworkUsageDescription`      | None                                                                                                               |
-| `biometrics`    | `NSFaceIDUsageDescription`            | `USE_BIOMETRIC`                                                                                                    |
-| `bluetooth`     | `NSBluetoothAlwaysUsageDescription`   | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, and up to Android 11 `BLUETOOTH`, `BLUETOOTH_ADMIN`, `ACCESS_FINE_LOCATION` |
-| `tracking`      | `NSUserTrackingUsageDescription`      | `com.google.android.gms.permission.AD_ID`                                                                          |
-| `nfc`           | `NFCReaderUsageDescription`           | `NFC`                                                                                                              |
+| Key              | iOS (Info.plist)                               | Android (manifest)                                                                                                 |
+| ---------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `camera`         | `NSCameraUsageDescription`                     | `CAMERA`                                                                                                           |
+| `microphone`     | `NSMicrophoneUsageDescription`                 | `RECORD_AUDIO`                                                                                                     |
+| `location`       | `NSLocationWhenInUseUsageDescription`          | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`                                                                   |
+| `locationAlways` | `NSLocationAlwaysAndWhenInUseUsageDescription` | `ACCESS_BACKGROUND_LOCATION`                                                                                       |
+| `photos`         | `NSPhotoLibraryUsageDescription`               | None                                                                                                               |
+| `savePhotos`     | `NSPhotoLibraryAddUsageDescription`            | `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`, up to Android 9                                              |
+| `contacts`       | `NSContactsUsageDescription`                   | `READ_CONTACTS`                                                                                                    |
+| `notifications`  | None                                           | `POST_NOTIFICATIONS`                                                                                               |
+| `localNetwork`   | `NSLocalNetworkUsageDescription`               | None                                                                                                               |
+| `biometrics`     | `NSFaceIDUsageDescription`                     | `USE_BIOMETRIC`                                                                                                    |
+| `bluetooth`      | `NSBluetoothAlwaysUsageDescription`            | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, and up to Android 11 `BLUETOOTH`, `BLUETOOTH_ADMIN`, `ACCESS_FINE_LOCATION` |
+| `tracking`       | `NSUserTrackingUsageDescription`               | `com.google.android.gms.permission.AD_ID`                                                                          |
+| `nfc`            | `NFCReaderUsageDescription`                    | `NFC`                                                                                                              |
 
 :::
 

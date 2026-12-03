@@ -1,6 +1,7 @@
 export {
   listenForScrollsFromTheStart,
   LynxElement,
+  markLabelTargetsMoved,
   markTreeFlushed,
   needsTreeFlush,
   processPendingAttributeRemovals,

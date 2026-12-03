@@ -62,6 +62,24 @@ export const PERMISSION_MAP: Record<
     ],
     androidFeatures: ['android.hardware.location'],
   },
+  // Where the phone is while the app isn't in use, for LynxGeolocation's
+  // requestPermission({ always: true }) and watchRegion(), and needed with
+  // `location`, whose module asks for it. iOS asks with this reason, once
+  // the app has "while using" (or in the first prompt, which grants Always
+  // for now and asks the person whether to keep it the first time the app
+  // hears about an area in the background). Android 10 asks in a prompt,
+  // and 11 and later send
+  // the person to the app's location settings. Google Play only lets an app
+  // declare ACCESS_BACKGROUND_LOCATION with its background location
+  // declaration, which is why a watch that goes on in the background
+  // (`backgroundLocation`) doesn't need it: a foreground service has the
+  // "while using" permission. The shells' Always and area code is only in
+  // apps that ask for this (`angular-lynx:location-always` markers): App
+  // Store Connect flags an app whose code asks for Always without the reason.
+  locationAlways: {
+    ios: ['NSLocationAlwaysAndWhenInUseUsageDescription'],
+    android: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
+  },
   // Reading the photo library, on iOS only. Nothing in the shells reads it:
   // LynxImagePicker uses PHPicker and Android's Photo Picker, which need no
   // permission. Android declares nothing for it, since Google Play rejects

@@ -541,13 +541,18 @@ jobs:
       # build-app's upload step is still finishing it: on a PR's run of
       # 2026-11-27 (#862), download-artifact found no artifact of that name
       # in the second the listing showed it, and the upload step ended. So the
-      # wait also needs that step done. On a re-run that didn't re-run
-      # build-app, the jobs API answers with build-app's latest attempt,
-      # whose upload is done.
+      # wait also needs that step done.
       #
       # build-app keeps going after that step, to build the APK, so the wait
       # reads the step's conclusion rather than the job's. That also lets the
       # iOS flows run when only the Android build fails.
+      #
+      # A job that ended in success uploaded the app too, since every step
+      # has to succeed for that, so the wait takes that as well. It needs to:
+      # a re-run that doesn't re-run build-app (re-running a failed iOS shard
+      # alone, #1048) carries build-app into the new attempt as a copy that
+      # keeps its conclusion but lists no steps, so a wait for the step alone
+      # never ended, and the shard timed out after 25 minutes.
       - name: Wait for build-app's app
         timeout-minutes: 25
         env:
@@ -560,7 +565,9 @@ jobs:
             if count=$(gh api "$runs/artifacts?name=$ARTIFACT" --jq .total_count); then
               if [ "${count:-0}" != 0 ]; then
                 if uploaded=$(gh api --paginate "$runs/jobs" --jq "$build_app
-                  | .steps[] | select(.name == \"Upload the app\") | .conclusion"); then
+                  | select(.conclusion == \"success\"
+                    or any(.steps[]; .name == \"Upload the app\" and .conclusion == \"success\"))
+                  | \"success\""); then
                   if [ "$uploaded" = success ]; then
                     break
                   fi

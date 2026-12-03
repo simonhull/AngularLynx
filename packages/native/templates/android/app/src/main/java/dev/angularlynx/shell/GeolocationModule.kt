@@ -2,6 +2,7 @@ package dev.angularlynx.shell
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -26,6 +27,8 @@ import com.lynx.react.bridge.JavaOnlyArray
 import com.lynx.react.bridge.JavaOnlyMap
 import com.lynx.react.bridge.ReadableMap
 import com.lynx.tasm.behavior.LynxContext
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
@@ -34,19 +37,26 @@ import kotlin.math.min
 /**
  * The native module behind the runtime's `LynxGeolocation`, which calls it as
  * `NativeModules.AngularLynxGeolocation` (from the background thread, where
- * NativeModules lives): where the phone is, once or as it moves, while the
- * app is in use, from Android's own `LocationManager`, so it needs no Google
- * Play services.
+ * NativeModules lives): where the phone is, once or as it moves, and whether
+ * it's in an area, from Android's own `LocationManager`, so it needs no
+ * Google Play services.
  *
  * Only an app whose angular.json sets `permissions.location` has this file,
  * and the location permissions its manifest declares: the generator deletes
  * it from every other app, with MainActivity's lines that register it.
+ * Asking for the location all the time and watching areas are only in an
+ * app that also sets `permissions.locationAlways`, which declares
+ * ACCESS_BACKGROUND_LOCATION: the generator takes out the lines between
+ * `angular-lynx:location-always` markers otherwise, and the runtime answers
+ * them `unavailable`. A watch goes on in the background only in an app that
+ * sets `backgroundLocation`, which keeps [LocationService].
  *
  * Each method calls back once: with its result, or with `{ error, message }`,
  * as the iOS module does. The rest arrives as `angularLynxGeolocation`
- * global events, each an object with a `type`: the `state` changing, a
- * watch's `position`s and a `watchStopped`, each with the `watch` id its
- * startWatch was given.
+ * global events, each an object with a `type`: the `state` changing (with
+ * `always`), a watch's `position`s, an area's `region` events (`enter` or
+ * `exit`) and a `watchStopped`, each with the `watch` id its startWatch or
+ * startRegionWatch was given.
  *
  * It asks for both location permissions, so Android 12 and later let the
  * person choose precise or approximate in the prompt, and reports an app
@@ -101,6 +111,34 @@ class GeolocationModule : LynxContextModule {
     // The watches running, by the id the runtime gave them.
     private val watches = HashMap<Int, LocationListenerCompat>()
 
+    // Those that go on in the background, which [LocationService] holds in
+    // the foreground while there are any, with what each wants its
+    // notification to say: the newest last, whose notification shows.
+    private val backgroundWatches = LinkedHashMap<Int, Notice>()
+
+    /** The service that keeps a watch going in the background, or null without `backgroundLocation`. */
+    private val serviceClass: Class<*>? = try {
+        Class.forName(LOCATION_SERVICE)
+    } catch (_: ClassNotFoundException) {
+        null
+    }
+
+    // This module's key among the [modules] alive, which the rest of the app
+    // finds it by: the location service tells them all when Android refuses
+    // it the foreground, and an area's alert carries its module's key, so
+    // its event reaches that module (a page's areas go with it, and one
+    // Android reports for a page that's gone is removed).
+    private val instance = UUID.randomUUID().toString()
+
+    // angular-lynx:location-always
+    // The areas being watched, by the id the runtime gave them.
+    private val regions = HashMap<Int, RegionWatch>()
+
+    // Who's waiting for the prompt (or the settings page) for the location
+    // all the time, as [askers] wait for the location prompt.
+    private val alwaysAskers = mutableListOf<(Answer) -> Unit>()
+    // /angular-lynx:location-always
+
     // Location being turned on or off for the whole phone, which arrives on
     // the module's thread.
     private val modeChanges = object : BroadcastReceiver() {
@@ -113,8 +151,9 @@ class GeolocationModule : LynxContextModule {
     }
 
     init {
+        modules[instance] = this
         post {
-            reportedState = state()
+            reportedState = reportKey()
             // A broadcast only the system sends needs neither
             // RECEIVER_EXPORTED nor RECEIVER_NOT_EXPORTED, which apps
             // targeting Android 14 must otherwise choose between.
@@ -127,7 +166,7 @@ class GeolocationModule : LynxContextModule {
         }
     }
 
-    /** `{ state }`, without asking for anything. */
+    /** `{ state, always }`, without asking for anything. */
     @LynxMethod
     fun getState(callback: Callback) = serve(callback) { reply ->
         stateChanged()
@@ -136,7 +175,7 @@ class GeolocationModule : LynxContextModule {
 
     /**
      * Asks for the location permissions, unless one is granted, and answers
-     * `{ state }` once the person has chosen.
+     * `{ state, always }` once the person has chosen.
      */
     @LynxMethod
     fun requestPermission(callback: Callback) = serve(callback) { reply ->
@@ -218,15 +257,30 @@ class GeolocationModule : LynxContextModule {
      * Starts watch `options.watch`: a position each time the phone moves
      * `options.distanceFilter` meters, at `options.accuracy`. Calls back
      * `{}` once it's started; the positions arrive as `position` events.
+     *
+     * With `options.background`, the watch goes on with the app in the
+     * background, held there by [LocationService], whose notification shows
+     * `options.title` (the app's name by default) and `options.text`. It
+     * answers `unavailable` in an app without the service
+     * (`backgroundLocation`), and `failed` from the background, where
+     * Android 12 and later start no foreground service.
      */
     @LynxMethod
     fun startWatch(options: ReadableMap?, callback: Callback) = serve(callback) { reply ->
         val id = options?.getDouble("watch", 0.0)?.toInt() ?: 0
         val precise = options?.getString("accuracy", PRECISE) != APPROXIMATE
         val distance = options?.getDouble("distanceFilter", 0.0)?.toFloat() ?: 0f
+        val background = options?.getBoolean("background", false) ?: false
+        val notice = Notice(options?.getString("title", null), options?.getString("text", null))
+        if (background && serviceClass == null) return@serve reply.fail(UNAVAILABLE, BACKGROUND_UNAVAILABLE)
         whenPermitted(reply) { manager ->
             val provider = provider(manager, precise)
                 ?: return@whenPermitted reply.fail(OFF, OFF_MESSAGE)
+            // Started (again, for the newest watch's notification) from the
+            // app on the screen, as Android 12 and later require, and with
+            // the location granted, as 14 requires of a location service:
+            // whenPermitted has made sure of it.
+            if (background && !startService(notice)) return@whenPermitted reply.fail(FAILED, BACKGROUND_START)
             val request = LocationRequestCompat.Builder(if (precise) PRECISE_INTERVAL_MS else APPROXIMATE_INTERVAL_MS)
                 .setQuality(quality(precise))
                 .setMinUpdateDistanceMeters(distance)
@@ -244,7 +298,23 @@ class GeolocationModule : LynxContextModule {
             // A start for an id the runtime already has running replaces it.
             watches.remove(id)?.let { LocationManagerCompat.removeUpdates(manager, it) }
             watches[id] = listener
-            LocationManagerCompat.requestLocationUpdates(manager, provider, request, executor, listener)
+            if (background) {
+                // Last, as the newest, whose notification now shows.
+                backgroundWatches.remove(id)
+                backgroundWatches[id] = notice
+            } else {
+                leftBackground(id)
+            }
+            try {
+                LocationManagerCompat.requestLocationUpdates(manager, provider, request, executor, listener)
+            } catch (error: RuntimeException) {
+                // A permission taken back meanwhile throws, which answers
+                // `denied`: the watch didn't start, so it doesn't hold the
+                // service either.
+                watches.remove(id)
+                leftBackground(id)
+                throw error
+            }
             reply.ok()
         }
     }
@@ -253,8 +323,78 @@ class GeolocationModule : LynxContextModule {
     fun stopWatch(id: Int, callback: Callback) = serve(callback) { reply ->
         val listener = watches.remove(id)
         if (listener != null) manager?.let { LocationManagerCompat.removeUpdates(it, listener) }
+        leftBackground(id)
         reply.ok()
     }
+
+    // angular-lynx:location-always
+    /**
+     * Asks for the location all the time, after the location while the app
+     * is in use if the person hasn't granted that, and answers
+     * `{ state, always }` once they've chosen. Android 10 asks in a prompt;
+     * 11 and later open the app's location settings, and answer once the
+     * person comes back. Android 9 and older ask for nothing more: their
+     * location permission covers the background.
+     */
+    @LynxMethod
+    fun requestAlwaysPermission(callback: Callback) = serve(callback) { reply ->
+        if (manager == null || !enabled()) {
+            stateChanged()
+            return@serve reply.ok(stateResult())
+        }
+        whenAlwaysAsked(reply) { reply.ok(stateResult()) }
+    }
+
+    /**
+     * Starts watching area `options.watch`, a circle `options.radius` meters
+     * across from `options.latitude` and `options.longitude`, with a
+     * proximity alert. Calls back `{}` once it's started; the phone entering
+     * and leaving it arrive as `region` events, through
+     * [GeolocationRegionReceiver]. Needs the precise location all the time:
+     * Android sends an alert to an app in the background only with
+     * ACCESS_BACKGROUND_LOCATION, and adds one only with the fine location.
+     */
+    @LynxMethod
+    fun startRegionWatch(options: ReadableMap?, callback: Callback) = serve(callback) { reply ->
+        val id = options?.getDouble("watch", 0.0)?.toInt() ?: 0
+        val latitude = options?.getDouble("latitude", 0.0) ?: 0.0
+        val longitude = options?.getDouble("longitude", 0.0) ?: 0.0
+        val radius = options?.getDouble("radius", 0.0)?.toFloat() ?: 0f
+        whenPermitted(reply) { manager ->
+            whenAlwaysAsked(reply) {
+                if (!always() || granted() != PRECISE) return@whenAlwaysAsked reply.fail(DENIED, REGION_DENIED)
+                regions.remove(id)?.let { removeAlert(manager, it.alert) }
+                val alert = GeolocationRegionReceiver.pendingIntent(
+                    appContext,
+                    instance,
+                    id,
+                    PendingIntent.FLAG_UPDATE_CURRENT,
+                ) ?: return@whenAlwaysAsked reply.fail(FAILED, "Android couldn't make the area's alert.")
+                try {
+                    // No expiry: the area stops with the watch, or the page.
+                    manager.addProximityAlert(latitude, longitude, radius, -1L, alert)
+                } catch (error: RuntimeException) {
+                    // Refused, such as for a radius Android rounds to 0 or a
+                    // permission taken back meanwhile: the runtime drops the
+                    // watch without stopping it, so nothing is kept for it.
+                    alert.cancel()
+                    throw error
+                }
+                // Kept once added: an alert's first event posts to this
+                // thread, so it can't arrive before.
+                regions[id] = RegionWatch(alert)
+                reply.ok()
+            }
+        }
+    }
+
+    @LynxMethod
+    fun stopRegionWatch(id: Int, callback: Callback) = serve(callback) { reply ->
+        val region = regions.remove(id)
+        if (region != null) manager?.let { removeAlert(it, region.alert) }
+        reply.ok()
+    }
+    // /angular-lynx:location-always
 
     // Lynx destroys the module with its page (and the debug build's reload):
     // every request and watch stops, and the thread goes. Nobody's left to
@@ -272,9 +412,17 @@ class GeolocationModule : LynxContextModule {
                 requests.clear()
                 manager?.let { manager -> watches.values.forEach { LocationManagerCompat.removeUpdates(manager, it) } }
                 watches.clear()
+                backgroundWatches.clear()
+                stopService()
                 askers.toList().also { askers.clear() }.forEach { it(Answer.CLOSED) }
+                // angular-lynx:location-always
+                manager?.let { manager -> regions.values.forEach { removeAlert(manager, it.alert) } }
+                regions.clear()
+                alwaysAskers.toList().also { alwaysAskers.clear() }.forEach { it(Answer.CLOSED) }
+                // /angular-lynx:location-always
             }
         }
+        modules.remove(instance)
         // Runs what's posted before it, the teardown above included.
         thread.quitSafely()
         super.destroy()
@@ -300,14 +448,60 @@ class GeolocationModule : LynxContextModule {
         return granted() ?: if (refused) DENIED else "unknown"
     }
 
-    private fun stateResult() = JavaOnlyMap().apply { putString("state", state()) }
+    /**
+     * Whether the manifest declares ACCESS_BACKGROUND_LOCATION, which only
+     * angular.json's `permissions.locationAlways` adds. Android 9 and older
+     * don't know the permission, so it's read from the manifest rather than
+     * asked of Android.
+     */
+    private val declaresAlways: Boolean by lazy {
+        val packages = appContext.packageManager
+        val info = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packages.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packages.getPackageInfo(appContext.packageName, PackageManager.GET_PERMISSIONS)
+            }
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+        info?.requestedPermissions?.contains(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == true
+    }
+
+    /**
+     * Whether the app may find the phone while it isn't in use: "Allow all
+     * the time", which is ACCESS_BACKGROUND_LOCATION from Android 10. Before
+     * it, the location permission covered the background too, but an app
+     * without `permissions.locationAlways` still reports false there, as it
+     * does on newer versions: it has no way to ask, and no areas.
+     */
+    private fun always(): Boolean {
+        if (!declaresAlways || manager == null || !enabled() || granted() == null) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            permitted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }
+
+    private fun stateResult() = JavaOnlyMap().apply {
+        putString("state", state())
+        putBoolean("always", always())
+    }
+
+    /** What the app last heard, to tell whether it changed. */
+    private fun reportKey() = "${state()} ${always()}"
 
     /** Sends a `state` event when the state isn't what the app last heard. */
     private fun stateChanged() {
-        val state = state()
-        if (state == reportedState) return
-        reportedState = state
-        emit("state") { putString("state", state) }
+        val key = reportKey()
+        if (key == reportedState) return
+        reportedState = key
+        emit("state") {
+            putString("state", state())
+            putBoolean("always", always())
+        }
     }
 
     /**
@@ -399,18 +593,168 @@ class GeolocationModule : LynxContextModule {
             .mapNotNull { manager.getLastKnownLocation(it) }
             .maxByOrNull { it.elapsedRealtimeNanos }
 
-    /** Ends every watch, as Location turning off does. */
+    /** Ends every watch, and every area, as Location turning off does. */
     private fun endWatches(failure: Failure) {
         val manager = manager ?: return
         watches.toList().also { watches.clear() }.forEach { (id, listener) ->
             LocationManagerCompat.removeUpdates(manager, listener)
-            emit("watchStopped") {
-                putInt("watch", id)
-                putString("error", failure.code)
-                putString("message", failure.message)
+            emitStopped(id, failure)
+        }
+        if (backgroundWatches.isNotEmpty()) {
+            backgroundWatches.clear()
+            stopService()
+        }
+        // angular-lynx:location-always
+        regions.toList().also { regions.clear() }.forEach { (id, region) ->
+            removeAlert(manager, region.alert)
+            emitStopped(id, failure)
+        }
+        // /angular-lynx:location-always
+    }
+
+    private fun emitStopped(id: Int, failure: Failure) = emit("watchStopped") {
+        putInt("watch", id)
+        putString("error", failure.code)
+        putString("message", failure.message)
+    }
+
+    /**
+     * Takes watch [id] out of the background ones. [LocationService] goes
+     * once none is left, so the notification goes with the last; until then,
+     * the notification of the one showing gives way to the newest left.
+     */
+    private fun leftBackground(id: Int) {
+        val showing = backgroundWatches.keys.lastOrNull() == id
+        backgroundWatches.remove(id) ?: return
+        val newest = backgroundWatches.values.lastOrNull()
+        if (newest == null) {
+            stopService()
+        } else if (showing) {
+            // From the background too: Android lets an app whose service is
+            // in the foreground start it again. Should it refuse, the
+            // notification just keeps the stopped watch's words.
+            startService(newest)
+        }
+    }
+
+    /**
+     * Starts [LocationService], or starts it again with [notice] for its
+     * notification. False when Android refuses: the app is in the background
+     * without the service running.
+     */
+    private fun startService(notice: Notice): Boolean {
+        val service = serviceClass ?: return false
+        val start = Intent(appContext, service)
+            .putExtra(SERVICE_TITLE, notice.title)
+            .putExtra(SERVICE_TEXT, notice.text)
+        return try {
+            appContext.startService(start)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
+    private fun stopService() {
+        serviceClass?.let { appContext.stopService(Intent(appContext, it)) }
+    }
+
+    /**
+     * Ends every background watch: Android refused [LocationService] the
+     * foreground, so they'd stop as the app leaves the screen, without
+     * saying so.
+     */
+    private fun endBackgroundWatches(message: String) {
+        val manager = manager ?: return
+        backgroundWatches.keys.toList().also { backgroundWatches.clear() }.forEach { id ->
+            watches.remove(id)?.let { LocationManagerCompat.removeUpdates(manager, it) }
+            emitStopped(id, Failure(FAILED, message))
+        }
+    }
+
+    // angular-lynx:location-always
+    /**
+     * Runs [action] once the person has answered for the location all the
+     * time, asking if the app doesn't have it, with the location while the
+     * app is in use granted. Otherwise [action] runs at once, to answer with
+     * what the app has.
+     */
+    private fun whenAlwaysAsked(reply: Reply, action: () -> Unit) {
+        if (granted() == null) {
+            return ask(reply) { answer ->
+                when {
+                    answer == Answer.BUSY -> reply.fail(BUSY, PROMPT_OPEN)
+                    answer == Answer.CLOSED -> reply.fail(FAILED, PAGE_CLOSED)
+                    granted() != null -> whenAlwaysAsked(reply, action)
+                    else -> action()
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || always()) return action()
+        askAlways(reply) { answer ->
+            when (answer) {
+                Answer.ANSWERED -> action()
+                Answer.BUSY -> reply.fail(BUSY, PROMPT_OPEN)
+                Answer.CLOSED -> reply.fail(FAILED, PAGE_CLOSED)
             }
         }
     }
+
+    /**
+     * Asks for ACCESS_BACKGROUND_LOCATION on its own, as Android 11 and later
+     * require (they ignore a request for it with the others), through the
+     * activity's prompt as [ask] does. Android 11 and later show the app's
+     * location settings instead of a prompt.
+     */
+    private fun askAlways(reply: Reply, done: (Answer) -> Unit) {
+        alwaysAskers += { answer -> answering(reply) { done(answer) } }
+        if (alwaysAskers.size > 1) return
+        val host = mParam as? PermissionHost
+        main.post {
+            if (destroyed) return@post
+            val asked = host?.requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                post { alwaysAnswered(Answer.ANSWERED) }
+            } ?: false
+            if (!asked) post { alwaysAnswered(if (host == null) Answer.ANSWERED else Answer.BUSY) }
+        }
+    }
+
+    private fun alwaysAnswered(answer: Answer) {
+        val waiting = alwaysAskers.toList()
+        alwaysAskers.clear()
+        stateChanged()
+        waiting.forEach { it(answer) }
+    }
+
+    /**
+     * Area [id] reports the phone [entering] it, or leaving. An event goes
+     * out only when the phone has gone in or out: `enter` the first time
+     * it's found inside, which Android reports as the alert starts with the
+     * phone in it, and `exit` once it's left.
+     */
+    private fun regionEvent(id: Int, entering: Boolean) {
+        val region = regions[id] ?: return
+        if (entering == region.inside) return
+        val wasInside = region.inside == true
+        region.inside = entering
+        if (entering || wasInside) {
+            emit("region") {
+                putInt("watch", id)
+                putString("event", if (entering) "enter" else "exit")
+            }
+        }
+    }
+
+    private fun removeAlert(manager: LocationManager, alert: PendingIntent) {
+        manager.removeProximityAlert(alert)
+        alert.cancel()
+    }
+
+    /** An area's alert, and whether the phone was last in it (null until Android says). */
+    private class RegionWatch(val alert: PendingIntent) {
+        var inside: Boolean? = null
+    }
+    // /angular-lynx:location-always
 
     // Plumbing
 
@@ -478,6 +822,9 @@ class GeolocationModule : LynxContextModule {
         }
     }
 
+    /** What a background watch wants its notification to say. */
+    private class Notice(val title: String?, val text: String?)
+
     /** One of the contract's error codes, and a sentence for the person. */
     private class Failure(val code: String, val message: String)
 
@@ -522,6 +869,52 @@ class GeolocationModule : LynxContextModule {
         private const val FAILED = "failed"
 
         private const val DENIED_MESSAGE = "The app isn't allowed to find the phone."
+        private const val UNAVAILABLE = "unavailable"
+        private const val BACKGROUND_UNAVAILABLE =
+            "A watch that goes on in the background needs angular.json's backgroundLocation, which gives the app its foreground service."
+        private const val BACKGROUND_START =
+            "A watch that goes on in the background starts while the app is on the screen: Android doesn't start its service from the background."
+
+        /** The service that keeps a watch going in the background, which only `backgroundLocation` keeps. */
+        private const val LOCATION_SERVICE = "dev.angularlynx.shell.LocationService"
+
+        // What the service's notification shows, as its start's extras. Here
+        // rather than in LocationService, which an app without
+        // `backgroundLocation` doesn't have, though this module still names
+        // them.
+        const val SERVICE_TITLE = "title"
+        const val SERVICE_TEXT = "text"
+
+        // The modules alive, by their instance.
+        private val modules = ConcurrentHashMap<String, GeolocationModule>()
+
+        /**
+         * Ends every module's background watches, from [LocationService] on
+         * the main thread, when Android refuses it the foreground: Android
+         * 14 does once the app has lost the location, and 12 for a start
+         * from the background.
+         */
+        fun foregroundRefused(reason: String?) {
+            val message = "Android didn't let the location service run, so the watch can't go on in the background" +
+                (reason?.let { ": $it" } ?: ".")
+            modules.values.forEach { module -> module.post { module.endBackgroundWatches(message) } }
+        }
+
+        // angular-lynx:location-always
+        private const val REGION_DENIED =
+            "Watching an area needs the location all the time and the precise location, which the app isn't allowed."
+
+        /**
+         * Hands area [id] of the module [instance] to it, from
+         * [GeolocationRegionReceiver] on the main thread. False when no such
+         * module is alive, and the area is no page's.
+         */
+        fun regionChanged(instance: String, id: Int, entering: Boolean): Boolean {
+            val module = modules[instance] ?: return false
+            module.post { module.regionEvent(id, entering) }
+            return true
+        }
+        // /angular-lynx:location-always
         private const val OFF_MESSAGE = "Location is turned off for the phone."
         private const val PROMPT_OPEN = "Another permission prompt is open."
         private const val PAGE_CLOSED = "The page closed."

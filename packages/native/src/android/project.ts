@@ -64,7 +64,9 @@ const SCREEN_ORIENTATIONS: Record<Orientation, string> = {
  * tracking module only in one with `permissions.tracking`, the NFC module
  * only in one with `permissions.nfc`, the audio recorder's module only in one
  * with `permissions.microphone`, the geolocation module only in one with
- * `permissions.location`, the contacts reading module only in one with
+ * `permissions.location` (its Always and area code and receiver only in one
+ * with `permissions.locationAlways`, and its foreground service only in one
+ * with `backgroundLocation`), the contacts reading module only in one with
  * `permissions.contacts`, the motion module only in one with `motion`, the
  * audio player's background service only in one with `backgroundAudio`, and
  * the Wi-Fi module only in one with `wifi`, with only the parts it turns on.
@@ -86,6 +88,16 @@ export const androidGenerator: PlatformGenerator = {
       manifest,
       'background-audio',
       backgroundAudioEntries(app),
+    );
+    manifest = replaceMarker(
+      manifest,
+      'background-location',
+      backgroundLocationEntries(app),
+    );
+    manifest = replaceMarker(
+      manifest,
+      'location-regions',
+      locationRegionEntries(app),
     );
     writeFileSync(manifestPath, manifest);
 
@@ -279,6 +291,28 @@ export const androidGenerator: PlatformGenerator = {
         'geolocation',
       );
     }
+    // As on iOS, asking for the location all the time and watching areas
+    // are only for an app with `permissions.locationAlways`, which declares
+    // ACCESS_BACKGROUND_LOCATION: the module's code for them
+    // (`// angular-lynx:location-always`) and the receiver that hears the
+    // areas, which configure declares only then. The runtime answers both
+    // with `unavailable` otherwise.
+    if (!app.permissions.locationAlways) {
+      removeTemplateFiles(dir, [ANDROID_LOCATION_REGION_RECEIVER_SOURCE]);
+      if (app.permissions.location) {
+        removeMarkedLines(
+          path.join(dir, ANDROID_GEOLOCATION_SOURCE),
+          'location-always',
+        );
+      }
+    }
+    // As the audio player's service: only an app with `backgroundLocation`
+    // has the foreground service that keeps a watch going in the background,
+    // and its notification's icon. GeolocationModule finds the service by
+    // name.
+    if (!app.backgroundLocation) {
+      removeTemplateFiles(dir, ANDROID_LOCATION_SERVICE_SOURCES);
+    }
     // The photo library module, and the lines that register it, are only
     // for an app that asks for savePhotos.
     if (!app.permissions.savePhotos) {
@@ -422,6 +456,33 @@ const FILE_PROVIDER_PATHS = 'app/src/main/res/xml/share_paths.xml';
  * keeps.
  */
 export const ANDROID_GEOLOCATION_SOURCE = `${SHELL_SOURCES}/GeolocationModule.kt`;
+
+/**
+ * What hears `LynxGeolocation.watchRegion()`'s areas, which only
+ * `permissions.locationAlways` keeps.
+ */
+export const ANDROID_LOCATION_REGION_RECEIVER_SOURCE = `${SHELL_SOURCES}/GeolocationRegionReceiver.kt`;
+
+/**
+ * The foreground service that keeps `LynxGeolocation`'s background watches
+ * going, and its notification's icon, which only `backgroundLocation` keeps.
+ */
+export const ANDROID_LOCATION_SERVICE_SOURCES = [
+  `${SHELL_SOURCES}/LocationService.kt`,
+  'app/src/main/res/drawable/ic_location_notification.xml',
+] as const;
+
+/**
+ * The permissions the background watches' service needs, both granted at
+ * install: running in the foreground (API 28), and as a location service
+ * (API 34, which older versions ignore). The location itself is the
+ * "while using the app" permission `permissions.location` declares: a
+ * foreground service the app starts on the screen keeps it.
+ */
+const BACKGROUND_LOCATION_PERMISSIONS = [
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_LOCATION',
+] as const;
 
 /**
  * The module behind `LynxTracking`, which only an app with
@@ -630,6 +691,7 @@ export const permissionEntries = (app: ResolvedApp): string => {
       ...entries.flatMap((entry) => entry.android),
       ...wifiPermissions(app),
       ...(app.backgroundAudio ? BACKGROUND_AUDIO_PERMISSIONS : []),
+      ...(app.backgroundLocation ? BACKGROUND_LOCATION_PERMISSIONS : []),
     ]),
     ...features.map(
       (name) =>
@@ -774,6 +836,37 @@ export const backgroundAudioEntries = (app: ResolvedApp): string =>
         '    android:exported="false"',
         '    android:foregroundServiceType="mediaPlayback" />',
       ].join('\n')
+    : '';
+
+/**
+ * angular.json's `backgroundLocation`: the foreground service of the
+ * `location` type that keeps `LynxGeolocation`'s background watches going
+ * (LocationService.kt). Not exported: only GeolocationModule starts it.
+ * It stops with the task, as the page whose watches it runs goes with it.
+ */
+export const backgroundLocationEntries = (app: ResolvedApp): string =>
+  app.backgroundLocation
+    ? [
+        '<service',
+        '    android:name=".LocationService"',
+        '    android:exported="false"',
+        '    android:stopWithTask="true"',
+        '    android:foregroundServiceType="location" />',
+      ].join('\n')
+    : '';
+
+/**
+ * angular.json's `permissions.locationAlways`: the receiver Android's
+ * proximity alerts reach for `LynxGeolocation.watchRegion()`
+ * (GeolocationRegionReceiver.kt). Declared in the manifest rather than
+ * registered by the module, so Android 14 and later deliver an area to an
+ * app in the background, which they hold back from a receiver the app
+ * registered while it's cached. Not exported: the alerts are the app's own
+ * pending intents.
+ */
+export const locationRegionEntries = (app: ResolvedApp): string =>
+  app.permissions.locationAlways
+    ? '<receiver android:name=".GeolocationRegionReceiver" android:exported="false" />'
     : '';
 
 /** res/values/share_target.xml: the types the app takes, for ShareTargetModule. */

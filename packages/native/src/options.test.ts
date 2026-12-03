@@ -30,6 +30,7 @@ describe('resolveAppOptions', () => {
       wifi: { join: false, readCurrentNetwork: false },
       motion: false,
       backgroundAudio: false,
+      backgroundLocation: false,
       deepLinkSchemes: [],
       appLinkDomains: [],
       canOpenURLSchemes: ['http', 'https', 'mailto', 'tel', 'sms'],
@@ -690,6 +691,63 @@ describe('resolveAppOptions', () => {
     expect(() =>
       resolveAppOptions({ backgroundAudio: value } as never, defaults),
     ).toThrow(/backgroundAudio .* is not valid/);
+  });
+
+  it('follows the phone in the background only when backgroundLocation is true', () => {
+    const backgroundLocation = (value: unknown) =>
+      resolveAppOptions(
+        {
+          backgroundLocation: value,
+          permissions: { location: 'Follows your run' },
+        } as never,
+        defaults,
+      ).backgroundLocation;
+    expect(backgroundLocation(undefined)).toBe(false);
+    expect(backgroundLocation(false)).toBe(false);
+    expect(backgroundLocation(true)).toBe(true);
+  });
+
+  // As for backgroundAudio: the background mode and the service.
+  it.each(['false', 'true', 1, {}])(
+    'rejects backgroundLocation %j',
+    (value) => {
+      expect(() =>
+        resolveAppOptions({ backgroundLocation: value } as never, defaults),
+      ).toThrow(/backgroundLocation .* is not valid/);
+    },
+  );
+
+  // A background watch is a LynxGeolocation watch, whose module only
+  // permissions.location keeps.
+  it('rejects backgroundLocation without permissions.location', () => {
+    expect(() =>
+      resolveAppOptions({ backgroundLocation: true }, defaults),
+    ).toThrow(/backgroundLocation needs permissions\.location too/);
+  });
+
+  it('accepts permissions.locationAlways with permissions.location, and rejects it alone', () => {
+    expect(
+      resolveAppOptions(
+        {
+          permissions: {
+            location: 'Shows shops near you',
+            locationAlways: 'Tells you when you reach a shop',
+          },
+        },
+        defaults,
+      ).permissions,
+    ).toEqual({
+      location: 'Shows shops near you',
+      locationAlways: 'Tells you when you reach a shop',
+    });
+    // iOS offers Always only after (or with) the "while using" prompt,
+    // whose reason is location's.
+    expect(() =>
+      resolveAppOptions(
+        { permissions: { locationAlways: 'Tells you when you reach a shop' } },
+        defaults,
+      ),
+    ).toThrow(/permissions\.locationAlways needs permissions\.location too/);
   });
 
   it('accepts the two .ipa export methods and rejects any other', () => {

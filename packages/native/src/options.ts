@@ -118,6 +118,20 @@ export type NativeAppOptions = {
    * for, so it's only for an app that's listened to with the screen off.
    */
   readonly backgroundAudio?: boolean;
+  /**
+   * Whether `LynxGeolocation.watchPosition({ background: true })` goes on
+   * finding the phone with the app in the background and the phone locked,
+   * as a run or a delivery is followed: iOS's `location` background mode
+   * (Info.plist's `UIBackgroundModes`), and on Android a foreground service
+   * of the `location` type, with `FOREGROUND_SERVICE` and
+   * `FOREGROUND_SERVICE_LOCATION`, whose notification shows while the watch
+   * runs. Needs `permissions.location`, and only the "while using the app"
+   * permission it asks for: a watch the app starts on the screen carries on
+   * when it leaves. Off by default. App Review rejects an app with the
+   * `location` mode that has no use for it (guideline 2.5.4), and Google
+   * Play asks what the foreground service is for.
+   */
+  readonly backgroundLocation?: boolean;
   /** Custom URL schemes that open the app, e.g. `["myapp"]`. */
   readonly deepLinkSchemes?: readonly string[];
   /**
@@ -335,6 +349,7 @@ export type Permission =
   | 'camera'
   | 'microphone'
   | 'location'
+  | 'locationAlways'
   | 'photos'
   | 'savePhotos'
   | 'contacts'
@@ -494,6 +509,7 @@ export type ResolvedApp = {
   readonly wifi: ResolvedWifi;
   readonly motion: boolean;
   readonly backgroundAudio: boolean;
+  readonly backgroundLocation: boolean;
   readonly deepLinkSchemes: readonly string[];
   /** {@link NativeAppOptions.appLinkDomains} in lowercase, each once. */
   readonly appLinkDomains: readonly string[];
@@ -582,6 +598,7 @@ const PERMISSIONS: readonly Permission[] = [
   'camera',
   'microphone',
   'location',
+  'locationAlways',
   'photos',
   'savePhotos',
   'contacts',
@@ -715,6 +732,26 @@ export const resolveAppOptions = (
     rawOptions.backgroundAudio,
     "to play LynxAudioPlayer's tracks on in the background and with the phone locked",
   );
+  // As for backgroundAudio.
+  const backgroundLocation = resolveSwitch(
+    'backgroundLocation',
+    rawOptions.backgroundLocation,
+    "to follow the phone with LynxGeolocation's watches in the background",
+  );
+  // Both find the phone through LynxGeolocation, whose module only
+  // `permissions.location` keeps. iOS needs its reason too: it shows the
+  // "while using the app" prompt before any Always one, and lists no Always
+  // choice without NSLocationWhenInUseUsageDescription.
+  if (backgroundLocation && !permissions.location) {
+    throw new NativeConfigError(
+      'backgroundLocation needs permissions.location too: a watch that goes on in the background is a LynxGeolocation watch, which asks for the location while the app is in use. Add the reason iOS shows, e.g. "permissions": { "location": "Follows your run on the map" }.',
+    );
+  }
+  if (permissions.locationAlways && !permissions.location) {
+    throw new NativeConfigError(
+      'permissions.locationAlways needs permissions.location too: iOS asks for the location while the app is in use before it offers "Always", with that reason. Add it, e.g. "permissions": { "location": "Shows the shops near you", "locationAlways": "Tells you when you reach a shop" }.',
+    );
+  }
 
   const deepLinkSchemes = options.deepLinkSchemes ?? [];
   for (const scheme of deepLinkSchemes) {
@@ -859,6 +896,7 @@ export const resolveAppOptions = (
     wifi,
     motion,
     backgroundAudio,
+    backgroundLocation,
     deepLinkSchemes,
     appLinkDomains,
     canOpenURLSchemes,

@@ -331,4 +331,19 @@ describe('renderEjectedProject', () => {
       );
     }
   });
+
+  it('hands over the privacy manifest, with the reasons of the modules it keeps, for the user to grow', () => {
+    const manifest = (options: Omit<NativeAppOptions, 'appId'> = {}) =>
+      render('ios', undefined, options)
+        .get('App/PrivacyInfo.xcprivacy')
+        ?.toString();
+    expect(manifest()).toContain('NSPrivacyAccessedAPICategoryUserDefaults');
+    expect(manifest()).not.toContain(
+      'NSPrivacyAccessedAPICategorySystemBootTime',
+    );
+    expect(manifest({ motion: true })).toContain(
+      'NSPrivacyAccessedAPICategorySystemBootTime',
+    );
+    expect(render('android').has('App/PrivacyInfo.xcprivacy')).toBe(false);
+  });
 });

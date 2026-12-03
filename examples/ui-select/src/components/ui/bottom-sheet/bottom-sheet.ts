@@ -1282,11 +1282,15 @@ export class UiBottomSheet implements OnDestroy {
     const layout = this.#dragLayout;
     if (layout !== null) {
       // Laid out at the tallest detent (see #startDrag): only the
-      // transform follows the finger.
+      // transform follows the finger. The tallest detent is read again on
+      // each move, and grows if the screen does during the drag (a
+      // rotation, split screen, a foldable's window): the panel isn't laid
+      // out taller until it lets go, so it goes no higher than its layout,
+      // which would move it up off the bottom of the screen.
       this.#live = {
         height: layout,
         offset: Math.max(0, shortest - target),
-        visible: Math.min(Math.max(target, shortest), tallest),
+        visible: Math.min(Math.max(target, shortest), tallest, layout),
       };
     } else {
       // A sheet with one height: it rests there and only moves down,
@@ -1548,8 +1552,9 @@ export class UiBottomSheet implements OnDestroy {
    * An opening that comes meanwhile takes over (see #doOpen).
    */
   #warmUp(): void {
-    if (this.open() || this.overlayVisible()) {
-      // Open already: its opening was drawn.
+    // A sheet has opened meanwhile, this one or another (see #present), or
+    // this one is opening: its opening draws what this would.
+    if (warmedUp.has(this.#app) || this.open() || this.overlayVisible()) {
       this.#warmedUp();
       return;
     }
@@ -1614,6 +1619,10 @@ export class UiBottomSheet implements OnDestroy {
     this.detent.set(detent);
     this.#height.set(laidOut ? this.#restingHeight(detent) : null);
     this.#motion.set('rest');
+    // This opening draws a sheet, as the warm-up would have (see #warmUp):
+    // the process has paid for its first one, and another sheet's warm-up
+    // still to come has nothing left to do.
+    this.#warmedUp();
     const source = this.#grows() ? this.#source() : null;
     if (source && laidOut) {
       void this.#growIn(source, detent, sequence);

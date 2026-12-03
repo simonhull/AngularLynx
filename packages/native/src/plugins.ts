@@ -1210,6 +1210,12 @@ export const checkIosResources = (
           by: `the plugin file ${file}`,
           ...(root !== undefined && { root }),
         });
+      } else if (name === IOS_PRIVACY_MANIFEST_NAME) {
+        // Renaming it, as the message below says for other files, would
+        // leave it unread: Apple reads only PrivacyInfo.xcprivacy.
+        throw new NativeConfigError(
+          `The native plugin file ${file} is a privacy manifest, and the app has one already, which the build writes (App/PrivacyInfo.xcprivacy). A plugin's Swift is compiled into the app, so App Store Connect reads its privacy declarations from the app's manifest, which the build doesn't merge plugins' into: take the file out of the plugin, eject the iOS project (ng generate @blotch/angular-lynx:eject) and add everything the plugin's manifest declares (required reasons, tracking and its domains, collected data types) to ios/App/PrivacyInfo.xcprivacy.`,
+        );
       } else if (root === undefined || other.root !== root) {
         throw new NativeConfigError(
           `The native plugin file ${file} is copied into the app as ${name}, as ${other.by} is. Xcode copies a plugin's resources to the top of the app, out of their folders: give the file a name of its own.`,
@@ -1235,6 +1241,9 @@ export const checkIosResources = (
     }
   }
 };
+
+/** The one name Apple reads a privacy manifest under. */
+const IOS_PRIVACY_MANIFEST_NAME = 'PrivacyInfo.xcprivacy';
 
 /**
  * What a file in a plugin's iOS folder is called at the top of the app, or

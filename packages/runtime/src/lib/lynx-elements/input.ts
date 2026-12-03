@@ -15,13 +15,51 @@ import { LynxElementBase } from './base';
 const FIELD_SWITCHES = ['disabled', 'readonly'] as const;
 
 /**
+ * The `maxlength` of a field with no limit: the largest `int`, the limit
+ * XElement's Android field starts with. iOS's starts with a larger one, and
+ * takes this as its `int` prop.
+ */
+const NO_LENGTH_LIMIT = 2_147_483_647;
+
+/**
+ * Whether a `maxlength` means no limit: none bound, or a negative one.
+ */
+const isNoLengthLimit = (value: unknown): boolean =>
+  value == null || Number(value) < 0;
+
+/**
+ * Applies a field's `maxlength` when it means no limit, and takes it out of
+ * `changes`.
+ *
+ * Taking the attribute away resets the native prop, which neither platform
+ * reads as no limit: iOS's field sets its limit to the reset's 0 and then
+ * refuses every character, typed or set as its value, and Android's keeps the
+ * limit it had. A field bound to a limit it doesn't have, as `[maxlength]`
+ * bound to an optional input is, showed nothing at all on iOS. So a field
+ * that never had a limit sends nothing, keeping the platform's own, and one
+ * whose limit is taken away gets {@link NO_LENGTH_LIMIT}. A negative limit is
+ * no limit too: Android's field refuses everything under one.
+ */
+const applyNoLengthLimit = (
+  field: BaseLynxElement,
+  changes: SimpleChanges,
+): void => {
+  const maxlength = changes['maxlength'];
+  if (!maxlength || !isNoLengthLimit(maxlength.currentValue)) return;
+  delete changes['maxlength'];
+  if (maxlength.firstChange) return;
+  field.setAttribute('maxlength', NO_LENGTH_LIMIT);
+};
+
+/**
  * Applies the changes of a field's inputs that aren't plain attributes, and
  * returns the rest for LynxElementBase to set. `value` is the field's text,
  * set as a property. `disabled` or `readonly` turned off takes the attribute
  * away rather than setting it to `false`: Signal Forms hands both to every
  * bound field as it's created (its CVA path sets them on each directive input
  * of that name), so a field that's neither would have been disabled and
- * read-only in the web preview.
+ * read-only in the web preview. A `maxlength` of no limit isn't taken away
+ * either (see applyNoLengthLimit).
  */
 const applyFieldChanges = (
   field: BaseLynxElement,
@@ -35,6 +73,7 @@ const applyFieldChanges = (
       delete rest[name];
     }
   }
+  applyNoLengthLimit(field, rest);
   return rest;
 };
 
@@ -90,9 +129,10 @@ export class LynxInput extends LynxElementBase {
    */
   declare value?: string;
   /**
-   * Maximum character count (-1 = unlimited).
+   * The most characters the field takes: the keyboard stops there. `null`,
+   * `undefined` or a negative number for no limit.
    */
-  declare maxlength?: number;
+  declare maxlength?: number | null;
   /**
    * Whether the field is read-only.
    */
@@ -172,7 +212,11 @@ export class LynxTextarea extends LynxElementBase {
   declare type?: 'text' | 'number' | 'digit' | 'tel' | 'email';
   declare placeholder?: string;
   declare value?: string;
-  declare maxlength?: number;
+  /**
+   * The most characters the field takes. `null`, `undefined` or a negative
+   * number for no limit.
+   */
+  declare maxlength?: number | null;
   /**
    * Maximum number of visible lines.
    */

@@ -211,7 +211,7 @@ The icons and the glass follow the app's appearance, as the [theme](/dolan/themi
 
 ## Accessibility
 
-- **The title is a heading,** on Android too (`accessibility-heading`), so TalkBack's headings navigation finds it. With a large title, the bar's copy is hidden from screen readers until the large one has scrolled under it.
+- **The title is a heading,** on Android too (`accessibility-heading`), so TalkBack's headings navigation finds it. With a large title, the bar's copy is hidden from screen readers, and isn't a heading, until the large one has scrolled under it, so headings navigation finds only the title on screen.
 - **With `titleMenu`, the title is one button** named by its text. It's still a heading on both platforms.
 - **The Back button is a button** named by `backLabel`. Each item is a button named by its `label`, which icon-only items need too.
 - **Reduce Motion:** the title appears at once instead of fading in, and Material's bar changes color at once. A pressed title menu comes back at once instead of fading back.

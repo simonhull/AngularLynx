@@ -320,10 +320,18 @@ describe('UiNavigationBar on iOS 26 and later', () => {
     expect(getAllByRole('heading', { name: 'Notes' })).toHaveLength(1);
     expect(style(titleBox(), 'opacity')).toBe('0');
     expect(style(titleBox(), 'transition')).toContain('opacity');
+    /**
+     * The bar's own title, which isn't Android's heading meanwhile: hiding
+     * its box hides the box alone there, and TalkBack's headings navigation
+     * would stop on it.
+     */
+    const inline = () => titleBox().querySelector('text')!;
+    expect(inline().getAttribute('accessibility-heading')).toBe('false');
 
     await update(() => state.largeTitleUnder.set(true));
     expect(getAllByRole('heading', { name: 'Notes' })).toHaveLength(2);
     expect(style(titleBox(), 'opacity')).toBe('1');
+    expect(inline().getAttribute('accessibility-heading')).toBe('true');
   });
 
   it('shows the title at once under Reduce Motion', async () => {
@@ -522,10 +530,13 @@ describe('UiNavigationBar with a title that opens a menu', () => {
     expect(style(inline(), 'opacity')).toBe('1');
     fireEvent.tap(inline());
     expect(host.titlePresses()).toBe(1);
+    // Nor is it Android's heading while hidden, beside the large one.
+    expect(inline().getAttribute('accessibility-heading')).toBe('false');
 
     await update(() => state.largeTitleUnder.set(true));
     fireEvent.tap(inline());
     expect(host.titlePresses()).toBe(2);
+    expect(inline().getAttribute('accessibility-heading')).toBe('true');
   });
 
   it('follows the title with the chevron at the start of Material’s small top app bar', async () => {

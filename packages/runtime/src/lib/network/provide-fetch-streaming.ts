@@ -25,8 +25,8 @@ import { type FetchStreaming, registerFetchStreaming } from './streaming';
  * - `'never'`: none. Every body arrives in one piece, as it did before
  *   responses could stream, and progress is reported once, at the end.
  *   That includes `text/event-stream` responses, so an `EventSource`
- *   receives nothing until the server ends the stream; an app that needs
- *   live events keeps `'auto'`.
+ *   receives nothing until the server ends the stream, and waits for that
+ *   however long it takes; an app that needs live events keeps `'auto'`.
  *
  * It holds from when the app's injector is created until it's destroyed, so
  * a `TestBed` spec's setting ends with the spec. While several injectors

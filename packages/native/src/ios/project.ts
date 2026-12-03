@@ -1,8 +1,15 @@
-import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 import {
   leaveOutWifi,
+  type NativeFeatures,
   removeMarkedLines,
   removeTemplateFiles,
 } from '../features.ts';
@@ -54,8 +61,9 @@ const ORIENTATIONS: Record<Orientation, readonly string[]> = {
  * tracking module only in one with `permissions.tracking`, the NFC module
  * only in one with `permissions.nfc`, the audio recorder's module only in one
  * with `permissions.microphone`, the geolocation module only in one with
- * `permissions.location`, the contacts reading module only in one with
- * `permissions.contacts`, the motion module only in one with `motion`,
+ * `permissions.location` (and its Always and area code only in one with
+ * `permissions.locationAlways`), the contacts reading module only in one
+ * with `permissions.contacts`, the motion module only in one with `motion`,
  * the Share Extension, its target and
  * its module only in one with `shareTarget`, and the Wi-Fi module only in
  * one with `wifi`, with only the parts it turns on.
@@ -248,6 +256,16 @@ export const iosGenerator: PlatformGenerator = {
     // (ITMS-90683), and iOS shows no prompt without it.
     if (!app.permissions.location) {
       removeTemplateFiles(dir, [IOS_GEOLOCATION_SOURCE]);
+    } else if (!app.permissions.locationAlways) {
+      // The same for asking for Always and watching areas, which go with
+      // NSLocationAlwaysAndWhenInUseUsageDescription: the module keeps only
+      // what "while using the app" allows, and the runtime answers
+      // requestPermission({ always: true }) and watchRegion() with
+      // `unavailable` (`// angular-lynx:location-always`).
+      removeMarkedLines(
+        path.join(dir, IOS_GEOLOCATION_SOURCE),
+        'location-always',
+      );
     }
     // Saving to the photo library is only for an app that says why, with
     // its own reason for the prompt. Every app has a reason for the share
@@ -284,30 +302,180 @@ export const iosGenerator: PlatformGenerator = {
     if (!features.secureRandom) {
       removeTemplateFiles(dir, [IOS_CRYPTO_SOURCE]);
     }
-    if (features.webgl) return;
-    if (features.canvas) {
-      // A 2D canvas keeps the module and the canvas's view, without the
-      // WebGL2 context and the module's lines that make one.
-      removeTemplateFiles(dir, IOS_WEBGL_SOURCES);
-      for (const file of IOS_WEBGL_MARKED) {
-        removeMarkedLines(path.join(dir, file), 'webgl');
-      }
-    } else {
-      removeTemplateFiles(dir, IOS_CANVAS_SOURCES);
-    }
-    // Only the WebGL2 context draws with ANGLE. The canvas's view is still
-    // a CAMetalLayer, which is QuartzCore's: a 2D context shows its bitmap
-    // in a CALayer over it.
-    const projectFile = path.join(dir, PROJECT_FILE);
+    leaveOutCanvas(dir, features);
+    // Last, from the sources still here: the manifest gives reasons only for
+    // the required-reason APIs the app's code calls.
     writeFileSync(
-      projectFile,
-      withoutFrameworks(
-        readFileSync(projectFile, 'utf8'),
-        ANGLE_IOS_FRAMEWORKS,
+      path.join(dir, IOS_PRIVACY_MANIFEST),
+      privacyManifest(
+        IOS_REQUIRED_REASONS.map(({ file }) => file).filter((file) =>
+          existsSync(path.join(dir, file)),
+        ),
       ),
     );
   },
   bundleDir: (dir) => path.join(dir, 'LynxBundle'),
+};
+
+/**
+ * Takes the canvas out of an app that never draws, and its WebGL2 context
+ * and ANGLE out of one that draws only in 2D.
+ */
+const leaveOutCanvas = (dir: string, features: NativeFeatures): void => {
+  if (features.webgl) return;
+  if (features.canvas) {
+    // A 2D canvas keeps the module and the canvas's view, without the
+    // WebGL2 context and the module's lines that make one.
+    removeTemplateFiles(dir, IOS_WEBGL_SOURCES);
+    for (const file of IOS_WEBGL_MARKED) {
+      removeMarkedLines(path.join(dir, file), 'webgl');
+    }
+  } else {
+    removeTemplateFiles(dir, IOS_CANVAS_SOURCES);
+  }
+  // Only the WebGL2 context draws with ANGLE. The canvas's view is still
+  // a CAMetalLayer, which is QuartzCore's: a 2D context shows its bitmap
+  // in a CALayer over it.
+  const projectFile = path.join(dir, PROJECT_FILE);
+  writeFileSync(
+    projectFile,
+    withoutFrameworks(readFileSync(projectFile, 'utf8'), ANGLE_IOS_FRAMEWORKS),
+  );
+};
+
+/**
+ * The app's privacy manifest. In App/, a synchronized folder, which copies
+ * it into the app as a resource, where App Store Connect reads it.
+ */
+export const IOS_PRIVACY_MANIFEST = 'App/PrivacyInfo.xcprivacy';
+
+/**
+ * A category of Apple's required-reason APIs, as its
+ * `NSPrivacyAccessedAPICategory…` name ends.
+ */
+export type RequiredReasonCategory =
+  | 'UserDefaults'
+  | 'SystemBootTime'
+  | 'FileTimestamp'
+  | 'DiskSpace'
+  | 'ActiveKeyboards';
+
+/**
+ * Each shell source that calls one of Apple's required-reason APIs, with the
+ * reasons it calls it for, from Apple's list for the category. App Store
+ * Connect refuses an app whose code calls one without the reason in its
+ * privacy manifest (ITMS-91053). A test reads the template for these APIs,
+ * so a source that starts calling one fails it until it's listed here.
+ *
+ * The frameworks the app embeds are bundles of their own, which Apple reads
+ * their own manifests in: SDWebImage's and MJRefresh's have one, Lynx's
+ * don't.
+ */
+export const IOS_REQUIRED_REASONS: readonly {
+  readonly file: string;
+  readonly category: RequiredReasonCategory;
+  readonly reasons: readonly string[];
+}[] = [
+  // LynxLocalStorage's values, in a suite only the app reads and writes.
+  {
+    file: 'App/LocalStorageModule.swift',
+    category: 'UserDefaults',
+    reasons: ['CA92.1'],
+  },
+  // The development build's dev server URL, kept in the app's own defaults
+  // (compiled only under DEBUG).
+  {
+    file: 'App/DevServer.swift',
+    category: 'UserDefaults',
+    reasons: ['CA92.1'],
+  },
+  // Whether the app has asked for Always location, a flag in the app's own
+  // defaults, since iOS shows that prompt only once. The calls are in the
+  // `location-always` lines, which an app without permissions.locationAlways
+  // leaves out; the manifest gives CA92.1 for LocalStorageModule anyway.
+  {
+    file: 'App/GeolocationModule.swift',
+    category: 'UserDefaults',
+    reasons: ['CA92.1'],
+  },
+  // The time between a device's sightings, which it sends no more often than
+  // its interval.
+  {
+    file: 'App/BluetoothModule.swift',
+    category: 'SystemBootTime',
+    reasons: ['35F9.1'],
+  },
+  // How long a recording has run, which the clock being set can't move.
+  {
+    file: 'App/AudioRecorderModule.swift',
+    category: 'SystemBootTime',
+    reasons: ['35F9.1'],
+  },
+  // The time between the events it sends, and each sample's time since
+  // 1970, from the uptime Core Motion stamps it with.
+  {
+    file: 'App/MotionModule.swift',
+    category: 'SystemBootTime',
+    reasons: ['35F9.1', '8FFB.1'],
+  },
+];
+
+/** Apple's categories, in the order the manifest lists them. */
+const REQUIRED_REASON_CATEGORIES: readonly RequiredReasonCategory[] = [
+  'UserDefaults',
+  'SystemBootTime',
+  'FileTimestamp',
+  'DiskSpace',
+  'ActiveKeyboards',
+];
+
+/**
+ * App/PrivacyInfo.xcprivacy: the reasons for the required-reason APIs that
+ * `sources` (the files of {@link IOS_REQUIRED_REASONS} the app keeps) call.
+ *
+ * It declares no tracking, even with `permissions.tracking`: Apple requires
+ * `NSPrivacyTrackingDomains` with `NSPrivacyTracking` true, and the build
+ * doesn't know the domains an app tracks with. Nor does it declare collected
+ * data. An app that tracks or collects data declares it in an ejected
+ * project's manifest, and in App Store Connect.
+ */
+export const privacyManifest = (sources: readonly string[]): string => {
+  const kept = IOS_REQUIRED_REASONS.filter(({ file }) =>
+    sources.includes(file),
+  );
+  const categories = REQUIRED_REASON_CATEGORIES.flatMap((category) => {
+    const reasons = [
+      ...new Set(
+        kept
+          .filter((entry) => entry.category === category)
+          .flatMap((entry) => entry.reasons),
+      ),
+    ].sort();
+    return reasons.length > 0 ? [{ category, reasons }] : [];
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    "<!-- Written by @blotch/angular-lynx-native on every build: the reasons for the required-reason APIs the shell's code calls. Tracking and its domains, and the data the app collects, are the app's to declare, in an ejected project. -->",
+    '<plist version="1.0">',
+    '<dict>',
+    '\t<key>NSPrivacyAccessedAPITypes</key>',
+    '\t<array>',
+    ...categories.flatMap(({ category, reasons }) => [
+      '\t\t<dict>',
+      '\t\t\t<key>NSPrivacyAccessedAPIType</key>',
+      `\t\t\t<string>NSPrivacyAccessedAPICategory${category}</string>`,
+      '\t\t\t<key>NSPrivacyAccessedAPITypeReasons</key>',
+      '\t\t\t<array>',
+      ...reasons.map((reason) => `\t\t\t\t<string>${reason}</string>`),
+      '\t\t\t</array>',
+      '\t\t</dict>',
+    ]),
+    '\t</array>',
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
 };
 
 /** The module behind `LynxStoreReview`, which only `storeReview` keeps. */
@@ -786,7 +954,15 @@ export const infoPlistEntries = (
   // the screen without it). Only with `backgroundAudio`: App Review rejects
   // an app with the mode that plays nothing in the background (guideline
   // 2.5.4).
-  if (app.backgroundAudio) array('UIBackgroundModes', ['audio']);
+  // LynxGeolocation's background watches (GeolocationModule checks for it
+  // before it lets a watch go on in the background: iOS ends an app that
+  // asks for background updates without it). Only with
+  // `backgroundLocation`, for the same reason as `audio`.
+  const backgroundModes = [
+    ...(app.backgroundAudio ? ['audio'] : []),
+    ...(app.backgroundLocation ? ['location'] : []),
+  ];
+  if (backgroundModes.length > 0) array('UIBackgroundModes', backgroundModes);
 
   // The schemes LinkingModule's canOpenURL can ask about: iOS answers false
   // for any other. UIApplication.open needs none of them.

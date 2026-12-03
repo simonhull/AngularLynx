@@ -117,6 +117,13 @@ appId: ${APP_ID}
 # runner (issue #1123), so each pass waits for the next prompt or the answer
 # rather than stopping the first time no button is on screen. The tap is
 # optional because a pass can find the alert's button as it fades out.
+#
+# The sheet runs in a process of its own,
+# com.apple.ContactsUI.LimitedAccessPromptView, which SpringBoard starts once
+# Continue is tapped, and on GitHub's macOS runners that took 28 seconds, and
+# 23 to 38 in another run, on 2026-12-02: longer than the 20 seconds each
+# pass used to wait. A pass ends as soon as the sheet or the answer shows, so
+# the minute costs a passing run nothing.
 - repeat:
     while:
       notVisible: 'Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
@@ -124,7 +131,7 @@ appId: ${APP_ID}
     commands:
       - extendedWaitUntil:
           visible: 'Share All \d+ Contacts|Allow Full Access|Allow|OK|Continue|Contacts: \d+ read.*|Contacts: (permission-denied|unavailable|failed)'
-          timeout: 20000
+          timeout: 60000
           label: Wait for the next contacts prompt or getAll()'s answer
       - runFlow:
           when:

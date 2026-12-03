@@ -228,7 +228,55 @@ const DISALLOWED: Record<string, { code: string; error: string }> = {
     code: `fetch('https://example.com', { body: {} as ReadableStream });`,
     error: `is not assignable to type 'BodyInit | null | undefined'`,
   },
+  // Lynx's HTTP services follow every redirect, make no CORS checks and
+  // check no integrity: Lynx's Request keeps none of these options.
+  'a redirect other than follow': {
+    code: `fetch('https://example.com', { redirect: 'manual' });`,
+    error: `Type '"manual"' is not assignable to type '"follow"'`,
+  },
+  'a mode other than cors': {
+    code: `new Request('https://example.com', { mode: 'same-origin' });`,
+    error: `Type '"same-origin"' is not assignable to type '"cors"'`,
+  },
+  'an integrity to check': {
+    code: `const init: RequestInit = { integrity: 'sha256-abc' };`,
+    error: `is not assignable to type 'undefined'`,
+  },
+  'an EventSource option the web has not': {
+    code: `new EventSource('https://example.com', { headers: {} });`,
+    error: `'headers' does not exist in type 'EventSourceInit'`,
+  },
 };
+
+/**
+ * The snippets a web app's compile rejects too: those the preset refuses
+ * to keep a library inside the DOM's types.
+ */
+const WEB_REJECTS = new Set([
+  'Float16Array',
+  'the TextDecoder label type',
+  'a Map for URLSearchParams',
+  'a Map for Headers',
+  "an iterator's completion value",
+  "an async iterator's completion value",
+  "a reader's closed promise as undefined",
+  'ReadableStream.from',
+  'cancelAnimationFrame(null)',
+  'a Uint8Array of any buffer as a Blob part',
+  'a Uint8Array of any buffer as a request body',
+  'an EventSource option the web has not',
+]);
+
+/**
+ * Snippets a web app's compile accepts: options a browser applies and
+ * Lynx's HTTP services ignore, which the preset refuses so a library
+ * doesn't count on them.
+ */
+const WEB_ACCEPTS = new Set([
+  'a redirect other than follow',
+  'a mode other than cors',
+  'an integrity to check',
+]);
 
 /**
  * The lib list the preset sets, read from it, for the web check below.
@@ -243,6 +291,40 @@ const presetLib = (): string[] =>
 const snippetFile = (name: string): string =>
   `${name.replaceAll(/\W/g, '-')}.ts`;
 
+/**
+ * Each snippet in a file of its own, by its file name.
+ */
+const snippets = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(DISALLOWED).map(([name, { code }]) => [
+      snippetFile(name),
+      `export {};\n${code}\n`,
+    ]),
+  );
+
+/**
+ * Whether a check's diagnostics are for one of the snippets' files.
+ */
+const isSnippet = (file: string): boolean =>
+  Object.keys(DISALLOWED).some((name) => file === `src/${snippetFile(name)}`);
+
+/**
+ * The way to keep a fetch option Lynx doesn't apply, in a call that only
+ * ever runs on the web. Both compiles of the library check the file, so the
+ * comment has to hold in each: the preset's, where the line is an error, and
+ * the web app's, where it isn't. `@ts-expect-error` would be an unused
+ * directive in the web app's, which is an error too.
+ */
+const WEB_ONLY_OPTION = {
+  'web-only-option.ts': `export const check = () =>
+  fetch('https://example.com', {
+    // @ts-ignore Only the web app calls this, and it needs the redirect.
+    // A web app's compile accepts the line, so @ts-expect-error would fail there.
+    redirect: 'manual',
+  });
+`,
+};
+
 describe('tsconfig.shared.json', () => {
   // Each program loads Angular's and TypeScript's declarations, which takes
   // seconds on CI, so each configuration is checked once, with every snippet
@@ -251,15 +333,7 @@ describe('tsconfig.shared.json', () => {
   let web: ReturnType<typeof typeCheck>;
 
   beforeAll(() => {
-    preset = typeCheck(
-      'preset',
-      Object.fromEntries(
-        Object.entries(DISALLOWED).map(([name, { code }]) => [
-          snippetFile(name),
-          `export {};\n${code}\n`,
-        ]),
-      ),
-    );
+    preset = typeCheck('preset', { ...snippets(), ...WEB_ONLY_OPTION });
     // A web app's compile: the DOM's own declarations, as `ng new`'s target
     // brings them in, with the same ECMAScript libraries and the
     // SharedArrayBuffer every target since ES2017 has, which widens a bare
@@ -268,7 +342,11 @@ describe('tsconfig.shared.json', () => {
     // and `lib` in its own tsconfig.json replace the preset's.
     web = typeCheck(
       'web',
-      { 'dom.ts': `export const view = document.querySelector('view');\n` },
+      {
+        'dom.ts': `export const view = document.querySelector('view');\n`,
+        ...snippets(),
+        ...WEB_ONLY_OPTION,
+      },
       {
         lib: [
           ...presetLib(),
@@ -295,8 +373,25 @@ describe('tsconfig.shared.json', () => {
   it('accepts only what a web app compiling the same library accepts', () => {
     // surface.ts uses every global the preset declares, in each of its forms.
     expect(web.configErrors).toEqual([]);
-    expect(Object.fromEntries(web.byFile)).toEqual({});
+    const others = [...web.byFile].filter(([file]) => !isSnippet(file));
+    expect(Object.fromEntries(others)).toEqual({});
   });
+
+  it.each([...WEB_REJECTS])(
+    'makes %s a type error in a web app too',
+    (name) => {
+      expect(web.byFile.get(`src/${snippetFile(name)}`)).toEqual([
+        expect.any(String),
+      ]);
+    },
+  );
+
+  it.each([...WEB_ACCEPTS])(
+    'makes %s a type error only under the preset, since a browser applies it',
+    (name) => {
+      expect(web.byFile.get(`src/${snippetFile(name)}`)).toBeUndefined();
+    },
+  );
 
   it.each(Object.entries(DISALLOWED))(
     'makes %s a type error',
@@ -379,6 +474,7 @@ describe('tsconfig.shared.json', () => {
         'Event',
         'CustomEvent',
         'EventTarget',
+        'EventSource',
         'structuredClone',
       ]),
     );

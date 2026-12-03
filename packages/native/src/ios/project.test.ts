@@ -40,6 +40,8 @@ import {
   IOS_WIFI_SOURCE,
   IOS_GEOLOCATION_SOURCE,
   IOS_WEBGL_SOURCES,
+  IOS_PRIVACY_MANIFEST,
+  IOS_REQUIRED_REASONS,
   iosGenerator,
   LOCAL_NETWORK_REASON,
   mergeEntitlements,
@@ -1022,6 +1024,23 @@ describe('iosGenerator', () => {
       generate({ permissions: { location: 'Shows shops near you' } }),
     ).toEqual({ module: true, reason: true });
     expect(generate({})).toEqual({ module: false, reason: false });
+    const source = () =>
+      readFileSync(path.join(dir, IOS_GEOLOCATION_SOURCE), 'utf8');
+    // The Always and area code goes with the Always reason, which App Store
+    // Connect asks for in an app whose code asks for Always.
+    generate({ permissions: { location: 'Shows shops near you' } });
+    expect(source()).not.toContain('requestAlwaysAuthorization');
+    expect(source()).not.toContain('startMonitoring');
+    expect(source()).not.toMatch(/^\s*\/\/ \/?angular-lynx:location-always$/m);
+    expect(source()).toContain('"startWatch"');
+    generate({
+      permissions: {
+        location: 'Shows shops near you',
+        locationAlways: 'Tells you when you reach a shop',
+      },
+    });
+    expect(source()).toContain('requestAlwaysAuthorization()');
+    expect(source()).toContain('methods["startRegionWatch"]');
     expect(
       readFileSync(
         path.join(TEMPLATES_DIR, 'ios', IOS_GEOLOCATION_SOURCE),
@@ -1473,6 +1492,43 @@ describe('iosGenerator and the file picker', () => {
     );
     expect(infoPlistEntries(app())).not.toContain('UIBackgroundModes');
   });
+
+  it('follows the phone in the background only with backgroundLocation, in one list with audio', () => {
+    const location = { permissions: { location: 'Follows your run' } };
+    expect(
+      infoPlistEntries(app({ ...location, backgroundLocation: true })),
+    ).toContain(
+      '<key>UIBackgroundModes</key>\n<array>\n\t<string>location</string>\n</array>',
+    );
+    const both = infoPlistEntries(
+      app({ ...location, backgroundLocation: true, backgroundAudio: true }),
+    );
+    expect(both).toContain(
+      '<key>UIBackgroundModes</key>\n<array>\n\t<string>audio</string>\n\t<string>location</string>\n</array>',
+    );
+    expect(both.match(/UIBackgroundModes/g)).toHaveLength(1);
+    expect(infoPlistEntries(app(location))).not.toContain('UIBackgroundModes');
+  });
+
+  it("writes the Always reason with the location's for permissions.locationAlways", () => {
+    const entries = infoPlistEntries(
+      app({
+        permissions: {
+          location: 'Shows shops near you',
+          locationAlways: 'Tells you when you reach a shop',
+        },
+      }),
+    );
+    expect(entries).toContain(
+      '<key>NSLocationWhenInUseUsageDescription</key>\n<string>Shows shops near you</string>',
+    );
+    expect(entries).toContain(
+      '<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>\n<string>Tells you when you reach a shop</string>',
+    );
+    expect(
+      infoPlistEntries(app({ permissions: { location: 'Shows shops' } })),
+    ).not.toContain('NSLocationAlwaysAndWhenInUseUsageDescription');
+  });
 });
 
 describe('iosGenerator.leaveOut', () => {
@@ -1905,5 +1961,160 @@ describe('iosGenerator and the photo library', () => {
         /\bPhotoLibraryModule\b|import Photos\b/,
       );
     }
+  });
+});
+
+describe('the privacy manifest', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'angular-lynx-ios-'));
+    cpSync(path.join(TEMPLATES_DIR, 'ios'), dir, { recursive: true });
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  /**
+   * The manifest of an app generated from the template with `options`.
+   */
+  const generate = (options = {}) => {
+    const resolved = app(options);
+    iosGenerator.configure(dir, resolved, dir);
+    iosGenerator.leaveOut(
+      dir,
+      { canvas: true, webgl: true, secureRandom: true },
+      resolved,
+    );
+    return readFileSync(path.join(dir, IOS_PRIVACY_MANIFEST), 'utf8');
+  };
+
+  /**
+   * The reasons a manifest gives for one category, or null.
+   */
+  const reasons = (manifest: string, category: string) => {
+    const entry = new RegExp(
+      `<string>NSPrivacyAccessedAPICategory${category}</string>\\s*<key>NSPrivacyAccessedAPITypeReasons</key>\\s*<array>([^]*?)</array>`,
+    ).exec(manifest);
+    return (
+      entry &&
+      [...entry[1]!.matchAll(/<string>(.+?)<\/string>/g)].map(
+        (match) => match[1],
+      )
+    );
+  };
+
+  it('is in App/, which copies it into the app as a resource', () => {
+    generate();
+    // App/ is a synchronized folder: every file in it that isn't a source is
+    // copied into the app, except Info.plist (APP_PROJECT's exceptions).
+    expect(IOS_PRIVACY_MANIFEST).toBe('App/PrivacyInfo.xcprivacy');
+    expect(
+      readFileSync(path.join(dir, 'App.xcodeproj/project.pbxproj'), 'utf8'),
+    ).not.toContain('PrivacyInfo');
+  });
+
+  it("declares the shell's user defaults for an app with every option left out", () => {
+    expect(generate()).toBe(
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+        "<!-- Written by @blotch/angular-lynx-native on every build: the reasons for the required-reason APIs the shell's code calls. Tracking and its domains, and the data the app collects, are the app's to declare, in an ejected project. -->",
+        '<plist version="1.0">',
+        '<dict>',
+        '\t<key>NSPrivacyAccessedAPITypes</key>',
+        '\t<array>',
+        '\t\t<dict>',
+        '\t\t\t<key>NSPrivacyAccessedAPIType</key>',
+        '\t\t\t<string>NSPrivacyAccessedAPICategoryUserDefaults</string>',
+        '\t\t\t<key>NSPrivacyAccessedAPITypeReasons</key>',
+        '\t\t\t<array>',
+        '\t\t\t\t<string>CA92.1</string>',
+        '\t\t\t</array>',
+        '\t\t</dict>',
+        '\t</array>',
+        '</dict>',
+        '</plist>',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('gives the boot time reasons of only the modules the app keeps', () => {
+    expect(reasons(generate(), 'SystemBootTime')).toBeNull();
+    for (const [options, expected] of [
+      // Bluetooth spaces a device's sightings, and the recorder times its
+      // recording: time between the app's own events.
+      [{ permissions: { bluetooth: 'x' } }, ['35F9.1']],
+      [{ permissions: { microphone: 'x' } }, ['35F9.1']],
+      // Motion also stamps each sample with the time it was measured.
+      [{ motion: true }, ['35F9.1', '8FFB.1']],
+      [
+        { motion: true, permissions: { bluetooth: 'x', microphone: 'x' } },
+        ['35F9.1', '8FFB.1'],
+      ],
+    ] as const) {
+      rmSync(dir, { recursive: true, force: true });
+      cpSync(path.join(TEMPLATES_DIR, 'ios'), dir, { recursive: true });
+      expect(
+        reasons(generate(options), 'SystemBootTime'),
+        JSON.stringify(options),
+      ).toEqual(expected);
+    }
+  });
+
+  it('leaves tracking out, even with permissions.tracking, as it has no domains to list', () => {
+    // Apple: with NSPrivacyTracking true "you need to provide a list of
+    // internet domains in NSPrivacyTrackingDomains", which the build can't
+    // know. A tracking app declares both in an ejected project.
+    expect(
+      generate({
+        permissions: { tracking: 'Shows you ads that match your interests' },
+      }),
+    ).not.toContain('NSPrivacyTracking');
+  });
+
+  it('lists every shell source that calls a required-reason API, with its category', () => {
+    // Apple's required-reason APIs (describing-use-of-required-reason-api),
+    // by category, as they're named in Swift and Objective-C.
+    const apis: Record<string, RegExp> = {
+      UserDefaults: /\b(?:NS)?UserDefaults\b/,
+      SystemBootTime: /\bsystemUptime\b|\bmach_absolute_time\b/,
+      FileTimestamp:
+        /\b(?:creationDate|modificationDate|fileModificationDate|contentModificationDateKey|creationDateKey|NSFileCreationDate|NSFileModificationDate|NSURLCreationDateKey|NSURLContentModificationDateKey)\b|\b(?:getattrlist|getattrlistbulk|fgetattrlist|getattrlistat|stat|fstat|fstatat|lstat)\s*\(/,
+      DiskSpace:
+        /\b(?:volumeAvailableCapacityKey|volumeAvailableCapacityForImportantUsageKey|volumeAvailableCapacityForOpportunisticUsageKey|volumeTotalCapacityKey|systemFreeSize|systemSize|NSFileSystemFreeSize|NSFileSystemSize|NSURLVolumeAvailableCapacityKey|NSURLVolumeTotalCapacityKey)\b|\b(?:statfs|statvfs|fstatfs|fstatvfs|getattrlist|fgetattrlist|getattrlistat)\s*\(/,
+      ActiveKeyboards: /\bactiveInputModes\b/,
+    };
+    const template = path.join(TEMPLATES_DIR, 'ios');
+    const found: string[] = [];
+    for (const file of readdirSync(template, { recursive: true })) {
+      const name = String(file).split(path.sep).join('/');
+      if (!/\.(swift|m|h)$/.test(name)) continue;
+      const code = readFileSync(path.join(template, name), 'utf8')
+        .replace(/\/\*[^]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '');
+      for (const [category, api] of Object.entries(apis)) {
+        if (api.test(code)) found.push(`${name} ${category}`);
+      }
+    }
+    // A file that starts calling one has to be listed, with the reasons it
+    // calls it for. One outside App/ is in the Share Extension, which would
+    // need a manifest of its own.
+    expect(found.sort()).toEqual(
+      IOS_REQUIRED_REASONS.map(
+        ({ file, category }) => `${file} ${category}`,
+      ).sort(),
+    );
+  });
+
+  it('is in an app that leaves out everything it can', () => {
+    const resolved = app();
+    iosGenerator.configure(dir, resolved, dir);
+    iosGenerator.leaveOut(
+      dir,
+      { canvas: false, webgl: false, secureRandom: false },
+      resolved,
+    );
+    expect(
+      readFileSync(path.join(dir, IOS_PRIVACY_MANIFEST), 'utf8'),
+    ).toContain('NSPrivacyAccessedAPICategoryUserDefaults');
   });
 });

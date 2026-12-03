@@ -17,7 +17,7 @@ This writes the generated projects into `ios/` and `android/` at your project ro
 Ejecting is one-way, and it costs you:
 
 - **The identity options stop applying.** Name, ID, version, icon, permissions and the rest now live in the native projects. The signing options still apply.
-- **Device features stay as they were.** A project keeps the features that were on when you ejected it, with their permissions, until you take them out of the native projects. A project ejected without the `bluetooth` permission has no Bluetooth module, so adding Bluetooth later is a native change. See [Ejected apps](/guide/native-apps/device-features#ejected-apps).
+- **Device features stay as they were.** A project keeps the features that were on when you ejected it, with their permissions, until you take them out of the native projects. A project ejected without the `bluetooth` permission has no Bluetooth module, so adding Bluetooth later is a native change, with the module's reasons in `ios/App/PrivacyInfo.xcprivacy`, the app's privacy manifest. See [Ejected apps](/guide/native-apps/device-features#ejected-apps).
 - **Upkeep becomes your job.** New Lynx versions, new Xcode versions and Google Play's yearly requirements no longer arrive with AngularLynx updates.
 - **The native modules AngularLynx calls can change with an update.** An ejected project keeps the ones it was ejected with. When the release notes say a module changed, copy the new one from `@blotch/angular-lynx-native`'s `templates` folder into the native project, with any changes you made to it. For example, `LynxMotion`'s watches get nothing from an older `MotionModule`, which has `start` and `stop` rather than `addWatch` and `removeWatch`.
 - **You need native knowledge** to change the projects.
@@ -25,6 +25,10 @@ Ejecting is one-way, and it costs you:
 ## Things to know
 
 - **Android's release build runs [R8](/guide/glossary#r8),** which removes and renames Java and Kotlin it can't see used. Code you add that's only reached by name, through reflection or from native code, needs keep rules in `android/app/proguard-rules.pro`. A native module that extends `LynxModule` is kept already.
+- **A project ejected before the build wrote the privacy manifest has none.** Add `ios/App/PrivacyInfo.xcprivacy` yourself, or App Store Connect can refuse the upload (ITMS-91053). To get one, move `ios/` aside, eject iOS alone again (`ng generate @blotch/angular-lynx:eject --platform ios`, which leaves `android/` as it is), and copy the new `ios/App/PrivacyInfo.xcprivacy` into yours. Then put your `ios/` back. The copy has the reasons for the modules your current angular.json keeps, which may not be the ones your `ios/App/` has. Make it match: add the reasons of each module your `ios/App/` has that the copy lacks, and take a reason out only when no module you keep needs it (`35F9.1`, for example, is Bluetooth's, the audio recorder's and motion's):
+  - `LocalStorageModule.swift` and `DevServer.swift`: `NSPrivacyAccessedAPICategoryUserDefaults`, `CA92.1`
+  - `BluetoothModule.swift` and `AudioRecorderModule.swift`: `NSPrivacyAccessedAPICategorySystemBootTime`, `35F9.1`
+  - `MotionModule.swift`: `NSPrivacyAccessedAPICategorySystemBootTime`, `35F9.1` and `8FFB.1`
 - **`ng serve --platform` builds the ejected project too.** On a real iPhone, add `NSLocalNetworkUsageDescription` to its Info.plist, so iOS can say why the app reaches your Mac. See [On a real iPhone](/guide/native-apps/devices#on-a-real-iphone).
 
 ## Go back

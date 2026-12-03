@@ -1,0 +1,77 @@
+# Layer 6, the app's own builds only: LynxGeolocation's background watches
+# (issue #1007). The harness sets angular.json's backgroundLocation
+# (addLocation in src/scaffold.ts), which gives iOS's app the location
+# background mode and Android's its location foreground service. The places
+# page's "Run" (fixtures/places.ts) starts watchPosition({ background }) at
+# Westminster, and lists each latitude it hears.
+#
+# With the app on the home screen, the flow moves the simulator or the
+# emulator north twice. The watch hears both moves only if it went on there:
+# one the platform stops (iOS suspends the app) or slows (Android) hears only
+# the last place, once the app is back, so "51.52" shows the first move was
+# heard in the background. The latitudes come in whenever the app gets them,
+# so the flow reads the line once the app is back.
+#
+# The watch asks for the location while the app is in use only: the prompt
+# shows unless an earlier flow (geolocation.yaml, wifi.yaml, region.yaml)
+# has answered it on this install.
+appId: ${APP_ID}
+---
+- setLocation:
+    latitude: 51.5007
+    longitude: -0.1246
+- runFlow: open-app.yaml
+- tapOn: Open contacts
+- tapOn: Open audio
+- tapOn: Open places
+- tapOn: 'Run: tap'
+- extendedWaitUntil:
+    visible: 'Allow While Using App|(Allow only while|While) using the app|Run: 51\.50'
+    timeout: 15000
+- runFlow:
+    when:
+      visible: 'Allow While Using App|(Allow only while|While) using the app'
+    commands:
+      - tapOn: 'Allow While Using App|(Allow only while|While) using the app'
+- extendedWaitUntil:
+    visible: 'Run: 51\.50'
+    timeout: 30000
+    label: 'The watch found the phone at Westminster (on failure the "Run:" line says why)'
+- takeScreenshot: background-location
+- pressKey: Home
+# Four seconds at each place on the home screen: a wait for text that never
+# shows.
+- extendedWaitUntil:
+    visible: 'Run: never shown'
+    timeout: 3000
+    optional: true
+- setLocation:
+    latitude: 51.5207
+    longitude: -0.1246
+- extendedWaitUntil:
+    visible: 'Run: never shown'
+    timeout: 4000
+    optional: true
+- setLocation:
+    latitude: 51.5307
+    longitude: -0.1246
+- extendedWaitUntil:
+    visible: 'Run: never shown'
+    timeout: 4000
+    optional: true
+- takeScreenshot: background-location-home
+# Back to the same process, as play-audio.yaml.
+- launchApp:
+    stopApp: false
+    permissions:
+      camera: allow
+- extendedWaitUntil:
+    visible: 'Run: 51\.50 .*51\.53'
+    timeout: 15000
+    label: The watch heard the phone's last place
+- assertVisible:
+    text: 'Run: 51\.50 51\.52 51\.53'
+    label: The watch heard the phone move while the app was on the home screen
+- takeScreenshot: background-location-back
+- tapOn: Stop places
+- assertVisible: 'Run: tap'

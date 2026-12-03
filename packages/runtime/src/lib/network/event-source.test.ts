@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LynxEventSource } from './event-source';
 import { LynxReadableStream } from './readable-stream';
+import { announceLiveStream } from './streaming';
 import { LynxTextDecoder } from './text-codec';
 
 const URL_ = 'https://example.com/events';
@@ -259,6 +260,145 @@ describe('LynxEventSource', () => {
     source.close();
   });
 
+  it('waits at least 500 ms to reconnect, however short a retry the stream sets, as Firefox does', async () => {
+    vi.useFakeTimers();
+    const source = new LynxEventSource(URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    connections[0]!.write('retry: 0\n\n');
+    connections[0]!.end();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(connections).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connections).toHaveLength(2);
+
+    connections[1]!.write('retry: 499\n\n');
+    connections[1]!.end();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(connections).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(connections).toHaveLength(3);
+    source.close();
+  });
+
+  it('gives up on a live stream whose response hasn’t come in 5 minutes, as Firefox does, and reconnects', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fakeFetch.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init.signal ?? undefined;
+          signal?.addEventListener('abort', () => reject(signal!.reason));
+          // Sent through Lynx's fetch module, streaming.
+          announceLiveStream(signal!);
+        }),
+    );
+    const source = new LynxEventSource(URL_);
+    const seen = record(source);
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    // The error's task, then the reconnection time.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual(['error']);
+    expect(source.readyState).toBe(LynxEventSource.CONNECTING);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fakeFetch).toHaveBeenCalledTimes(2);
+    connections[0]!.write('data: a\n\n');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual(['error', 'open', 'message: a']);
+    source.close();
+  });
+
+  it('keeps a connection whose response came, however long it stays quiet', async () => {
+    vi.useFakeTimers();
+    const source = new LynxEventSource(URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(connections[0]!.aborted()).toBe(false);
+    expect(source.readyState).toBe(LynxEventSource.OPEN);
+    source.close();
+  });
+
+  it('stops a live stream’s response deadline once its response comes', async () => {
+    vi.useFakeTimers();
+    const open = fakeFetch.getMockImplementation()!;
+    let respond!: () => void;
+    fakeFetch.mockImplementationOnce(async (url: string, init: RequestInit) => {
+      announceLiveStream(init.signal!);
+      await new Promise<void>((resolve) => (respond = resolve));
+      return open(url, init);
+    });
+    const source = new LynxEventSource(URL_);
+    const seen = record(source);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(299_000);
+    respond();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(connections[0]!.aborted()).toBe(false);
+    expect(source.readyState).toBe(LynxEventSource.OPEN);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(seen).toEqual(['open']);
+    source.close();
+  });
+
+  it('sets no response deadline on a request that isn’t a live stream, whose response comes only once the stream ends', async () => {
+    // Lynx for Web's background thread, which has no fetch module, and
+    // provideFetchStreaming('never') both answer with the whole body.
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    let respond!: (response: Response) => void;
+    fakeFetch.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          signal = init.signal ?? undefined;
+          respond = resolve;
+          signal?.addEventListener('abort', () => reject(signal!.reason));
+        }),
+    );
+    const source = new LynxEventSource(URL_);
+    const seen = record(source);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(signal?.aborted).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    const { response } = scriptedResponse(200, ['data: a\n\n']);
+    respond(response);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(seen).toEqual(['open', 'message: a', 'error']);
+    source.close();
+  });
+
+  it('stops waiting for the response when closed', async () => {
+    vi.useFakeTimers();
+    fakeFetch.mockImplementationOnce((_url: string, init: RequestInit) => {
+      announceLiveStream(init.signal!);
+      return new Promise<Response>(() => {});
+    });
+    const source = new LynxEventSource(URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    source.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('sets no deadline when it hears the stream is live after closing', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fakeFetch.mockImplementationOnce((_url: string, init: RequestInit) => {
+      signal = init.signal!;
+      return new Promise<Response>(() => {});
+    });
+    const source = new LynxEventSource(URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    source.close();
+    announceLiveStream(signal!);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('ignores a retry that isn’t digits, and an id with a NUL', async () => {
     vi.useFakeTimers();
     const source = new LynxEventSource(URL_);
@@ -506,6 +646,57 @@ describe('LynxEventSource', () => {
     source.close();
   });
 
+  it('gives events the phase of the target, while it dispatches them, and none after', async () => {
+    const source = new LynxEventSource(URL_);
+    const phases: unknown[] = [];
+    let event: any;
+    source.onopen = (opened) => {
+      event = opened;
+      phases.push(opened.eventPhase);
+    };
+    source.addEventListener('open', (opened: any) =>
+      phases.push(opened.eventPhase),
+    );
+    await flush();
+    expect(phases).toEqual([2, 2]);
+    expect(event.eventPhase).toBe(0);
+    source.close();
+  });
+
+  it('keeps the phase and current target of a dispatch through a nested one of the same event', () => {
+    const source = new LynxEventSource(URL_);
+    const event = { type: 'ping' } as any;
+    const seen: unknown[] = [];
+    let depth = 0;
+    (source as any)[`on${event.type}`] = (pinged: any) => {
+      if (depth++ > 0) return;
+      source.dispatchEvent(pinged);
+      seen.push(pinged.eventPhase, pinged.currentTarget === source);
+    };
+    source.addEventListener('ping', (pinged: any) =>
+      seen.push(pinged.eventPhase),
+    );
+    source.dispatchEvent(event);
+    expect(seen).toEqual([2, 2, true, 2]);
+    // It had no phase of its own, and ends with none, as GlobalEventTarget
+    // leaves it.
+    expect(Object.hasOwn(event, 'eventPhase')).toBe(false);
+    source.close();
+  });
+
+  it('gives an event no phase after looking up its handler throws', () => {
+    const source = new LynxEventSource(URL_);
+    const event = { type: 'ping' } as any;
+    Object.defineProperty(source, `on${event.type}`, {
+      get: () => {
+        throw new Error('lookup');
+      },
+    });
+    expect(() => source.dispatchEvent(event)).toThrow('lookup');
+    expect(Object.hasOwn(event, 'eventPhase')).toBe(false);
+    source.close();
+  });
+
   it('gives events the methods of an Event, which do nothing it can’t do', async () => {
     const source = new LynxEventSource(URL_);
     let event: any;
@@ -531,6 +722,32 @@ describe('LynxEventSource', () => {
       source.dispatchEvent(new MessageEvent('message', { data: 'x' })),
     ).toBe(true);
     expect(seen).toEqual([source, source]);
+    source.close();
+  });
+
+  it('leaves a platform Event’s eventPhase to its prototype’s getter after the dispatch', () => {
+    const source = new LynxEventSource(URL_);
+    const phases: unknown[] = [];
+    source.onmessage = (event) => phases.push(event.eventPhase);
+    const event = new MessageEvent('message', { data: 'x' });
+    source.dispatchEvent(event);
+    expect(phases).toEqual([2]);
+    expect(Object.hasOwn(event, 'eventPhase')).toBe(false);
+    expect(event.eventPhase).toBe(0);
+    source.close();
+  });
+
+  it('keeps the eventPhase field of its own events as a field', async () => {
+    const source = new LynxEventSource(URL_);
+    let event: any;
+    source.onopen = (opened) => (event = opened);
+    await flush();
+    expect(Object.getOwnPropertyDescriptor(event, 'eventPhase')).toEqual({
+      value: 0,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
     source.close();
   });
 

@@ -62,7 +62,7 @@ export class SortPicker {
 - The sheet draws in an [`<overlay>`](/api/elements/overlay), so it covers the whole screen wherever it sits in your template.
 - When it opens, a screen reader moves into the panel and stays inside it until the sheet closes.
 - Android's back button closes it.
-- On Android, a second after the first sheet in your app is drawn, it draws itself once where it opens, unseen. It's in a backdrop faded almost out, for a few frames, taking no touches or focus. Android draws a sheet slowly the first time in a process, so its first opening would otherwise start with late frames.
+- On Android, a second after the first sheet in your app is drawn, it draws itself once where it opens, unseen. It's in a backdrop faded almost out, for a few frames, taking no touches or focus. Android draws a sheet slowly the first time in a process, so its first opening would otherwise start with late frames. If any sheet has opened by then, that opening paid the cost, and the unseen draw is skipped.
 - It keeps moving while your app works: Core Animation runs its slides on iOS, as it does a UIKit sheet's.
 
 ### Drag to dismiss

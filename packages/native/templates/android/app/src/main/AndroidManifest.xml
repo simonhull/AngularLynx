@@ -137,6 +137,20 @@
           (AudioPlaybackService.kt).
         -->
         <!-- angular-lynx:background-audio -->
+
+        <!--
+          angular.json's backgroundLocation: the service that keeps
+          LynxGeolocation's background watches going, with its notification
+          (LocationService.kt).
+        -->
+        <!-- angular-lynx:background-location -->
+
+        <!--
+          angular.json's permissions.locationAlways: the receiver that hears
+          LynxGeolocation.watchRegion()'s areas
+          (GeolocationRegionReceiver.kt).
+        -->
+        <!-- angular-lynx:location-regions -->
     </application>
 
 </manifest>

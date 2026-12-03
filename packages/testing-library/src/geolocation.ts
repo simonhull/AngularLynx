@@ -33,29 +33,55 @@ type Done = (result: object) => void;
 
 type Watch = { readonly distanceFilter: number; last?: FakeLocation };
 
+/** An area being watched, and whether the phone was last in it. */
+type Region = {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly radius: number;
+  inside?: boolean;
+};
+
 /** What the fake module remembers, in one test. */
 type FakeGeolocationState = {
   permission: FakeLocationPermission;
   /** What the person answers in the prompt. */
   answer: Exclude<FakeLocationPermission, 'unknown'>;
+  /** Whether the app may find the phone all the time. */
+  always: boolean;
+  /** Whether the person has been asked for that. */
+  alwaysAsked: boolean;
+  /** What the person answers when they are. */
+  alwaysAnswer: boolean;
   /** Whether Location is on for the whole phone. */
   enabled: boolean;
   location: FakeLocation | null;
-  /** How many times the prompt has shown. */
+  /** How many times a prompt has shown. */
   prompts: number;
   readonly watches: Map<number, Watch>;
+  readonly regions: Map<number, Region>;
 };
 
 type FakeGeolocationModule = {
   readonly state: FakeGeolocationState;
   getState(done: Done): void;
   requestPermission(done: Done): void;
+  requestAlwaysPermission(done: Done): void;
   getCurrentPosition(options: unknown, done: Done): void;
   startWatch(
-    options: { watch: number; distanceFilter: number },
+    options: { watch: number; distanceFilter: number; background?: boolean },
     done: Done,
   ): void;
   stopWatch(id: number, done: Done): void;
+  startRegionWatch(
+    options: {
+      watch: number;
+      latitude: number;
+      longitude: number;
+      radius: number;
+    },
+    done: Done,
+  ): void;
+  stopRegionWatch(id: number, done: Done): void;
 };
 
 type Emitter = { emit(name: string, args: unknown[]): void };
@@ -103,6 +129,33 @@ const stateOf = (state: FakeGeolocationState): string =>
   state.enabled ? state.permission : 'off';
 
 /**
+ * Whether the app may find the phone now: allowed, with Location on.
+ */
+const allowed = (state: FakeGeolocationState): boolean =>
+  state.enabled &&
+  (state.permission === 'precise' || state.permission === 'approximate');
+
+/**
+ * Whether the shells report the location all the time: only while the
+ * location is allowed.
+ */
+const alwaysOf = (state: FakeGeolocationState): boolean =>
+  state.always && allowed(state);
+
+/**
+ * `{ state, always }`, as the shells answer and send it.
+ */
+const statusOf = (state: FakeGeolocationState) => ({
+  state: stateOf(state),
+  always: alwaysOf(state),
+});
+
+const DENIED_MESSAGE = "The app isn't allowed to find the phone.";
+const OFF_MESSAGE = 'Location is turned off for the phone.';
+const REGION_DENIED_MESSAGE =
+  "Watching an area needs the location all the time and the precise location, which the app isn't allowed.";
+
+/**
  * A location as the shells send it.
  */
 const positionOf = (location: FakeLocation) => ({
@@ -147,13 +200,47 @@ const deliver = (id: number, watch: Watch, location: FakeLocation): void => {
 };
 
 /**
- * Ends every watch, as the shells do when the app may no longer find the phone.
+ * Sends an area's event when `location` takes the phone into it or out of
+ * it, as the shells do: `enter` the first time it's found inside, and
+ * `exit` once it's left.
+ */
+const crossRegion = (
+  id: number,
+  region: Region,
+  location: FakeLocation,
+): void => {
+  const inside = metersBetween(region, location) <= region.radius;
+  const wasInside = region.inside === true;
+  region.inside = inside;
+  if (inside && !wasInside) emit({ type: 'region', watch: id, event: 'enter' });
+  if (!inside && wasInside) emit({ type: 'region', watch: id, event: 'exit' });
+};
+
+/**
+ * Ends every watch and area, as the shells do when the app may no longer
+ * find the phone.
  */
 const endWatches = (state: FakeGeolocationState, error: object): void => {
-  for (const id of state.watches.keys()) {
+  for (const id of [...state.watches.keys(), ...state.regions.keys()]) {
     emit({ type: 'watchStopped', watch: id, ...error });
   }
   state.watches.clear();
+  state.regions.clear();
+};
+
+/**
+ * Ends every area, as the shells do once the app may no longer watch them:
+ * without the location all the time, or the precise location.
+ */
+const endRegions = (state: FakeGeolocationState): void => {
+  for (const id of state.regions.keys()) {
+    emit({
+      type: 'watchStopped',
+      watch: id,
+      ...failure('denied', REGION_DENIED_MESSAGE),
+    });
+  }
+  state.regions.clear();
 };
 
 /**
@@ -175,10 +262,14 @@ export const installGeolocationModule = (threadGlobals: {
   const state: FakeGeolocationState = {
     permission: 'unknown',
     answer: 'precise',
+    always: false,
+    alwaysAsked: false,
+    alwaysAnswer: true,
     enabled: true,
     location: null,
     prompts: 0,
     watches: new Map(),
+    regions: new Map(),
   };
   /**
    * Shows the prompt when the person hasn't been asked, as the shells do
@@ -188,28 +279,42 @@ export const installGeolocationModule = (threadGlobals: {
     if (state.permission !== 'unknown') return;
     state.prompts++;
     state.permission = state.answer;
-    emit({ type: 'state', state: stateOf(state) });
+    emit({ type: 'state', ...statusOf(state) });
+  };
+  /**
+   * Asks for the location all the time once the location is allowed, if
+   * the person hasn't been asked for it: once, as iOS asks.
+   */
+  const askAlways = () => {
+    ask();
+    if (state.always || state.alwaysAsked || !allowed(state)) return;
+    state.alwaysAsked = true;
+    state.prompts++;
+    state.always = state.alwaysAnswer;
+    emit({ type: 'state', ...statusOf(state) });
   };
   /**
    * Why the app can't find the phone now, or undefined when it can.
    */
   const refusal = () => {
-    if (!state.enabled) {
-      return failure('off', 'Location is turned off for the phone.');
-    }
+    if (!state.enabled) return failure('off', OFF_MESSAGE);
     ask();
     return state.permission === 'denied'
-      ? failure('denied', "The app isn't allowed to find the phone.")
+      ? failure('denied', DENIED_MESSAGE)
       : undefined;
   };
   const module: FakeGeolocationModule = {
     state,
     getState(done) {
-      done({ state: stateOf(state) });
+      done(statusOf(state));
     },
     requestPermission(done) {
       ask();
-      done({ state: stateOf(state) });
+      done(statusOf(state));
+    },
+    requestAlwaysPermission(done) {
+      if (state.enabled) askAlways();
+      done(statusOf(state));
     },
     getCurrentPosition(_options, done) {
       const refused = refusal();
@@ -228,6 +333,8 @@ export const installGeolocationModule = (threadGlobals: {
     startWatch({ watch: id, distanceFilter }, done) {
       const refused = refusal();
       if (refused) return done(refused);
+      // A background watch runs as any other: the fake is an app with
+      // angular.json's backgroundLocation, and a spec has no background.
       const watch: Watch = { distanceFilter };
       state.watches.set(id, watch);
       done({});
@@ -236,6 +343,23 @@ export const installGeolocationModule = (threadGlobals: {
     },
     stopWatch(id, done) {
       state.watches.delete(id);
+      done({});
+    },
+    startRegionWatch({ watch: id, latitude, longitude, radius }, done) {
+      const refused = refusal();
+      if (refused) return done(refused);
+      askAlways();
+      if (!alwaysOf(state) || state.permission !== 'precise') {
+        return done(failure('denied', REGION_DENIED_MESSAGE));
+      }
+      const region: Region = { latitude, longitude, radius };
+      state.regions.set(id, region);
+      done({});
+      // A phone already in the area enters it as the watch starts.
+      if (state.location) crossRegion(id, region, state.location);
+    },
+    stopRegionWatch(id, done) {
+      state.regions.delete(id);
       done({});
     },
   };
@@ -266,8 +390,10 @@ const fakeState = (caller: string): FakeGeolocationState => {
  * Puts the phone at `location`, or nowhere it can find with `null`: what
  * `LynxGeolocation.getCurrentPosition()` resolves with, and the next
  * position each running watch gets, unless it's nearer the last one than
- * the watch's `distanceFilter`. Until a spec sets one, the phone can't find
- * itself, and `getCurrentPosition()` rejects with `timeout`.
+ * the watch's `distanceFilter`. Each area `watchRegion()` watches hears
+ * `enter` as the phone comes into it, and `exit` as it leaves. Until a spec
+ * sets one, the phone can't find itself, and `getCurrentPosition()`
+ * rejects with `timeout`.
  *
  * @example
  * ```ts
@@ -285,13 +411,15 @@ export const setLocation = (location: FakeLocation | null): void => {
   state.location = stored;
   if (!stored) return;
   for (const [id, watch] of state.watches) deliver(id, watch, stored);
+  for (const [id, region] of state.regions) crossRegion(id, region, stored);
 };
 
 /**
  * Sets what the app is allowed, as if the person had answered the prompt or
  * changed it in Settings: what `LynxGeolocation.state()` reports, without a
  * prompt unless it's `unknown` (each test starts there). `denied` ends every
- * running watch, as it does on a phone.
+ * running watch, as it does on a phone, and anything but `precise` every
+ * area.
  *
  * @example
  * ```ts
@@ -305,13 +433,49 @@ export const setLocationPermission = (
 ): void => {
   const state = fakeState('setLocationPermission');
   state.permission = permission;
-  emit({ type: 'state', state: stateOf(state) });
-  if (permission === 'denied' && state.enabled) {
-    endWatches(
-      state,
-      failure('denied', "The app isn't allowed to find the phone."),
-    );
+  emit({ type: 'state', ...statusOf(state) });
+  // With Location off, every watch and area has ended already.
+  if (permission === 'denied') {
+    endWatches(state, failure('denied', DENIED_MESSAGE));
+  } else if (permission !== 'precise') {
+    endRegions(state);
   }
+};
+
+/**
+ * Sets whether the app may find the phone all the time, as if the person
+ * had chosen in Settings: what `LynxGeolocation.always()` reports while the
+ * location is allowed, without a prompt. Each test starts without it, and
+ * the person not yet asked. `false` ends every area `watchRegion()`
+ * watches, as it does on a phone.
+ *
+ * @example
+ * ```ts
+ * setLocationPermission('precise');
+ * setLocationAlways(true);
+ * setLocation({ latitude: 51.5007, longitude: -0.1246 });
+ * await render(ShopArrival);
+ * expect(await screen.findByText("You're at the shop")).toBeInTheDocument();
+ * ```
+ */
+export const setLocationAlways = (allowed: boolean): void => {
+  const state = fakeState('setLocationAlways');
+  state.always = allowed;
+  // Chosen in Settings: the app's request shows no prompt after it.
+  state.alwaysAsked = true;
+  emit({ type: 'state', ...statusOf(state) });
+  if (!allowed) endRegions(state);
+};
+
+/**
+ * Sets what the person answers when `LynxGeolocation` asks for the location
+ * all the time, with `requestPermission({ always: true })` or
+ * `watchRegion()`: `true` (the default) allows it, `false` keeps it to
+ * while the app is in use. It asks once, after the location prompt if
+ * that shows too, as iOS does.
+ */
+export const setLocationAlwaysAnswer = (allowed: boolean): void => {
+  fakeState('setLocationAlwaysAnswer').alwaysAnswer = allowed;
 };
 
 /**
@@ -337,20 +501,19 @@ export const setLocationAnswer = (
 /**
  * Turns Location on or off for the whole phone. Off, the state is `off`,
  * whatever the app is allowed, every call rejects with `off`, and every
- * running watch ends with it.
+ * running watch and area ends with it.
  */
 export const setLocationEnabled = (enabled: boolean): void => {
   const state = fakeState('setLocationEnabled');
   state.enabled = enabled;
-  emit({ type: 'state', state: stateOf(state) });
-  if (!enabled) {
-    endWatches(state, failure('off', 'Location is turned off for the phone.'));
-  }
+  emit({ type: 'state', ...statusOf(state) });
+  if (!enabled) endWatches(state, failure('off', OFF_MESSAGE));
 };
 
 /**
- * How many times the location prompt has shown in this test, so a spec can
- * check the app asks at the right moment, and only once.
+ * How many times a location prompt has shown in this test, the one for the
+ * location all the time included, so a spec can check the app asks at the
+ * right moment, and only once.
  */
 export const locationPrompts = (): number =>
   fakeState('locationPrompts').prompts;

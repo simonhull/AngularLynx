@@ -21,6 +21,23 @@ const change = (currentValue: unknown): SimpleChange =>
     isFirstChange: () => true,
   }) as SimpleChange;
 
+/**
+ * A binding's change after its first, from `previousValue`.
+ */
+const laterChange = (
+  previousValue: unknown,
+  currentValue: unknown,
+): SimpleChange =>
+  ({
+    currentValue,
+    previousValue,
+    firstChange: false,
+    isFirstChange: () => false,
+  }) as SimpleChange;
+
+/** The largest `int`, which both platforms' fields take as no limit. */
+const NO_LENGTH_LIMIT = 2_147_483_647;
+
 // initTestEnvironment must run exactly once per file — nesting it inside
 // describe.each's beforeAll would call it once per case and throw ("base
 // providers already set"), so it lives in an outer beforeAll instead.
@@ -122,4 +139,53 @@ describe.each([
     expect(fakeEl.removeAttribute).toHaveBeenCalledWith('readonly');
     expect(fakeEl.setAttribute).not.toHaveBeenCalled();
   });
+
+  it('sets a maxlength the field is bound to', () => {
+    const dir = TestBed.runInInjectionContext(() => new Cls());
+
+    dir.ngOnChanges({ maxlength: change(64) });
+
+    expect(fakeEl.setAttribute).toHaveBeenCalledWith('maxlength', 64);
+  });
+
+  it.each([undefined, null, -1])(
+    'leaves the platform its own limit when the field is first bound to a maxlength of %s',
+    (maxlength) => {
+      const dir = TestBed.runInInjectionContext(() => new Cls());
+
+      dir.ngOnChanges({
+        maxlength: change(maxlength),
+        placeholder: change('Password'),
+      });
+
+      // Taking it away resets the native prop, which iOS reads as a limit of
+      // 0: the field then refuses every character, and shows no text.
+      expect(fakeEl.removeAttribute).not.toHaveBeenCalled();
+      expect(fakeEl.setAttribute).not.toHaveBeenCalledWith(
+        'maxlength',
+        expect.anything(),
+      );
+      expect(fakeEl.setAttribute).toHaveBeenCalledWith(
+        'placeholder',
+        'Password',
+      );
+    },
+  );
+
+  it.each([undefined, null, -1, '-1'])(
+    'lifts the limit when a maxlength turns %s',
+    (maxlength) => {
+      const dir = TestBed.runInInjectionContext(() => new Cls());
+
+      dir.ngOnChanges({ maxlength: laterChange(8, maxlength) });
+
+      // Android keeps the limit it had on a reset, and refuses everything
+      // under a negative one.
+      expect(fakeEl.setAttribute).toHaveBeenCalledWith(
+        'maxlength',
+        NO_LENGTH_LIMIT,
+      );
+      expect(fakeEl.removeAttribute).not.toHaveBeenCalled();
+    },
+  );
 });

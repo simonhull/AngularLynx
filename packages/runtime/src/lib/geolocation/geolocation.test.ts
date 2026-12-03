@@ -42,7 +42,10 @@ let errors: unknown[];
  * calls it directly. A method whose answer is `'hold'` keeps its callback,
  * for `release` to answer.
  */
-const stubModule = (answers: Record<string, object | 'hold'> = {}) => {
+const stubModule = (
+  answers: Record<string, object | 'hold'> = {},
+  { always = true }: { readonly always?: boolean } = {},
+) => {
   const held: Record<string, Done[]> = {};
   const defaults: Record<string, object> = {
     getState: { state: 'precise' },
@@ -50,6 +53,14 @@ const stubModule = (answers: Record<string, object | 'hold'> = {}) => {
     getCurrentPosition: { position: NATIVE_POSITION },
     startWatch: {},
     stopWatch: {},
+    // The methods only a shell built with `permissions.locationAlways` has.
+    ...(always
+      ? {
+          requestAlwaysPermission: { state: 'precise', always: true },
+          startRegionWatch: {},
+          stopRegionWatch: {},
+        }
+      : {}),
   };
   const answer =
     (method: string) =>
@@ -114,8 +125,13 @@ const create = async () => {
 /**
  * The latest watch id the runtime gave the shell.
  */
-const lastWatchId = (module: Record<string, ReturnType<typeof vi.fn>>) =>
-  (module['startWatch']!.mock.lastCall![0] as { watch: number }).watch;
+const lastWatchId = (
+  module: Record<string, ReturnType<typeof vi.fn>>,
+  method = 'startWatch',
+) => (module[method]!.mock.lastCall![0] as { watch: number }).watch;
+
+/** An area around Westminster, 200 meters across. */
+const AREA = { latitude: 51.5007, longitude: -0.1246, radius: 200 };
 
 describe('LynxGeolocation', () => {
   beforeAll(() => {
@@ -234,6 +250,26 @@ describe('LynxGeolocation', () => {
       expect(listener).toBeUndefined();
     });
 
+    it('reads always with the state, as false from a shell that leaves it out', async () => {
+      stubModule({ getState: { state: 'precise', always: true } });
+      stubEmitter();
+      const { geolocation } = await create();
+      expect(geolocation.always()).toBe(true);
+      send({ type: 'state', state: 'precise', always: false });
+      expect(geolocation.always()).toBe(false);
+      send({ type: 'state', state: 'precise', always: true });
+      expect(geolocation.always()).toBe(true);
+      send({ type: 'state', state: 'precise' });
+      expect(geolocation.always()).toBe(false);
+    });
+
+    it('is not always without the module', async () => {
+      stubEmitter();
+      const { geolocation } = await create();
+      expect(geolocation.state()).toBe('unsupported');
+      expect(geolocation.always()).toBe(false);
+    });
+
     it('reads the state again when the app comes back to the foreground', async () => {
       const { module } = stubModule();
       stubEmitter();
@@ -304,6 +340,47 @@ describe('LynxGeolocation', () => {
       expect(error).toBeInstanceOf(GeolocationError);
       expect(error.code).toBe('unavailable');
       expect(error.name).toBe('GeolocationError');
+    });
+
+    it('asks for the location all the time with always, and follows what the person chose', async () => {
+      const { module } = stubModule({
+        getState: { state: 'unknown', always: false },
+        requestAlwaysPermission: { state: 'precise', always: true },
+      });
+      stubEmitter();
+      const { geolocation } = await create();
+      expect(geolocation.always()).toBe(false);
+      await expect(
+        geolocation.requestPermission({ always: true }),
+      ).resolves.toBe('precise');
+      expect(module['requestAlwaysPermission']).toHaveBeenCalledOnce();
+      expect(module['requestPermission']).not.toHaveBeenCalled();
+      expect(geolocation.always()).toBe(true);
+    });
+
+    it('resolves with the state when the person keeps the location while the app is in use', async () => {
+      stubModule({
+        requestAlwaysPermission: { state: 'approximate', always: false },
+      });
+      stubEmitter();
+      const { geolocation } = await create();
+      await expect(
+        geolocation.requestPermission({ always: true }),
+      ).resolves.toBe('approximate');
+      expect(geolocation.always()).toBe(false);
+    });
+
+    it('rejects always with unavailable, naming permissions.locationAlways, in a shell built without it', async () => {
+      stubModule({}, { always: false });
+      stubEmitter();
+      const { geolocation } = await create();
+      const error = await geolocation
+        .requestPermission({ always: true })
+        .catch((e) => e);
+      expect(error).toMatchObject({ code: 'unavailable' });
+      expect(error.message).toContain('locationAlways');
+      // Without always, it asks as before.
+      await expect(geolocation.requestPermission()).resolves.toBe('precise');
     });
   });
 
@@ -424,6 +501,7 @@ describe('LynxGeolocation', () => {
         watch: id,
         accuracy: 'approximate',
         distanceFilter: 20,
+        background: false,
       });
       send({ type: 'position', watch: id, position: NATIVE_POSITION });
       // Another watch's, and an unknown one's, aren't this one's.
@@ -676,6 +754,244 @@ describe('LynxGeolocation', () => {
       // Destroying it afterwards doesn't stop the watch twice.
       injector.destroy();
       expect(watch.watching()).toBe(false);
+    });
+
+    it('asks the shell to go on in the background', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      await geolocation.watchPosition({ background: true }, () => undefined);
+      expect(module['startWatch']!.mock.calls[0]![0]).toEqual({
+        watch: lastWatchId(module),
+        accuracy: 'precise',
+        distanceFilter: 0,
+        background: true,
+      });
+    });
+
+    it("passes on the background notification's title and text, and only those given", async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      await geolocation.watchPosition(
+        {
+          background: {
+            title: 'Run in progress',
+            text: 'Following your route',
+          },
+        },
+        () => undefined,
+      );
+      await geolocation.watchPosition(
+        { background: { text: 'Following your route' } },
+        () => undefined,
+      );
+      expect(module['startWatch']!.mock.calls[0]![0]).toMatchObject({
+        background: true,
+        title: 'Run in progress',
+        text: 'Following your route',
+      });
+      expect(module['startWatch']!.mock.calls[1]![0]).toMatchObject({
+        background: true,
+        text: 'Following your route',
+      });
+      expect(module['startWatch']!.mock.calls[1]![0]).not.toHaveProperty(
+        'title',
+      );
+    });
+
+    it('rejects with unavailable when the shell has no background location', async () => {
+      stubModule({
+        startWatch: {
+          error: 'unavailable',
+          message: "It needs angular.json's backgroundLocation.",
+        },
+      });
+      stubEmitter();
+      const { geolocation } = await create();
+      await expect(
+        geolocation.watchPosition({ background: true }, () => undefined),
+      ).rejects.toMatchObject({
+        code: 'unavailable',
+        message: "It needs angular.json's backgroundLocation.",
+      });
+    });
+  });
+
+  describe('watchRegion', () => {
+    it('starts watching the area and hands its events to the listener', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const events: string[] = [];
+      const watch = await geolocation.watchRegion(AREA, (event) =>
+        events.push(event),
+      );
+      const id = lastWatchId(module, 'startRegionWatch');
+      expect(module['startRegionWatch']!.mock.calls[0]![0]).toEqual({
+        watch: id,
+        ...AREA,
+      });
+      send({ type: 'region', watch: id, event: 'enter' });
+      // Another watch's, and an event it doesn't know, aren't heard.
+      send({ type: 'region', watch: id + 1, event: 'exit' });
+      send({ type: 'region', watch: id, event: 'dwell' });
+      send({ type: 'region', watch: id, event: 'exit' });
+      expect(events).toEqual(['enter', 'exit']);
+      expect(watch.watching()).toBe(true);
+    });
+
+    it('hands a position watch no area events, and an area no positions', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const positions: unknown[] = [];
+      const events: string[] = [];
+      await geolocation.watchPosition({}, (p) => positions.push(p));
+      await geolocation.watchRegion(AREA, (event) => events.push(event));
+      send({
+        type: 'region',
+        watch: lastWatchId(module),
+        event: 'enter',
+      });
+      send({
+        type: 'position',
+        watch: lastWatchId(module, 'startRegionWatch'),
+        position: NATIVE_POSITION,
+      });
+      expect(positions).toEqual([]);
+      expect(events).toEqual([]);
+    });
+
+    it('stops, once, and hears no more events', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const events: string[] = [];
+      const watch = await geolocation.watchRegion(AREA, (event) =>
+        events.push(event),
+      );
+      const id = lastWatchId(module, 'startRegionWatch');
+      await watch.stop();
+      await watch.stop();
+      expect(module['stopRegionWatch']).toHaveBeenCalledOnce();
+      expect(module['stopRegionWatch']!.mock.calls[0]![0]).toBe(id);
+      expect(module['stopWatch']).not.toHaveBeenCalled();
+      send({ type: 'region', watch: id, event: 'enter' });
+      expect(events).toEqual([]);
+    });
+
+    it('ends with the reason the shell gives when it stops on its own', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const watch = await geolocation.watchRegion(AREA, () => undefined);
+      send({
+        type: 'watchStopped',
+        watch: lastWatchId(module, 'startRegionWatch'),
+        error: 'denied',
+        message: 'Always was taken back.',
+      });
+      expect(watch.watching()).toBe(false);
+      expect(watch.error()).toMatchObject({ code: 'denied' });
+    });
+
+    it('rejects with the shell error', async () => {
+      stubModule({
+        startRegionWatch: { error: 'denied', message: 'Needs Always.' },
+      });
+      stubEmitter();
+      const { geolocation } = await create();
+      await expect(
+        geolocation.watchRegion(AREA, () => undefined),
+      ).rejects.toMatchObject({ code: 'denied', message: 'Needs Always.' });
+    });
+
+    it('rejects with unavailable, naming permissions.locationAlways, in a shell built without it', async () => {
+      stubModule({}, { always: false });
+      stubEmitter();
+      const { geolocation } = await create();
+      const error = await geolocation
+        .watchRegion(AREA, () => undefined)
+        .catch((e) => e);
+      expect(error).toMatchObject({ code: 'unavailable' });
+      expect(error.message).toContain('locationAlways');
+    });
+
+    it.each([
+      [{ ...AREA, latitude: 90.5 }, /latitude is 90.5/],
+      [{ ...AREA, latitude: Number.NaN }, /latitude is NaN/],
+      [{ ...AREA, longitude: -180.5 }, /longitude is -180.5/],
+      [{ ...AREA, radius: 0 }, /radius is 0/],
+      [{ ...AREA, radius: Infinity }, /radius is Infinity/],
+    ])('rejects the area %j', async (area, message) => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const error = await geolocation
+        .watchRegion(area, () => undefined)
+        .catch((e) => e);
+      expect(error).toBeInstanceOf(RangeError);
+      expect(error.message).toMatch(message);
+      expect(module['startRegionWatch']).not.toHaveBeenCalled();
+    });
+
+    it('hands a listener error to the ErrorHandler and carries on', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const failure = new Error('listener');
+      const watch = await geolocation.watchRegion(AREA, () => {
+        throw failure;
+      });
+      send({
+        type: 'region',
+        watch: lastWatchId(module, 'startRegionWatch'),
+        event: 'enter',
+      });
+      expect(errors).toEqual([failure]);
+      expect(watch.watching()).toBe(true);
+    });
+
+    it('stops with the injection context it started in', async () => {
+      const { module } = stubModule();
+      stubEmitter();
+      const { geolocation } = await create();
+      const parent = TestBed.inject(EnvironmentInjector);
+      const injector = createEnvironmentInjector([], parent);
+      const watch = await runInInjectionContext(injector, () =>
+        geolocation.watchRegion(AREA, () => undefined),
+      );
+      injector.destroy();
+      expect(watch.watching()).toBe(false);
+      await settle();
+      expect(module['stopRegionWatch']).toHaveBeenCalledOnce();
+    });
+
+    it('stops an area whose owner went while it started, once it has', async () => {
+      const { module, release } = stubModule({ startRegionWatch: 'hold' });
+      stubEmitter();
+      const { geolocation } = await create();
+      const parent = TestBed.inject(EnvironmentInjector);
+      const injector = createEnvironmentInjector([], parent);
+      const events: string[] = [];
+      const started = geolocation.watchRegion(
+        AREA,
+        (event) => events.push(event),
+        { injector },
+      );
+      await settle();
+      injector.destroy();
+      send({
+        type: 'region',
+        watch: lastWatchId(module, 'startRegionWatch'),
+        event: 'enter',
+      });
+      expect(events).toEqual([]);
+      release('startRegionWatch', {});
+      const watch = await started;
+      expect(watch.watching()).toBe(false);
+      expect(module['stopRegionWatch']).toHaveBeenCalledOnce();
     });
   });
 
@@ -1107,6 +1423,79 @@ describe('LynxGeolocation', () => {
       watcher.fail({ code: 1, message: 'Denied' });
       await expect(started).rejects.toMatchObject({ code: 'denied' });
       expect(browser.clearWatch).toHaveBeenCalledWith(id);
+    });
+
+    it('is never always, and asks for the location alone with always', async () => {
+      const { geolocation: browser } = stubBrowser();
+      const { geolocation } = await create();
+      await expect(
+        geolocation.requestPermission({ always: true }),
+      ).resolves.toBe('precise');
+      expect(browser.getCurrentPosition).toHaveBeenCalledOnce();
+      expect(geolocation.always()).toBe(false);
+    });
+
+    it('watches as usual with background', async () => {
+      const { watchers } = stubBrowser();
+      const { geolocation } = await create();
+      const positions: unknown[] = [];
+      const started = geolocation.watchPosition(
+        { background: { title: 'Run' } },
+        (p) => positions.push(p),
+      );
+      const [, watcher] = [...watchers][0]!;
+      watcher.ok(browserPosition);
+      const watch = await started;
+      expect(positions).toHaveLength(1);
+      expect(watch.watching()).toBe(true);
+    });
+
+    it("watches an area from the browser's positions: enter when it's found inside, exit once it's left", async () => {
+      const { geolocation: browser, watchers } = stubBrowser();
+      const { geolocation } = await create();
+      const events: string[] = [];
+      const at = (latitude: number) => ({
+        ...browserPosition,
+        coords: { ...browserPosition.coords, latitude },
+      });
+      const started = geolocation.watchRegion(
+        { latitude: 48.85, longitude: 2.35, radius: 500 },
+        (event) => events.push(event),
+      );
+      const [id, watcher] = [...watchers][0]!;
+      expect(browser.watchPosition.mock.calls[0]![2]).toEqual({
+        enableHighAccuracy: true,
+        maximumAge: 0,
+      });
+      // About 1.1 kilometers north: outside, which says nothing at first.
+      watcher.ok(at(48.86));
+      const watch = await started;
+      expect(events).toEqual([]);
+      // At the center, then about 220 meters north, both inside.
+      watcher.ok(at(48.85));
+      watcher.ok(at(48.852));
+      expect(events).toEqual(['enter']);
+      watcher.ok(at(48.86));
+      watcher.ok(at(48.87));
+      expect(events).toEqual(['enter', 'exit']);
+      await watch.stop();
+      expect(browser.clearWatch).toHaveBeenCalledWith(id);
+      watcher.ok(at(48.85));
+      expect(events).toEqual(['enter', 'exit']);
+    });
+
+    it("enters an area at once when the browser's first position is inside it", async () => {
+      const { watchers } = stubBrowser();
+      const { geolocation } = await create();
+      const events: string[] = [];
+      const started = geolocation.watchRegion(
+        { latitude: 48.85, longitude: 2.35, radius: 100 },
+        (event) => events.push(event),
+      );
+      const [, watcher] = [...watchers][0]!;
+      watcher.ok(browserPosition);
+      await started;
+      expect(events).toEqual(['enter']);
     });
 
     it('ends a watch the browser refuses after it started', async () => {

@@ -304,8 +304,45 @@ constructor() {
 - **`approximate` is an answer, not a refusal.** iOS's Precise Location switch and Android 12's "Approximate" choice give positions kilometers off (`accuracy` says how far).
 - **In a simulator or emulator, pass `maximumAge`** (such as `60_000`): a location set there is one fix stamped when it was set, never renewed while it stays put, so the default of 0 times out.
 - **Positions are flat**, not `coords`: `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, timestamp }`, with `null` for what the platform doesn't know.
-- **While the app is in use only.** iOS stops a watch in the background and Android slows it to a few an hour: stop it when `LynxAppState`'s `active()` turns `false`. No background location, nor alerts as the phone enters or leaves an area.
+- **A watch runs while the app is in use,** unless it's a background watch: iOS stops one in the background and Android slows it to a few an hour, so stop it when `LynxAppState`'s `active()` turns `false`.
 - **Specs** put the phone somewhere with `setLocation()` and set the permission with `setLocationPermission()` (see [build-configuration.md](build-configuration.md)).
+
+#### Follow the phone in the background, and hear it enter an area
+
+Two more settings, each with `permissions.location` too (the build stops without it), and each rejecting with `unavailable` when it's missing:
+
+```jsonc
+"backgroundLocation": true,
+"permissions": {
+  "location": "Follows your run on the map",
+  "locationAlways": "Tells you when you reach the shop"
+}
+```
+
+```typescript
+// backgroundLocation: a watch that goes on with the app in the background and the phone locked.
+// Start it while the app is on the screen (Android rejects one started in the background with failed).
+this.#watch = await this.#geolocation.watchPosition(
+  {
+    distanceFilter: 10,
+    background: { title: 'Run in progress', text: 'Following your route' },
+  },
+  (position) => this.route.update((r) => [...r, position]),
+);
+
+// permissions.locationAlways: 'enter' as the phone comes into the circle (or is in it as the
+// watch starts), 'exit' as it leaves. Put an app-wide one in a root service's constructor.
+inject(LynxGeolocation).watchRegion(
+  { latitude: 51.5007, longitude: -0.1246, radius: 200 },
+  (event) => this.atShop.set(event === 'enter'),
+);
+```
+
+- **`backgroundLocation` needs only the "while using the app" permission:** iOS's `location` background mode shows the location indicator meanwhile, and Android's location foreground service a notification (`background: true` shows the app's name; `{ title, text }` sets it; the newest running background watch's shows). A run or delivery tracker needs nothing else. Watch `error()`: Android ends the background watches with `failed` if it refuses their service the foreground (Android 14 once the app has lost the location). Don't add `locationAlways` for it: Google Play reviews every app that declares `ACCESS_BACKGROUND_LOCATION`.
+- **`watchRegion()` needs the precise location all the time** (`always()` reports it) and asks for it by itself, as `requestPermission({ always: true })` does: iOS asks once (in the first prompt, whose "Allow While Using App" grants Always for now, or a second prompt after "while using"); Android 11 and later open the app's location settings instead of a prompt. iOS doesn't say when the person keeps "While Using" in the second prompt, so it resolves as the prompt closes, or after 20 seconds without one; `always()` follows a later answer. Google Play wants a screen of the app's own saying why before it asks. Without it, `denied`.
+- **Areas are heard while the app runs,** in the foreground or the background; a closed app isn't started again for one, and its areas stop with it. They come a little after the phone crosses (areas under about 150 m across late or never), and iOS watches 20 at most (`failed` past it). **The iOS Simulator can't watch areas** (`failed`): try them on a phone or an Android emulator.
+- **The web preview** watches an area with the page's own `watchPosition()`, treats `background` as a normal watch, and `always()` is `false` there.
+- **Specs:** the fake is an app with both settings. `setLocationAlways(true)` allows the location all the time, `setLocationAlwaysAnswer(false)` refuses it when asked, and `setLocation()` sends areas `enter` and `exit`.
 
 ### Ask for a store rating with `LynxStoreReview`, not a link
 

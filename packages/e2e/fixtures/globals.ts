@@ -46,6 +46,7 @@ const CHECKS: Readonly<Record<string, () => string>> = {
   Event: () => typeof Event,
   CustomEvent: () => typeof CustomEvent,
   EventTarget: () => typeof EventTarget,
+  EventSource: () => typeof EventSource,
   structuredClone: () => typeof structuredClone,
   // The stand-ins.
   window: () => typeof window,

@@ -44,6 +44,8 @@ export type {
 export {
   locationPrompts,
   setLocation,
+  setLocationAlways,
+  setLocationAlwaysAnswer,
   setLocationAnswer,
   setLocationEnabled,
   setLocationPermission,

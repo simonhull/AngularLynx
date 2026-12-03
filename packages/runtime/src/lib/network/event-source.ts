@@ -1,8 +1,10 @@
 import {
+  AT_TARGET,
   GlobalEventTarget,
   setEventProperty,
 } from '../global-events/event-target';
 import { LynxDOMException } from './dom-exception';
+import { onLiveStream } from './streaming';
 
 /**
  * `EventSource` for Lynx's main thread, which has none, built on the main
@@ -33,10 +35,48 @@ const CLOSED = 2;
 
 /**
  * The reconnection time before a stream sets one with `retry`. The HTML
- * Standard leaves it to the browser: Chrome and Firefox wait 3 s, Safari
- * 1 s.
+ * Standard leaves it to the browser: Chrome and Safari wait 3 s, Firefox
+ * 5 s.
  */
 const DEFAULT_RECONNECTION_TIME = 3000;
+
+/**
+ * The shortest reconnection time a `retry` field can set. The HTML Standard
+ * takes any number, but a server that sends `retry: 0` and ends each stream
+ * at once would have the main thread reconnecting in a loop, so a shorter
+ * one waits this long, as Firefox's does (`MIN_RECONNECTION_TIME_VALUE`).
+ */
+const MIN_RECONNECTION_TIME = 500;
+
+/**
+ * How long a connection waits for its response before it gives up and
+ * reconnects. A browser's network stack ends a request it gets no answer to
+ * (Firefox after 5 minutes, `network.http.response.timeout`), and the
+ * EventSource then reconnects; Lynx's can leave one pending for good (on
+ * iOS, a streamed request that can't connect never settles), which would
+ * leave the source connecting forever. Once the response has come, a
+ * stream may stay quiet as long as it likes, as in a browser.
+ *
+ * The deadline applies only to a live stream, one that goes to Lynx's fetch
+ * module with streaming on, and it runs from when the background thread
+ * says so (onLiveStream()). Any other response comes only once the whole
+ * stream has ended, so a deadline would cut off every stream that lasts
+ * longer: under provideFetchStreaming('never'), and where the background
+ * thread has no fetch module to stream through, there's none.
+ *
+ * Giving up stops only the main thread's wait: Lynx's HTTP service has no
+ * way to cancel a request. With Lynx's own services, nothing is still
+ * running by then. On iOS, the request that never settles is one that
+ * failed before its head: `URLSession` ends one that can't connect, or that
+ * gets nothing for 60 s, and Lynx sends the error under a streaming ID the
+ * background thread only learns from the head. On Android, OkHttp gives up
+ * after 10 s and Lynx reports it, so the fetch fails first. A host's own
+ * HTTP service that answers a streamed request with its head and body
+ * together still counts as live, so there a stream that ends after more
+ * than 5 minutes is abandoned; provideFetchStreaming('never') turns
+ * streaming, and the deadline, off.
+ */
+const RESPONSE_TIMEOUT = 300_000;
 
 /** A `retry` field's value: ASCII digits only. */
 const DIGITS = /^[0-9]+$/;
@@ -51,6 +91,8 @@ class SourceEvent {
   readonly isTrusted = true;
   readonly timeStamp = Date.now();
   defaultPrevented = false;
+  /** `NONE` outside a dispatch. */
+  eventPhase = 0;
   target: unknown = undefined;
   currentTarget: unknown = undefined;
 
@@ -123,6 +165,8 @@ export class LynxEventSource {
   #lastEventId = '';
   #controller: AbortController | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** Gives up on the connection in progress if its response doesn't come. */
+  #responseTimer: ReturnType<typeof setTimeout> | undefined;
   #origin = '';
 
   // The parser's state, for the connection in progress.
@@ -172,22 +216,44 @@ export class LynxEventSource {
     // platform Event has them as getters, which only a definition shadows.
     // Nothing propagates to an EventSource, so each dispatch is its own
     // target's, as the DOM sets it, even for an event dispatched before.
+    // What a dispatch it's nested in set (the same event, dispatched again
+    // from a handler), put back once `on<type>` is done, as the listeners'
+    // dispatch puts back what it found (see GlobalEventTarget).
+    const currentTarget = Object.getOwnPropertyDescriptor(
+      event,
+      'currentTarget',
+    );
+    const phase = Object.getOwnPropertyDescriptor(event, 'eventPhase');
     setEventProperty(event, 'target', this);
     setEventProperty(event, 'currentTarget', this);
-    const handler = (this as any)[`on${event.type}`];
-    // `on<type>` runs among the listeners, in the order it was set; set
-    // before any listener, as it nearly always is, it runs first.
-    if (typeof handler === 'function') {
-      try {
-        handler.call(this, event);
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
+    setEventProperty(event, 'eventPhase', AT_TARGET);
+    try {
+      const handler = (this as any)[`on${event.type}`];
+      // `on<type>` runs among the listeners, in the order it was set; set
+      // before any listener, as it nearly always is, it runs first.
+      if (typeof handler === 'function') {
+        try {
+          handler.call(this, event);
+        } catch (error) {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
+      }
+    } finally {
+      // The listeners' dispatch sets its own, and leaves what it found. A
+      // platform Event's come back to its prototype's getters.
+      if (currentTarget) {
+        Object.defineProperty(event, 'currentTarget', currentTarget);
+      } else {
+        delete (event as { currentTarget?: unknown }).currentTarget;
+      }
+      if (phase) {
+        Object.defineProperty(event, 'eventPhase', phase);
+      } else {
+        delete (event as { eventPhase?: unknown }).eventPhase;
       }
     }
-    // The listeners' dispatch sets its own, and leaves none after it.
-    delete (event as { currentTarget?: unknown }).currentTarget;
     return this.#target.dispatchEvent(event);
   }
 
@@ -202,6 +268,7 @@ export class LynxEventSource {
   #stop(): void {
     if (this.#timer !== undefined) clearTimeout(this.#timer);
     this.#timer = undefined;
+    this.#clearResponseTimer();
     this.#controller?.abort();
     this.#controller = undefined;
   }
@@ -215,16 +282,28 @@ export class LynxEventSource {
       this.#controller === controller && this.readyState !== CLOSED;
     // From a task, as a browser fetches: the constructor returns first.
     Promise.resolve()
-      .then(() =>
-        globalThis.fetch(this.url, {
+      .then(() => {
+        // Only a live stream's response comes as soon as the server
+        // answers; any other comes once the whole stream has ended, however
+        // long that takes, so it has no deadline. Aborting makes the fetch
+        // reject, and the catch below reconnects.
+        onLiveStream(controller.signal, () => {
+          if (!live()) return;
+          this.#responseTimer = setTimeout(() => {
+            this.#responseTimer = undefined;
+            controller.abort();
+          }, RESPONSE_TIMEOUT);
+        });
+        return globalThis.fetch(this.url, {
           headers,
           cache: 'no-store',
           credentials: this.withCredentials ? 'include' : 'same-origin',
           signal: controller.signal,
-        }),
-      )
+        });
+      })
       .then(async (response) => {
         if (!live()) return;
+        this.#clearResponseTimer();
         if (
           response.status !== 200 ||
           essence(response.headers.get('content-type')) !== 'text/event-stream'
@@ -256,8 +335,15 @@ export class LynxEventSource {
         if (live()) this.#reconnect();
       })
       .catch(() => {
-        if (live()) this.#reconnect();
+        if (!live()) return;
+        this.#clearResponseTimer();
+        this.#reconnect();
       });
+  }
+
+  #clearResponseTimer(): void {
+    if (this.#responseTimer !== undefined) clearTimeout(this.#responseTimer);
+    this.#responseTimer = undefined;
   }
 
   /**
@@ -361,7 +447,12 @@ export class LynxEventSource {
         if (!value.includes('\0')) this.#idBuffer = value;
         break;
       case 'retry':
-        if (DIGITS.test(value)) this.#reconnectionTime = Number(value);
+        if (DIGITS.test(value)) {
+          this.#reconnectionTime = Math.max(
+            Number(value),
+            MIN_RECONNECTION_TIME,
+          );
+        }
         break;
       default:
       // Other fields are ignored.

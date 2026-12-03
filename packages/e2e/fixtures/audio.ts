@@ -6,6 +6,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   AudioPlayerError,
   LYNX_ELEMENTS,
@@ -36,19 +37,23 @@ const AWAY_LIMIT_MS = 3000;
  * shells pause it as the app leaves, and it reads `Away: 0s paused`.
  *
  * A page of its own, opened from the contacts page's "Open audio": the pages
- * under the counter page fill CI's 320x640 Android emulator screen.
+ * under the counter page fill CI's 320x640 Android emulator screen. "Open
+ * places", beside "Stop audio", opens places.ts, for the same reason.
  */
 @Component({
   selector: 'app-audio',
-  imports: [LYNX_ELEMENTS],
+  imports: [LYNX_ELEMENTS, RouterLink],
   template: `
     <text flatten="false" style="margin-top: 16px;" (bindtap)="play()"
       >Play: {{ playing() }}</text
     >
     <text flatten="false" style="margin-top: 8px;">Away: {{ away() }}</text>
-    <text flatten="false" style="margin-top: 8px;" (bindtap)="stop()"
-      >Stop audio</text
-    >
+    <view style="display: flex; flex-direction: row; margin-top: 8px;">
+      <text flatten="false" (bindtap)="stop()">Stop audio</text>
+      <text flatten="false" style="margin-left: 16px;" routerLink="/places"
+        >Open places</text
+      >
+    </view>
   `,
 })
 export class AudioRoute {

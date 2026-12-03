@@ -214,6 +214,10 @@ const historyOf = (injector: Injector): LynxLocationStrategy | null => {
                platform reads more than one trait, and Android's through
                accessibility-heading, which TalkBack's headings navigation
                reads (Android takes one trait, so the header trait is iOS's).
+               Only while it shows: Android's accessibility-elements-hidden
+               on the box hides the box alone, so TalkBack's headings
+               navigation stopped on this hidden copy beside the large
+               title on screen.
 
                The title shortens and the chevron keeps its width, so a
                long title ends with "…" and the chevron still shows.
@@ -229,7 +233,7 @@ const historyOf = (injector: Injector): LynxLocationStrategy | null => {
             accessibility-traits="button"
             [accessibility-label]="title()"
             [lynxAccessibilityTraits]="{ header: true }"
-            accessibility-heading="true"
+            [accessibility-heading]="titleShown()"
             (bindtouchstart)="pressTitle(true)"
             (bindtouchend)="pressTitle(false)"
             (bindtouchcancel)="pressTitle(false)"
@@ -246,10 +250,11 @@ const historyOf = (injector: Injector): LynxLocationStrategy | null => {
             />
           </view>
         } @else {
+          <!-- A heading only while it shows, as the button above. -->
           <text
             [text-maxline]="1"
             accessibility-traits="header"
-            accessibility-heading="true"
+            [accessibility-heading]="titleShown()"
             [class]="titleClass()"
             >{{ title() }}</text
           >

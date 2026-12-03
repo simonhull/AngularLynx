@@ -226,6 +226,30 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
   await fetch('https://example.com', { method: 'PUT', body: blob });
   await fetch(url.href, { method: 'POST', body: bytes });
   const body = response.ok ? await response.json() : await response.text();
+
+  const source = new EventSource(url, { withCredentials: true });
+  const sourceParts: unknown[] = [
+    source.url,
+    source.withCredentials,
+    source.readyState === EventSource.OPEN,
+    source.readyState === source.CONNECTING,
+    EventSource.CLOSED,
+  ];
+  source.onopen = (event: Event) => sourceParts.push(event.type);
+  source.onmessage = (event: MessageEvent) =>
+    sourceParts.push(event.data, event.origin, event.lastEventId);
+  source.onerror = () => source.close();
+  const onUpdate = (event: MessageEvent<string>) =>
+    sourceParts.push(event.data.length);
+  source.addEventListener('update', onUpdate);
+  source.addEventListener('message', (event) => sourceParts.push(event.data));
+  source.addEventListener('error', (event) => sourceParts.push(event.type), {
+    once: true,
+    signal,
+  });
+  source.removeEventListener('update', onUpdate);
+  source.dispatchEvent(new Event('open'));
+  source.close();
   await response.clone().arrayBuffer();
   await response.clone().blob();
   await response.clone().bytes();
@@ -281,5 +305,6 @@ export const surface = async (signal: AbortSignal): Promise<unknown[]> => {
     headerEntries,
     body,
     responseParts,
+    sourceParts,
   ];
 };
